@@ -2,7 +2,7 @@
 
 - [x] Monorepo, CI, pre-commit, ADR 001
 - [ ] k3s dev cluster: Postgres, S3 store, Temporal, Qdrant, Langfuse, Grafana stack (infra/)
-- [ ] Tool image pinned; PicoRV32/Ibex to GDS by hand; baseline recorded
+- [~] Tool image pinned (images/tools.lock.env) and PicoRV32 runner + recorder written; image build, `make baseline` run and docs/baseline.json commit pending
 - [~] FlowBackend: contract + parsers done; synthesis and P&R wiring pending
 - [~] MCP EDA server: dispatch and policy hook done; LangGraph RTL fix loop pending
 - [~] Eval harness skeleton done; 5 blocks and first baseline report pending

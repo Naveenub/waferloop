@@ -1,3 +1,18 @@
 # Baseline: PicoRV32 to GDS on SKY130 (by hand)
 
-Not yet run. Record tool versions, config hash, WNS/TNS, area, power, DRC count, LVS result here.
+Status: **not yet run.** The image and runner are in place; the numbers below are filled in
+automatically by `make baseline` (it rewrites the block between the markers and refuses to invent
+missing metrics).
+
+To produce it on a machine with Docker (about 4 cores, 12 GB RAM, expect minutes to an hour):
+
+    make image-digest      # paste the sha256 into images/tools.lock.env (BASE_IMAGE_DIGEST)
+    make image
+    make baseline          # runs sandboxed: --network=none --read-only --cap-drop=ALL
+    git add docs/baseline.md docs/baseline.json
+
+Then tick the P0 item in `docs/phase-0-checklist.md`.
+
+<!-- baseline:begin -->
+Not recorded yet.
+<!-- baseline:end -->

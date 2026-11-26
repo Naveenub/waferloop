@@ -1,0 +1,9 @@
+# PicoRV32 on SKY130 (sky130_fd_sc_hd), plain LibreLane Classic flow, no hand tuning beyond this file.
+# Changing anything here changes config_hash in docs/baseline.json.
+DESIGN_NAME: picorv32
+VERILOG_FILES: dir::src/picorv32.v
+CLOCK_PORT: clk
+CLOCK_PERIOD: 12.0
+FP_CORE_UTIL: 40
+PL_TARGET_DENSITY_PCT: 50
+RUN_LINTER: true

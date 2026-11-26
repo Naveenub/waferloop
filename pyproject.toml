@@ -26,7 +26,7 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
-testpaths = ["adapters", "eval", "mcp/eda", "data"]
+testpaths = ["adapters", "eval", "mcp/eda", "data", "tools/baseline"]
 pythonpath = [".", "mcp/eda"]
 
 [tool.mypy]
