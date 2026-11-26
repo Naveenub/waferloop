@@ -1,0 +1,16 @@
+name: ci
+on:
+  push: {branches: [main]}
+  pull_request:
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest -q
+      - run: python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml --dry-run
