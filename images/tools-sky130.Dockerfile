@@ -1,7 +1,8 @@
 # Pinned tool image: LibreLane (OpenROAD, Yosys, Magic, KLayout, Netgen, OpenSTA) + SKY130 open_pdks.
 # Pins live in images/tools.lock.env; build with `make image` (passes them as build args).
 # Tool binaries come from LibreLane's own flake.lock closure, so every tool version is fixed by
-# LIBRELANE_SHA. Verilator and SymbiYosys are NOT in this image yet (not needed for the P0 baseline).
+# LIBRELANE_SHA. Verilator ships in that closure (LibreLane's linter step); SymbiYosys is NOT in this
+# image yet (not needed for the P0 baseline).
 ARG BASE_IMAGE=ubuntu:24.04
 ARG BASE_IMAGE_DIGEST=
 FROM ${BASE_IMAGE}${BASE_IMAGE_DIGEST:+@}${BASE_IMAGE_DIGEST}
@@ -17,7 +18,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd -m -u 10001 runner && mkdir -m 0755 /nix /opt/pdk /opt/librelane \
-    && chown runner /nix /opt/pdk /opt/librelane
+    && chown runner /nix /opt/pdk /opt/librelane \
+    && chmod 0755 /home/runner
 USER runner
 WORKDIR /home/runner
 ENV USER=runner
