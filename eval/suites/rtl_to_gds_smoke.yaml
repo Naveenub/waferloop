@@ -1,0 +1,10 @@
+suite: rtl_to_gds_smoke
+pdk: sky130
+thresholds:
+  gds_clean_rate: 0.0      # P0: record baseline only; P1 gate is 0.70
+blocks:
+  - {name: picorv32, top: picorv32, source: "git:YosysHQ/picorv32"}
+  - {name: ibex, top: ibex_top, source: "git:lowRISC/ibex"}
+  - {name: uart_tx, top: uart_tx, source: "todo"}
+  - {name: fifo_sync, top: fifo_sync, source: "todo"}
+  - {name: alu32, top: alu32, source: "todo"}

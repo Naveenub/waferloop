@@ -1,0 +1,24 @@
+import pytest
+
+from adapters.contract import StageResult
+from mcp_eda.tools import dispatch
+
+
+class Fake:
+    def sta(self, db, cfg):
+        return StageResult(status="ok", exit_code=0)
+
+
+def test_default_policy_denies():
+    with pytest.raises(PermissionError):
+        dispatch(Fake(), "rtl", "sta", {"db": "x", "cfg": {}})
+
+
+def test_allowed_call_dispatches():
+    r = dispatch(Fake(), "flow_tuner", "sta", {"db": "x", "cfg": {}}, authorize=lambda *_: True)
+    assert r.status == "ok"
+
+
+def test_bad_args_rejected():
+    with pytest.raises(ValueError):
+        dispatch(Fake(), "a", "sta", {"db": "x"}, authorize=lambda *_: True)

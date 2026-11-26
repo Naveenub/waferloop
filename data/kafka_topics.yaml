@@ -1,0 +1,2 @@
+# Avro or Protobuf with schema registry (Apicurio)
+topics: [eqp.trace.raw, eqp.events, mes.track, metrology.results, agent.events, flow.events]
