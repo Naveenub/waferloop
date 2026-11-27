@@ -18,12 +18,45 @@ FAB_ID = UUID("00000000-0000-0000-0000-00000000fab2")
 BASELINE_N = 50
 
 
-def run(confirm_as: str | None = None, seed: int = 11) -> dict:
+def _ingest_over_hsms(out, sink, ids) -> dict:
+    """Each simulated tool is a real HSMS endpoint on localhost; the host connects to every one."""
+    import socket
+
+    from fab_ingest.hsms import HsmsCollector, HsmsEquipment, replay
+    from fab_ingest.sim import EQUIPMENT
+
+    ports = {}
+    for n in EQUIPMENT:
+        with socket.socket() as sk:
+            sk.bind(("127.0.0.1", 0))
+            ports[n] = sk.getsockname()[1]
+    eqs = {n: HsmsEquipment(n, port=p) for n, p in ports.items()}
+    for e in eqs.values():
+        e.start()
+    col = HsmsCollector({n: ("127.0.0.1", p) for n, p in ports.items()}, TENANT_ID, ids, sink)
+    try:
+        col.start()
+        sent = replay(out.messages, eqs)
+        if not col.wait_for(sent, timeout=120):
+            raise TimeoutError(f"host received {col.received}/{sent} messages")
+        for m in out.measurements:  # metrology arrives from the MES feed, not from the tools
+            col.ingestor.feed_measurement(m)
+        return col.ingestor.result
+    finally:
+        for e in eqs.values():  # equipment before host (secsgem 0.3.0 passive-side quirk)
+            e.stop()
+        col.stop()
+
+
+def run(confirm_as: str | None = None, seed: int = 11, hsms: bool = False) -> dict:
     ids = equipment_ids()
     fault = Fault("ETCH-02", "B", start_wafer=60)
     out = simulate_line(n_lots=40, wafers_per_lot=5, fault=fault, seed=seed)
     sink = MemorySink()
-    res = ingest(out.messages, out.measurements, sink, TENANT_ID, ids)
+    if hsms:
+        res = _ingest_over_hsms(out, sink, ids)
+    else:
+        res = ingest(out.messages, out.measurements, sink, TENANT_ID, ids)
 
     t = build_wafer_table(sink.topics)
     x = t["CD_nm"].to_numpy()
@@ -71,4 +104,6 @@ def run(confirm_as: str | None = None, seed: int = 11) -> dict:
 
 
 if __name__ == "__main__":
-    print(json.dumps(run(), indent=2))
+    import sys
+
+    print(json.dumps(run(hsms="--hsms" in sys.argv), indent=2))

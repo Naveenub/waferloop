@@ -1,5 +1,6 @@
 """Decode -> validate -> publish. Rejects are returned (dead-letter), never silently dropped."""
 
+import threading
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -53,6 +54,29 @@ def _emit(rec: BaseModel, sink: Sink, res: IngestResult) -> None:
     res.published[d["topic"]] = res.published.get(d["topic"], 0) + 1
 
 
+class Ingestor:
+    """Streaming form of `ingest`: feed messages one at a time (thread-safe, one decoder)."""
+
+    def __init__(self, tenant_id: UUID, equipment_ids: dict[str, UUID], sink: Sink):
+        self._dec = Decoder(tenant_id, equipment_ids)
+        self._sink, self._lock = sink, threading.Lock()
+        self.result = IngestResult()
+
+    def feed(self, m: SecsMessage) -> None:
+        with self._lock:
+            try:
+                for rec in self._dec.decode(m):
+                    _emit(rec, self._sink, self.result)
+            except (ValidationError, KeyError, ValueError) as e:
+                self.result.rejected.append(
+                    (f"S{m.stream}F{m.function}@{m.equipment}", str(e)[:200])
+                )
+
+    def feed_measurement(self, meas: Measurement) -> None:
+        with self._lock:
+            _emit(meas, self._sink, self.result)
+
+
 def ingest(
     messages: Iterable[SecsMessage],
     measurements: Iterable[Measurement],
@@ -60,13 +84,9 @@ def ingest(
     tenant_id: UUID,
     equipment_ids: dict[str, UUID],
 ) -> IngestResult:
-    dec, res = Decoder(tenant_id, equipment_ids), IngestResult()
+    ing = Ingestor(tenant_id, equipment_ids, sink)
     for m in messages:
-        try:
-            for rec in dec.decode(m):
-                _emit(rec, sink, res)
-        except (ValidationError, KeyError, ValueError) as e:
-            res.rejected.append((f"S{m.stream}F{m.function}@{m.equipment}", str(e)[:200]))
+        ing.feed(m)
     for meas in measurements:
-        _emit(meas, sink, res)
-    return res
+        ing.feed_measurement(meas)
+    return ing.result

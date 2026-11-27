@@ -3,7 +3,8 @@
 Exit: public datasets (SECOM, WM-811K) plus a simulated SECS/GEM line demo.
 
 - [x] Ingestion: `services/fab-ingest` typed records per Kafka topic, SECS/GEM S6F11/S6F1 decoder, validation with dead-letter, `MemorySink` / `KafkaSink` (JSON; Avro + Apicurio is P5)
-- [x] Simulated SECS/GEM line with injectable chamber fault (`fab_ingest/sim.py`). Message-level only: no HSMS transport, `secsgem` can feed the same decoder
+- [x] Simulated line with injectable chamber fault (`fab_ingest/sim.py`) and **real SECS/GEM over HSMS/TCP** (`fab_ingest/hsms.py`, extra `secs`): each simulated tool is its own passive HSMS endpoint (S6F11 event reports, S6F1 trace data), the host connects actively to every tool and feeds the same decoder. `make fab-demo-hsms` runs the whole demo over it; the tests assert identical records vs the in-process path
+- [ ] HSMS against a real tool or a vendor simulator: the CEID/RPTID/TRID/variable layout in `hsms.py` is a convention to be mapped to the tool's real data dictionary (S1F3/S2F33/S2F35 report setup is not implemented), timestamps ride in a Clock variable, no TLS, no reconnect/back-pressure tuning. secsgem is LGPL-2.1: keep it a separate imported library and have counsel confirm before bundling
 - [x] SPC: limits, Western Electric 1-4, Nelson 5-6, CUSUM shift start (`fab_analytics/spc.py`)
 - [x] FDC: PCA T2/Q with variable contributions (`fab_analytics/fdc.py`)
 - [x] Wafer-map classifier: spatial features + RandomForest, WM-811K encoding (`fab_analytics/wafermap.py`). Interface is CNN-ready; no CNN yet

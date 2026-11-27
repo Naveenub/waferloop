@@ -13,3 +13,16 @@ def test_demo_finds_injected_fault_and_waits_for_human():
 def test_demo_confirmation_records_the_human():
     e = run(confirm_as="j.doe")["excursion"]
     assert e["status"] == "confirmed" and e["confirmed_by"] == "j.doe"
+
+
+def test_demo_over_real_hsms_matches_in_process():
+    import pytest
+
+    pytest.importorskip("secsgem")
+    a, b = run(), run(hsms=True)
+    assert b["ingest"]["rejected"] == 0 and b["ingest"]["published"] == a["ingest"]["published"]
+    assert (
+        b["excursion"]["root_cause"]["hypotheses"][0]
+        == a["excursion"]["root_cause"]["hypotheses"][0]
+    )
+    assert b["spc"]["first_alarm_wafer"] == a["spc"]["first_alarm_wafer"]

@@ -1,7 +1,7 @@
 """SECS/GEM message-level model and decoder.
 
-`secsgem` (HSMS transport) is not required: the decoder works on (stream, function, body), so a
-real HSMS handler can feed it the same objects. Supported messages:
+Transport-independent: the decoder works on (stream, function, body). `fab_ingest.hsms` feeds it
+from real HSMS connections (secsgem); `fab_ingest.sim` feeds it directly. Supported messages:
   S6F11  event report  -> EqpEvent (+ TrackEvent on CEID 1002 ProcessEnd)
   S6F1   trace data    -> SensorSample
 """
