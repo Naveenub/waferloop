@@ -1,6 +1,6 @@
-.PHONY: install lint test eval image baseline cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
+.PHONY: ci install lint test eval image baseline cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
 install:
-	pip install -e ".[dev]"
+	pip install -e ".[all]"
 lint:
 	ruff check . && ruff format --check .
 test:
@@ -9,8 +9,10 @@ eval:
 	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml
 image:
 	docker build -t waferloop/tools-sky130:dev -f images/tools-sky130.Dockerfile .
-baseline:
-	@echo "Run PicoRV32 to GDS by hand in the tool image, then record results in docs/baseline.md"
+baseline: image
+	bash tools/baseline/run_baseline.sh
+ci: lint test
+	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml --dry-run
 
 KUSTOMIZE ?= kubectl kustomize
 cluster-up:
@@ -22,10 +24,10 @@ infra-validate:
 infra-apply:
 	kubectl apply -k infra/k3s
 	kubectl -n wl-data rollout status statefulset/postgres statefulset/seaweedfs statefulset/qdrant --timeout=300s
-	kubectl -n wl-workflow rollout status deploy/temporal deploy/temporal-ui --timeout=300s
+	kubectl -n wl-workflow rollout status deploy/temporal deploy/temporal-ui deploy/litellm --timeout=300s
 	kubectl -n wl-obs rollout status deploy/langfuse deploy/prometheus deploy/grafana --timeout=300s
 infra-status:
-	kubectl get pods -A -l 'app in (postgres,seaweedfs,qdrant,temporal,temporal-ui,langfuse,prometheus,grafana)'
+	kubectl get pods -A -l 'app in (postgres,seaweedfs,qdrant,temporal,temporal-ui,litellm,langfuse,prometheus,grafana)'
 infra-smoke:
 	bash infra/k3s/smoke.sh
 db-migrate:

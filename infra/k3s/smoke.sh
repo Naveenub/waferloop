@@ -15,6 +15,7 @@ probe temporal-ui wl-workflow http://temporal-ui.wl-workflow:8080/
 probe langfuse   wl-obs      http://langfuse.wl-obs:3000/api/public/health
 probe prometheus wl-obs      http://prometheus.wl-obs:9090/-/ready
 probe grafana    wl-obs      http://grafana.wl-obs:3000/api/health
+probe litellm    wl-workflow http://litellm.wl-workflow:4000/health/liveliness
 if kubectl -n wl-data exec postgres-0 -- psql -U waferloop -d waferloop -tc \
     "select count(*) from pg_database where datname in ('temporal','temporal_visibility','langfuse')" | grep -q 3; then
   echo "ok    postgres (+ temporal/langfuse databases)"; else echo "FAIL  postgres databases"; fail=1; fi

@@ -9,6 +9,8 @@ dependencies = ["pydantic>=2.7"]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "hypothesis>=6"]
 mcp = ["mcp>=1.0"]
 data = ["sqlalchemy>=2.0", "alembic>=1.13", "psycopg[binary]>=3.2"]
+flow = ["langgraph>=0.2"]
+all = ["waferloop[dev,mcp,data,flow]"]
 
 [build-system]
 requires = ["setuptools>=69"]
@@ -16,7 +18,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["adapters*", "eval*"]
+include = ["adapters*", "eval*", "tools*"]
 
 [tool.ruff]
 line-length = 100
@@ -26,8 +28,8 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
-testpaths = ["adapters", "eval", "mcp/eda", "data"]
-pythonpath = [".", "mcp/eda"]
+testpaths = ["adapters", "eval", "mcp/eda", "data", "services/design", "tools"]
+pythonpath = [".", "mcp/eda", "services/design"]
 
 [tool.mypy]
 python_version = "3.12"

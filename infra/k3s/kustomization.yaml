@@ -8,5 +8,6 @@ resources:
   - seaweedfs.yaml
   - qdrant.yaml
   - temporal.yaml
+  - litellm.yaml
   - langfuse.yaml
   - observability.yaml

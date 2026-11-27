@@ -1,0 +1,15 @@
+# LiteLLM gateway config. Agents call model name "wl-coder"; swap the backend here, not in code.
+# Dev default: any OpenAI-compatible server (vLLM/SGLang/Ollama). Set VLLM_BASE_URL in the secret.
+model_list:
+  - model_name: wl-coder
+    litellm_params:
+      model: openai/Qwen/Qwen3-Coder-30B-A3B-Instruct
+      api_base: os.environ/VLLM_BASE_URL
+      api_key: os.environ/VLLM_API_KEY
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+litellm_settings:
+  num_retries: 2
+  request_timeout: 120
+  success_callback: ["langfuse"]
+  failure_callback: ["langfuse"]
