@@ -12,4 +12,4 @@ Exit: CI green; one flow run reproducible end to end by hand.
 - [x] All 5 eval blocks pinned to upstream commits (ibex = v2.1.0)
 - [x] ibex flow config (`tools/flows/ibex/`, yosys-slang + prim_buf wrapper); `make flow-ibex` run pending
 - [~] Flow configs for uart_tx, fifo_sync, alu32 pending
-- [~] Sandbox policy pending (threat model drafted)
+- [x] Sandbox policy: `docs/sandbox-policy.md`, enforced in `adapters/open/runner.py` and tested; runtime escape review (gVisor/Firecracker) and a real-Docker smoke still pending

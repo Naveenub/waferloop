@@ -115,7 +115,7 @@ def test_pnr_no_output_is_error_and_bad_cfg(tmp_path, rtl):
 
 
 def test_docker_command_is_sandboxed(tmp_path):
-    cmd = DockerRunner(image="img").command(["yosys"], tmp_path, 60, "n")
+    cmd = DockerRunner(image="img", uid=1000, gid=1000).command(["yosys"], tmp_path, 60, "n")
     for flag in ("--network=none", "--read-only", "--cap-drop=ALL", "no-new-privileges"):
         assert flag in cmd
     assert cmd[-4:] == ["img", "timeout", "60", "yosys"]

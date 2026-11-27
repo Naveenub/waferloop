@@ -57,6 +57,7 @@ USER root
 RUN printf '#!/bin/bash\nset -e\nsource /opt/ll-env.sh\nexec "$@"\n' > /usr/local/bin/ll && chmod 0755 /usr/local/bin/ll
 USER runner
 WORKDIR /work
-# Sandbox policy: run with --read-only --network=none --cap-drop=ALL --security-opt no-new-privileges,
-# a tmpfs on /tmp and /work/runs, and cpu/mem/time limits. See tools/baseline/run_baseline.sh.
+# Sandbox policy: see docs/sandbox-policy.md (enforced in adapters/open/runner.py). The image must
+# never be run outside it: --read-only --network=none --cap-drop=ALL no-new-privileges, non-root,
+# tmpfs /tmp, cpu/mem/pids/time limits.
 ENTRYPOINT ["/usr/local/bin/ll"]

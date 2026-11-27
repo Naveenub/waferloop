@@ -21,7 +21,8 @@ find "$B" -maxdepth 1 -type f ! -name source.env -exec cp {} "$RUN/" \;
 
 rc=0
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --read-only --network=none --cap-drop=ALL --security-opt no-new-privileges \
-  --cpus=4 --memory=12g --pids-limit=2048 --tmpfs /tmp:rw,exec,size=2g \
+  --ipc=none --pull=never --ulimit=core=0 --ulimit=nofile=4096:4096 \
+  --cpus=4 --memory=12g --memory-swap=12g --pids-limit=2048 --tmpfs /tmp:rw,exec,nosuid,nodev,size=2g \
   -v "$PWD/$RUN:/work:rw" -w /work "$IMAGE_TAG" \
   timeout 7200 librelane --pdk sky130A --manual-pdk --pdk-root /opt/pdk --run-tag "$BLOCK" config.yaml || rc=$?
 [ -f "$RUN/runs/$BLOCK/final/metrics.json" ] || { echo "no final/metrics.json (exit $rc); see $RUN/runs/$BLOCK" >&2; exit "$((rc ? rc : 1))"; }
