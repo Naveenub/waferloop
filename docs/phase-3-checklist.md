@@ -13,8 +13,9 @@ Exit: public datasets (SECOM, WM-811K) plus a simulated SECS/GEM line demo.
 - [x] Eval gates in CI: synthetic wafer-map accuracy, excursion injection detect / top-1 / false-alarm (`make fab-eval`)
 - [x] Demo: `make fab-demo`
 - [x] Migration 0002: `track_event.chamber`
-- [ ] SECOM run: `make fab-eval ARGS="--secom-data secom.data --secom-labels secom_labels.data"` on the real files (not bundled; result unmeasured)
-- [ ] WM-811K run: `load_wm811k(LSWMD.pkl, trusted=True)`, train and report accuracy (unmeasured; synthetic accuracy is not a proxy)
+- [x] Real-data paths built and tested on files in the real formats (SECOM-shaped text files; WM-811K-shaped pickle -> npz -> eval). No result on the real datasets yet: UCI, Kaggle, OpenML and Hugging Face are unreachable from the CI/dev sandbox
+- [ ] **Run SECOM** (download `secom.zip` from UCI dataset 179, unzip): `make fab-eval ARGS="--secom-data secom.data --secom-labels secom_labels.data"`. Reports AUC for Q and T2 (train: earliest 60% of passing wafers; score: latest 40%)
+- [ ] **Run WM-811K** (Kaggle `LSWMD.pkl`): `python -m fab_ingest.loaders_cli LSWMD.pkl wm811k.npz --trusted` once in a throwaway sandbox (the only step that unpickles), then `make fab-eval ARGS="--wm811k-npz wm811k.npz"`. Reports accuracy, macro-F1, per-class recall. Paste both results here, then set gates from them
 - [ ] LangGraph graphs for fab_analyst / yield_copilot / sop_copilot calling `mcp/fab`
 - [ ] Qdrant + bge-m3 behind `SopIndex`; ClickHouse writer for `sensor_trace`; Dagster assets
 - [ ] Row-level security on fab child tables (v0 covers `fab` only)

@@ -55,3 +55,25 @@ def load_wm811k(path: Path, trusted: bool = False) -> tuple[list[np.ndarray], li
             maps.append(np.asarray(wm, dtype=np.int8))
             labels.append(lab)
     return maps, labels
+
+
+def convert_wm811k(pkl: Path, npz: Path, trusted: bool = False) -> int:
+    """One-time conversion of LSWMD.pkl to a pickle-free .npz. Run it in a throwaway sandbox:
+    this is the only step that unpickles. Returns the number of labelled maps written."""
+    maps, labels = load_wm811k(pkl, trusted=trusted)
+    shapes = np.array([m.shape for m in maps], dtype=np.int32)
+    flat = np.concatenate([m.ravel() for m in maps]).astype(np.int8)
+    np.savez_compressed(npz, flat=flat, shapes=shapes, labels=np.array(labels, dtype="U16"))
+    return len(maps)
+
+
+def load_wm811k_npz(npz: Path) -> tuple[list[np.ndarray], list[str]]:
+    """Safe loader (allow_pickle=False) for the file written by `convert_wm811k`."""
+    with np.load(npz, allow_pickle=False) as z:
+        flat, shapes, labels = z["flat"], z["shapes"], z["labels"]
+    sizes = shapes[:, 0] * shapes[:, 1]
+    ends = np.cumsum(sizes)
+    if ends[-1] != flat.size:
+        raise ValueError("corrupt npz: shapes do not match data")
+    maps = [flat[e - n : e].reshape(h, w) for e, n, (h, w) in zip(ends, sizes, shapes, strict=True)]
+    return maps, [str(x) for x in labels]

@@ -105,7 +105,9 @@ def synth_wafer_map(pattern: str, rng: np.random.Generator, size: int = 40) -> n
 
 class WaferMapClassifier:
     def __init__(self, seed: int = 0):
-        self.model = RandomForestClassifier(n_estimators=200, random_state=seed, n_jobs=1)
+        self.model = RandomForestClassifier(
+            n_estimators=200, random_state=seed, n_jobs=1, class_weight="balanced"
+        )
 
     def fit(self, maps: list[np.ndarray], labels: list[str]) -> "WaferMapClassifier":
         self.model.fit(np.vstack([features(m) for m in maps]), labels)

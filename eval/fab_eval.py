@@ -1,8 +1,10 @@
 """P3 fab-plane eval gates (blueprint section 11): wafer-map classification, synthetic excursion
 injection, optional SECOM FDC. Regression below threshold exits non-zero so CI blocks the merge.
 
-SECOM runs only when --secom-data/--secom-labels are given (files are not bundled); it is reported,
-never gated, because no threshold has been measured on real data yet.
+Real-data runs (SECOM, WM-811K) happen only when their files are passed (not bundled, and not
+downloadable from the CI sandbox); they are reported, never gated, because no threshold has been
+measured on real data yet. Convert LSWMD.pkl once with:
+    python -m fab_ingest.loaders_cli LSWMD.pkl wm811k.npz --trusted
 """
 
 import argparse
@@ -80,10 +82,41 @@ def secom_auc(data: Path, labels: Path) -> dict[str, float]:
     }
 
 
-def run(secom: tuple[Path, Path] | None = None) -> tuple[dict, bool]:
+def wm811k_eval(npz: Path, max_per_class: int = 2000, seed: int = 0) -> dict[str, float]:
+    """Stratified 70/30 split on real labelled maps. Macro-F1 is the headline: 'none' dominates."""
+    from fab_ingest.loaders import load_wm811k_npz
+    from sklearn.metrics import accuracy_score, f1_score, recall_score
+    from sklearn.model_selection import train_test_split
+
+    maps, labels = load_wm811k_npz(npz)
+    rng = np.random.default_rng(seed)
+    labels_a = np.array(labels)
+    keep: list[int] = []
+    for c in np.unique(labels_a):
+        idx = np.flatnonzero(labels_a == c)
+        keep += rng.permutation(idx)[:max_per_class].tolist()
+    maps = [maps[i] for i in keep]
+    labels = [labels[i] for i in keep]
+    tr_m, te_m, tr_y, te_y = train_test_split(
+        maps, labels, test_size=0.3, stratify=labels, random_state=seed
+    )
+    pred = wafermap.WaferMapClassifier(seed).fit(tr_m, tr_y).predict(te_m)
+    out = {
+        "wm811k_n": float(len(maps)),
+        "wm811k_acc": float(accuracy_score(te_y, pred)),
+        "wm811k_macro_f1": float(f1_score(te_y, pred, average="macro")),
+    }
+    for c in sorted(set(te_y)):
+        out[f"wm811k_recall_{c}"] = float(recall_score(te_y, pred, labels=[c], average="macro"))
+    return out
+
+
+def run(secom: tuple[Path, Path] | None = None, wm811k: Path | None = None) -> tuple[dict, bool]:
     m: dict[str, float] = {"wafermap_synth_acc": wafermap_synth_acc(), **excursion_injection()}
     if secom:
         m.update(secom_auc(*secom))
+    if wm811k:
+        m.update(wm811k_eval(wm811k))
     ok = all(m[k] >= v for k, v in GATES.items())
     return m, ok
 
@@ -92,9 +125,9 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--secom-data", type=Path)
     ap.add_argument("--secom-labels", type=Path)
+    ap.add_argument("--wm811k-npz", type=Path)
     a = ap.parse_args()
-    metrics, passed = run(
-        (a.secom_data, a.secom_labels) if a.secom_data and a.secom_labels else None
-    )
+    secom_args = (a.secom_data, a.secom_labels) if a.secom_data and a.secom_labels else None
+    metrics, passed = run(secom_args, a.wm811k_npz)
     print(json.dumps({"metrics": metrics, "gates": GATES, "pass": passed}, indent=2))
     sys.exit(0 if passed else 1)
