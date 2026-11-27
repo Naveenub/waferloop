@@ -10,7 +10,9 @@ dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "hypothesis>=6", "pyyaml>=6"]
 mcp = ["mcp>=1.0"]
 data = ["sqlalchemy>=2.0", "alembic>=1.13", "psycopg[binary]>=3.2"]
 flow = ["langgraph>=0.2"]
-all = ["waferloop[dev,mcp,data,flow]"]
+fab = ["numpy>=1.26", "scipy>=1.11", "pandas>=2.2", "scikit-learn>=1.5", "simpy>=4.1"]
+kafka = ["confluent-kafka>=2.5"]
+all = ["waferloop[dev,mcp,data,flow,fab,kafka]"]
 
 [build-system]
 requires = ["setuptools>=69"]
@@ -28,8 +30,13 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
-testpaths = ["adapters", "eval", "mcp/eda", "data", "services/design", "tools"]
-pythonpath = [".", "mcp/eda", "services/design"]
+testpaths = [
+  "adapters", "eval", "mcp/eda", "mcp/fab", "data", "services/design",
+  "services/fab-ingest", "services/fab-analytics", "tools",
+]
+pythonpath = [
+  ".", "mcp/eda", "mcp/fab", "services/design", "services/fab-ingest", "services/fab-analytics",
+]
 
 [tool.mypy]
 python_version = "3.12"

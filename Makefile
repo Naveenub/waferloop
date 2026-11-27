@@ -1,8 +1,9 @@
 include images/tools.lock.env
 
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
+FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: flow-run flow-all ci install lint test eval image image-digest baseline cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
+.PHONY: fab-demo fab-eval flow-run flow-all ci install lint test eval image image-digest baseline cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
 install:
 	pip install -e ".[all]"
 lint:
@@ -19,6 +20,10 @@ image:
 image-digest:
 	@docker pull -q $(BASE_IMAGE) >/dev/null
 	@echo BASE_IMAGE_DIGEST=$$(docker inspect --format '{{index .RepoDigests 0}}' $(BASE_IMAGE) | sed 's/.*@//')
+fab-demo:
+	$(FABPATH) python -m tools.fab_demo.run_demo
+fab-eval:
+	$(FABPATH) python -m eval.fab_eval $(ARGS)
 flow-run:
 	python -m adapters.open.flow --rtl $(RTL) --top $(TOP) --clock-port $(or $(CLOCK),clk) --clock-period $(or $(PERIOD),10)
 flow-all: image
@@ -29,6 +34,7 @@ baseline: image
 	bash tools/baseline/run_baseline.sh
 ci: lint test
 	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml --dry-run
+	$(FABPATH) python -m eval.fab_eval
 
 KUSTOMIZE ?= kubectl kustomize
 cluster-up:

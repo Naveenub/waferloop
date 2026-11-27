@@ -1,0 +1,74 @@
+"""P3 demo: simulated SECS/GEM line -> ingest -> SPC -> FDC -> root-cause hypotheses -> human gate.
+
+    make fab-demo
+Prints a JSON report. The excursion stays `hypotheses_ready` until a named human confirms it.
+"""
+
+import json
+from datetime import UTC, datetime
+from uuid import UUID
+
+import numpy as np
+from fab_analytics import excursion, fdc, spc
+from fab_analytics.tables import build_wafer_table
+from fab_ingest import MemorySink, ingest
+from fab_ingest.sim import TENANT_ID, Fault, equipment_ids, simulate_line
+
+FAB_ID = UUID("00000000-0000-0000-0000-00000000fab2")
+BASELINE_N = 50
+
+
+def run(confirm_as: str | None = None, seed: int = 11) -> dict:
+    ids = equipment_ids()
+    fault = Fault("ETCH-02", "B", start_wafer=60)
+    out = simulate_line(n_lots=40, wafers_per_lot=5, fault=fault, seed=seed)
+    sink = MemorySink()
+    res = ingest(out.messages, out.measurements, sink, TENANT_ID, ids)
+
+    t = build_wafer_table(sink.topics)
+    x = t["CD_nm"].to_numpy()
+    lim = spc.limits_from_baseline(x[:BASELINE_N])
+    hits = spc.evaluate(x[BASELINE_N:], lim)
+    report: dict = {
+        "ingest": {"published": res.published, "rejected": len(res.rejected)},
+        "spc": {"cl": lim.cl, "ucl": lim.ucl, "lcl": lim.lcl, "n_hits": len(hits)},
+    }
+    if not hits:
+        return report | {"excursion": None}
+
+    first = BASELINE_N + min(h.index for h in hits)
+    cs = spc.cusum_alarm(x[BASELINE_N:], lim)
+    report["spc"] |= {
+        "first_alarm_wafer": first,
+        "rule": min(hits, key=lambda h: h.index).rule,
+        "cusum_shift_start_wafer": BASELINE_N + cs[1] if cs else None,
+        "true_fault_start_wafer": fault.start_wafer,
+    }
+
+    cols = ["rf_power_W", "pressure_mTorr"]
+    model = fdc.FdcModel(var_explained=0.9).fit(t[cols].iloc[:BASELINE_N])
+    sc = model.score(t[cols])
+    alarmed = sc.alarm & (np.arange(len(t)) >= BASELINE_N)
+    bad = (
+        int(np.argmax(np.where(alarmed, sc.t2, -np.inf))) if alarmed.any() else None
+    )  # worst wafer
+    report["fdc"] = {
+        "alarms_after_baseline": int(sc.alarm[BASELINE_N:].sum()),
+        "top_contributor": model.contributions(t[cols], bad, top=1)[0][0]
+        if bad is not None
+        else None,
+    }
+
+    t["flag"] = (t["CD_nm"] - lim.cl).abs() > 2.5 * lim.sigma
+    hyps = excursion.rank_commonality(t, "flag", ["etch_tool", "litho_tool", "dep_tool"])
+    rec = excursion.open_excursion(FAB_ID, datetime.now(UTC))
+    rec = excursion.attach_hypotheses(rec, hyps)
+    if confirm_as:  # in production this is the approval gate in the UI, not the agent
+        rec = excursion.confirm(rec, confirm_as, 0)
+    report["excursion"] = json.loads(rec.model_dump_json())
+    report["expected_tool"] = f"{str(ids[fault.equipment])[-4:]}/{fault.chamber}"
+    return report
+
+
+if __name__ == "__main__":
+    print(json.dumps(run(), indent=2))

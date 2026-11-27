@@ -9,6 +9,7 @@ OSI-licensed components only; self-hostable and air-gappable.
 
 ## Status
 P0 foundation in progress. See `docs/phase-0-checklist.md`.
+P3 fab plane implemented against simulated data: see `docs/phase-3-checklist.md` (`make fab-demo fab-eval`).
 
 ## Quickstart
     make install
