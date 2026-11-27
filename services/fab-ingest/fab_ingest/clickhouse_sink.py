@@ -9,8 +9,8 @@ Delivery is at-least-once: a retry after an ambiguous failure can duplicate rows
 cannot tolerate that should dedupe on (equipment_id, chamber, param, ts).
 
 Tenant isolation: `read_trace` always filters on tenant_id. For defence in depth in the database,
-`tenant_policy_sql` emits a per-tenant read-only user plus row policy. Neither has been run against
-a live ClickHouse server yet; apply and verify in dev before trusting it.
+`tenant_policy_sql` emits a per-tenant read-only user plus row policy. Run `test_clickhouse_live.py`
+(set WL_CH_LIVE_URL) to check both against a real server before trusting them.
 """
 
 from __future__ import annotations
@@ -147,13 +147,17 @@ def read_trace(
     return [(r[0], float(r[1])) for r in res.result_rows]
 
 
-def tenant_policy_sql(tenant_id: UUID, user: str, table: str = "sensor_trace") -> list[str]:
+def tenant_policy_sql(
+    tenant_id: UUID, user: str, table: str = "sensor_trace", password: str = "<set-from-openbao>"
+) -> list[str]:
     """DDL for a read-only ClickHouse user pinned to one tenant by a row policy."""
     if not _IDENT.match(user) or not _IDENT.match(table):
         raise ValueError("bad identifier")
+    if "'" in password or "\\" in password:
+        raise ValueError("password may not contain quotes or backslashes")
     tid = str(UUID(str(tenant_id)))  # canonical form; rejects anything that is not a UUID
     return [
-        f"CREATE USER IF NOT EXISTS {user} IDENTIFIED WITH sha256_password BY '<set-from-openbao>'",
+        f"CREATE USER IF NOT EXISTS {user} IDENTIFIED WITH sha256_password BY '{password}'",
         f"GRANT SELECT ON {table} TO {user}",
         f"CREATE ROW POLICY IF NOT EXISTS rls_{user} ON {table} "
         f"FOR SELECT USING tenant_id = toUUID('{tid}') TO {user}",

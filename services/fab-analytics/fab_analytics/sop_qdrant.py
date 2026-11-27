@@ -179,6 +179,19 @@ class QdrantSopIndex:
         return int(self.client.count(self.collection, exact=True).count)
 
     # ---- query
+    def best_hit(self, question: str) -> tuple[float, str | None]:
+        """(top dense cosine score, its doc_id), before the refusal gate. For calibration."""
+        if not question.strip() or self.count() == 0:
+            return 0.0, None
+        qv = self.embedder.embed([question])[0].tolist()
+        hits = self.client.query_points(
+            self.collection, query=qv, limit=1, with_payload=True
+        ).points
+        return (float(hits[0].score), hits[0].payload["doc_id"]) if hits else (0.0, None)
+
+    def best_score(self, question: str) -> float:
+        return self.best_hit(question)[0]
+
     def answer(self, question: str, k: int = 2) -> SopAnswer:
         refusal = SopAnswer(True, [], "No SOP source found for this question.")
         if not question.strip() or self.count() == 0:
