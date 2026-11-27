@@ -9,3 +9,5 @@ runs/
 *.gds
 *.oas
 .env
+tools/baseline/work/
+tools/flows/work/
