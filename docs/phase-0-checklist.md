@@ -9,5 +9,6 @@ Exit: CI green; one flow run reproducible end to end by hand.
 - [~] k3s dev cluster: manifests validated in CI; `make cluster-up infra-apply infra-smoke` on a real cluster pending
 - [~] Tool image: `make baseline` (build image, PicoRV32 to GDS, writes docs/baseline.json) pending first run
 - [~] FlowBackend: synthesis/P&R wiring pending
-- [~] ibex still unpinned in eval suite; per-block flow configs pending
+- [x] All 5 eval blocks pinned to upstream commits (ibex = v2.1.0)
+- [~] Per-block flow configs pending (ibex needs sv2v or yosys-slang plus the prim_buf rename)
 - [~] Sandbox policy pending (threat model drafted)

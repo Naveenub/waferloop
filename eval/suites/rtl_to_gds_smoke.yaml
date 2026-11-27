@@ -4,7 +4,73 @@ thresholds:
   gds_clean_rate: 0.0      # P0: record baseline only; P1 gate is 0.70
 blocks:
   - {name: picorv32, top: picorv32, source: "git:YosysHQ/picorv32"}
-  - {name: ibex, top: ibex_top, source: "git:lowRISC/ibex"}
+  # rev = lowRISC/ibex tag v2.1.0 (2024-08-23). Not master: master now needs ibex_cheriot_pkg, which is
+  # absent from ibex_core.f. File set lint-checked with Verilator 5.20 (--top-module ibex_top).
+  # SystemVerilog: the flow config must use sv2v or yosys-slang. Upstream's own flow renames
+  # prim_buf -> prim_generic_buf (and prim_flop) before synthesis; the flow config must do the same.
+  - name: ibex
+    top: ibex_top
+    source: "git:lowRISC/ibex"
+    rev: 38c070939183cc10940b66c8e9e04eeca6b65470
+    files:
+      - rtl/ibex_pkg.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_cipher_pkg.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_count_pkg.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_mubi_pkg.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_ram_1p_pkg.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_secded_pkg.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_util_pkg.sv
+      - rtl/ibex_alu.sv
+      - rtl/ibex_branch_predict.sv
+      - rtl/ibex_compressed_decoder.sv
+      - rtl/ibex_controller.sv
+      - rtl/ibex_core.sv
+      - rtl/ibex_counter.sv
+      - rtl/ibex_cs_registers.sv
+      - rtl/ibex_csr.sv
+      - rtl/ibex_decoder.sv
+      - rtl/ibex_dummy_instr.sv
+      - rtl/ibex_ex_block.sv
+      - rtl/ibex_fetch_fifo.sv
+      - rtl/ibex_icache.sv
+      - rtl/ibex_id_stage.sv
+      - rtl/ibex_if_stage.sv
+      - rtl/ibex_load_store_unit.sv
+      - rtl/ibex_lockstep.sv
+      - rtl/ibex_multdiv_fast.sv
+      - rtl/ibex_multdiv_slow.sv
+      - rtl/ibex_pmp.sv
+      - rtl/ibex_prefetch_buffer.sv
+      - rtl/ibex_register_file_ff.sv
+      - rtl/ibex_register_file_latch.sv
+      - rtl/ibex_top.sv
+      - rtl/ibex_wb_stage.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_assert.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_count.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_flop_macros.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_lfsr.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_onehot_check.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_onehot_enc.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_onehot_mux.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_present.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_prince.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_ram_1p_adv.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_ram_1p_scr.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_secded_inv_28_22_dec.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_secded_inv_28_22_enc.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_secded_inv_39_32_dec.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_secded_inv_39_32_enc.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_sparse_fsm_flop.sv
+      - vendor/lowrisc_ip/ip/prim/rtl/prim_subst_perm.sv
+      - vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_and2.sv
+      - vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_buf.sv
+      - vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_clock_gating.sv
+      - vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_clock_mux2.sv
+      - vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_flop.sv
+      - vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_ram_1p.sv
+      - syn/rtl/prim_clock_gating.v
+    include_dirs: [rtl, vendor/lowrisc_ip/ip/prim/rtl, vendor/lowrisc_ip/dv/sv/dv_utils]
+    license: Apache-2.0
   # rev = full upstream commit SHA (verified with git ls-remote and per-file cat-file on 2026-11-27).
   # files/include_dirs are relative to the repo root. Pinned, so upstream deprecation is harmless.
   - name: uart_tx
