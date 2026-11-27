@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Usage: tools/flows/run_block.sh <block>   (e.g. ibex)
+# Fetches the pinned source on the host (network only for this step), then runs LibreLane sandboxed.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+BLOCK="${1:?usage: run_block.sh <block>}"
+B=tools/flows/$BLOCK
+[ -f "$B/config.yaml" ] || { echo "no flow config for '$BLOCK' in $B" >&2; exit 2; }
+source images/tools.lock.env
+source "$B/source.env"
+
+RUN=tools/flows/work/$BLOCK
+rm -rf "$RUN" && mkdir -p "$RUN/src"
+
+git -C "$RUN/src" init -q
+git -C "$RUN/src" fetch -q --depth 1 "$REPO_URL" "$REV"
+git -C "$RUN/src" checkout -q FETCH_HEAD
+[ "$(git -C "$RUN/src" rev-parse HEAD)" = "$REV" ] || { echo "fetched rev != pinned rev" >&2; exit 1; }
+rm -rf "$RUN/src/.git"
+find "$B" -maxdepth 1 -type f ! -name source.env -exec cp {} "$RUN/" \;
+
+rc=0
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --read-only --network=none --cap-drop=ALL --security-opt no-new-privileges \
+  --cpus=4 --memory=12g --pids-limit=2048 --tmpfs /tmp:rw,exec,size=2g \
+  -v "$PWD/$RUN:/work:rw" -w /work "$IMAGE_TAG" \
+  timeout 7200 librelane --pdk sky130A --manual-pdk --pdk-root /opt/pdk --run-tag "$BLOCK" config.yaml || rc=$?
+[ -f "$RUN/runs/$BLOCK/final/metrics.json" ] || { echo "no final/metrics.json (exit $rc); see $RUN/runs/$BLOCK" >&2; exit "$((rc ? rc : 1))"; }
+echo "ok: $RUN/runs/$BLOCK/final/metrics.json"
+exit "$rc"

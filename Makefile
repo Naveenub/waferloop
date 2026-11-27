@@ -1,4 +1,4 @@
-.PHONY: ci install lint test eval image baseline cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
+.PHONY: flow-ibex ci install lint test eval image baseline cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
 install:
 	pip install -e ".[all]"
 lint:
@@ -9,6 +9,8 @@ eval:
 	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml
 image:
 	docker build -t waferloop/tools-sky130:dev -f images/tools-sky130.Dockerfile .
+flow-ibex: image
+	bash tools/flows/run_block.sh ibex
 baseline: image
 	bash tools/baseline/run_baseline.sh
 ci: lint test

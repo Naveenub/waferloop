@@ -1,0 +1,77 @@
+# ibex_top on SKY130 (sky130_fd_sc_hd), LibreLane Classic flow with the yosys-slang frontend.
+# Sources are fetched at the pinned rev into src/ by tools/flows/run_block.sh; the file list below
+# must equal the ibex block in eval/suites/rtl_to_gds_smoke.yaml (enforced by tools/flows/test_flows.py).
+# USE_SLANG: ibex is SystemVerilog with packages; the default Yosys frontend cannot read it.
+# prim_buf.sv replaces upstream's `sed prim_buf -> prim_generic_buf` step with a wrapper module.
+# RUN_LINTER is off: LibreLane's Verilator step treats warnings as errors; the file set was
+# instead checked with `verilator --lint-only --top-module ibex_top`.
+DESIGN_NAME: ibex_top
+USE_SLANG: true
+CLOCK_PORT: clk_i
+CLOCK_PERIOD: 25.0
+FP_CORE_UTIL: 40
+PL_TARGET_DENSITY_PCT: 50
+RUN_LINTER: false
+VERILOG_DEFINES: [SYNTHESIS]
+VERILOG_INCLUDE_DIRS:
+  - dir::src/rtl
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl
+  - dir::src/vendor/lowrisc_ip/dv/sv/dv_utils
+VERILOG_FILES:
+  - dir::src/rtl/ibex_pkg.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_cipher_pkg.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_count_pkg.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_mubi_pkg.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_ram_1p_pkg.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_secded_pkg.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_util_pkg.sv
+  - dir::src/rtl/ibex_alu.sv
+  - dir::src/rtl/ibex_branch_predict.sv
+  - dir::src/rtl/ibex_compressed_decoder.sv
+  - dir::src/rtl/ibex_controller.sv
+  - dir::src/rtl/ibex_core.sv
+  - dir::src/rtl/ibex_counter.sv
+  - dir::src/rtl/ibex_cs_registers.sv
+  - dir::src/rtl/ibex_csr.sv
+  - dir::src/rtl/ibex_decoder.sv
+  - dir::src/rtl/ibex_dummy_instr.sv
+  - dir::src/rtl/ibex_ex_block.sv
+  - dir::src/rtl/ibex_fetch_fifo.sv
+  - dir::src/rtl/ibex_icache.sv
+  - dir::src/rtl/ibex_id_stage.sv
+  - dir::src/rtl/ibex_if_stage.sv
+  - dir::src/rtl/ibex_load_store_unit.sv
+  - dir::src/rtl/ibex_lockstep.sv
+  - dir::src/rtl/ibex_multdiv_fast.sv
+  - dir::src/rtl/ibex_multdiv_slow.sv
+  - dir::src/rtl/ibex_pmp.sv
+  - dir::src/rtl/ibex_prefetch_buffer.sv
+  - dir::src/rtl/ibex_register_file_ff.sv
+  - dir::src/rtl/ibex_register_file_latch.sv
+  - dir::src/rtl/ibex_top.sv
+  - dir::src/rtl/ibex_wb_stage.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_assert.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_count.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_flop_macros.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_lfsr.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_onehot_check.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_onehot_enc.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_onehot_mux.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_present.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_prince.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_ram_1p_adv.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_ram_1p_scr.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_secded_inv_28_22_dec.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_secded_inv_28_22_enc.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_secded_inv_39_32_dec.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_secded_inv_39_32_enc.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_sparse_fsm_flop.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim/rtl/prim_subst_perm.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_and2.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_buf.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_clock_gating.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_clock_mux2.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_flop.sv
+  - dir::src/vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_ram_1p.sv
+  - dir::src/syn/rtl/prim_clock_gating.v
+  - dir::prim_buf.sv

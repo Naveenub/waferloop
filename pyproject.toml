@@ -6,7 +6,7 @@ requires-python = ">=3.12"
 dependencies = ["pydantic>=2.7"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "hypothesis>=6"]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "hypothesis>=6", "pyyaml>=6"]
 mcp = ["mcp>=1.0"]
 data = ["sqlalchemy>=2.0", "alembic>=1.13", "psycopg[binary]>=3.2"]
 flow = ["langgraph>=0.2"]
