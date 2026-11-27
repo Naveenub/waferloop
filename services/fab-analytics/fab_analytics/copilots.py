@@ -1,12 +1,13 @@
 """Yield-copilot (loss attribution with uncertainty) and SOP-copilot (cited retrieval, refuses).
 
 Both are deterministic tool layers; an LLM may phrase their output but cannot change the numbers
-or invent a citation. The SOP index uses TF-IDF; swap `SopIndex` for a Qdrant + bge-m3 retriever
-behind the same `answer` method.
+or invent a citation. `SopIndex` (TF-IDF) is the offline default; `sop_qdrant.QdrantSopIndex`
+(Qdrant + bge-m3) satisfies the same `SopRetriever` protocol.
 """
 
 import re
 from dataclasses import dataclass
+from typing import Protocol
 
 import numpy as np
 import pandas as pd
@@ -74,6 +75,10 @@ class SopAnswer:
     refused: bool
     citations: list[Citation]
     text: str
+
+
+class SopRetriever(Protocol):
+    def answer(self, question: str, k: int = 2) -> SopAnswer: ...
 
 
 def chunk_markdown(doc_id: str, md: str) -> list[tuple[str, str, str]]:

@@ -82,7 +82,9 @@ def secom_auc(data: Path, labels: Path) -> dict[str, float]:
     }
 
 
-def wm811k_eval(npz: Path, max_per_class: int = 2000, seed: int = 0) -> dict[str, float]:
+def wm811k_eval(
+    npz: Path, max_per_class: int = 2000, seed: int = 0, model: str = "rf"
+) -> dict[str, float]:
     """Stratified 70/30 split on real labelled maps. Macro-F1 is the headline: 'none' dominates."""
     from fab_ingest.loaders import load_wm811k_npz
     from sklearn.metrics import accuracy_score, f1_score, recall_score
@@ -100,7 +102,7 @@ def wm811k_eval(npz: Path, max_per_class: int = 2000, seed: int = 0) -> dict[str
     tr_m, te_m, tr_y, te_y = train_test_split(
         maps, labels, test_size=0.3, stratify=labels, random_state=seed
     )
-    pred = wafermap.WaferMapClassifier(seed).fit(tr_m, tr_y).predict(te_m)
+    pred = wafermap.make_classifier(model, seed=seed).fit(tr_m, tr_y).predict(te_m)
     out = {
         "wm811k_n": float(len(maps)),
         "wm811k_acc": float(accuracy_score(te_y, pred)),
@@ -111,12 +113,14 @@ def wm811k_eval(npz: Path, max_per_class: int = 2000, seed: int = 0) -> dict[str
     return out
 
 
-def run(secom: tuple[Path, Path] | None = None, wm811k: Path | None = None) -> tuple[dict, bool]:
+def run(
+    secom: tuple[Path, Path] | None = None, wm811k: Path | None = None, wm811k_model: str = "rf"
+) -> tuple[dict, bool]:
     m: dict[str, float] = {"wafermap_synth_acc": wafermap_synth_acc(), **excursion_injection()}
     if secom:
         m.update(secom_auc(*secom))
     if wm811k:
-        m.update(wm811k_eval(wm811k))
+        m.update(wm811k_eval(wm811k, model=wm811k_model))
     ok = all(m[k] >= v for k, v in GATES.items())
     return m, ok
 
@@ -126,8 +130,14 @@ if __name__ == "__main__":
     ap.add_argument("--secom-data", type=Path)
     ap.add_argument("--secom-labels", type=Path)
     ap.add_argument("--wm811k-npz", type=Path)
+    ap.add_argument("--wm811k-model", choices=["rf", "cnn"], default="rf")
     a = ap.parse_args()
     secom_args = (a.secom_data, a.secom_labels) if a.secom_data and a.secom_labels else None
-    metrics, passed = run(secom_args, a.wm811k_npz)
-    print(json.dumps({"metrics": metrics, "gates": GATES, "pass": passed}, indent=2))
+    metrics, passed = run(secom_args, a.wm811k_npz, a.wm811k_model)
+    print(
+        json.dumps(
+            {"wm811k_model": a.wm811k_model, "metrics": metrics, "gates": GATES, "pass": passed},
+            indent=2,
+        )
+    )
     sys.exit(0 if passed else 1)

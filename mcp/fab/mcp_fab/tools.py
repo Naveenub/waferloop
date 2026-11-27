@@ -28,8 +28,8 @@ def deny_all(agent: str, tool: str, args: dict) -> bool:
 @dataclass
 class FabServices:
     tables: dict[str, pd.DataFrame] = field(default_factory=dict)
-    wafer_classifier: wafermap.WaferMapClassifier | None = None
-    sop_index: copilots.SopIndex | None = None
+    wafer_classifier: wafermap.Classifier | None = None
+    sop_index: copilots.SopRetriever | None = None
 
 
 def _table(s: FabServices, name: str) -> pd.DataFrame:

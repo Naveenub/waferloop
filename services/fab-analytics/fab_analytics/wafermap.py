@@ -1,8 +1,12 @@
 """Wafer-map pattern classification (WM-811K encoding: 0 = no die, 1 = pass, 2 = fail).
 
-Hand-built spatial features + RandomForest. The `Classifier` surface (fit/predict_with_confidence)
-is what a timm CNN would replace later; features and API stay the same for callers.
+Two interchangeable classifiers behind the `Classifier` protocol:
+  rf   hand-built spatial features + RandomForest (this file, no torch needed)
+  cnn  timm CNN on the raw map (`wafermap_cnn.CnnWaferMapClassifier`, extra `cnn`)
+Build either with `make_classifier(kind)`; callers only use fit / predict_with_confidence / predict.
 """
+
+from typing import Any, Protocol
 
 import numpy as np
 from scipy import ndimage
@@ -20,6 +24,22 @@ CLASSES = (
     "Near-full",
 )
 N_RINGS = 5
+
+
+class Classifier(Protocol):
+    def fit(self, maps: list[np.ndarray], labels: list[str]) -> Any: ...
+    def predict_with_confidence(self, maps: list[np.ndarray]) -> list[tuple[str, float]]: ...
+    def predict(self, maps: list[np.ndarray]) -> list[str]: ...
+
+
+def make_classifier(kind: str = "rf", **kw: Any) -> Classifier:
+    if kind == "rf":
+        return WaferMapClassifier(**kw)
+    if kind == "cnn":
+        from fab_analytics.wafermap_cnn import CnnWaferMapClassifier  # lazy: torch is optional
+
+        return CnnWaferMapClassifier(**kw)
+    raise ValueError(f"unknown classifier kind {kind!r} (expected 'rf' or 'cnn')")
 
 
 def features(wm: np.ndarray) -> np.ndarray:
