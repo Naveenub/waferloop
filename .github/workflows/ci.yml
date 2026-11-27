@@ -8,9 +8,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: {python-version: "3.12"}
-      - run: pip install -e ".[dev]"
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -e ".[all]"
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest -q
       - run: python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml --dry-run
+  infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install kubeconform
+        run: |
+          curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
+          sudo mv kubeconform /usr/local/bin/
+      - run: make infra-validate
