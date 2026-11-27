@@ -1,0 +1,66 @@
+apiVersion: v1
+kind: Service
+metadata: {name: seaweedfs-s3, namespace: wl-data}
+spec:
+  selector: {app: seaweedfs}
+  ports: [{name: s3, port: 8333}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: seaweedfs, namespace: wl-data}
+spec:
+  serviceName: seaweedfs-s3
+  replicas: 1
+  selector:
+    matchLabels: {app: seaweedfs}
+  template:
+    metadata:
+      labels: {app: seaweedfs}
+    spec:
+      containers:
+        - name: weed
+          image: chrislusf/seaweedfs:3.80
+          args: [server, -dir=/data, -s3, -s3.config=/etc/seaweedfs/s3.json, -volume.max=50]
+          ports: [{name: s3, containerPort: 8333}]
+          readinessProbe:
+            tcpSocket: {port: 8333}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: s3cfg, mountPath: /etc/seaweedfs}
+      volumes:
+        - name: s3cfg
+          secret:
+            secretName: s3-credentials
+            items: [{key: s3.json, path: s3.json}]
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 10Gi}}
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: s3-make-buckets, namespace: wl-data}
+spec:
+  backoffLimit: 20
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: mb
+          image: amazon/aws-cli:2.17.40
+          envFrom:
+            - secretRef: {name: s3-credentials}
+          env:
+            - {name: AWS_DEFAULT_REGION, value: us-east-1}
+          command: [/bin/sh, -c]
+          args:
+            - |
+              for b in waferloop-artifacts waferloop-logs langfuse-events; do
+                aws --endpoint-url http://seaweedfs-s3:8333 s3api head-bucket --bucket "$b" 2>/dev/null \
+                  || aws --endpoint-url http://seaweedfs-s3:8333 s3 mb "s3://$b" || exit 1
+              done

@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: Service
+metadata: {name: temporal, namespace: wl-workflow}
+spec:
+  selector: {app: temporal}
+  ports: [{name: grpc, port: 7233}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: temporal, namespace: wl-workflow}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: temporal}
+  template:
+    metadata:
+      labels: {app: temporal}
+    spec:
+      containers:
+        - name: temporal
+          image: temporalio/auto-setup:1.25.2
+          env:
+            - {name: DB, value: postgres12}
+            - {name: DB_PORT, value: "5432"}
+            - {name: POSTGRES_SEEDS, value: postgres}
+            - {name: DBNAME, value: temporal}
+            - {name: VISIBILITY_DBNAME, value: temporal_visibility}
+            - name: POSTGRES_USER
+              valueFrom: {secretKeyRef: {name: pg-credentials, key: POSTGRES_USER}}
+            - name: POSTGRES_PWD
+              valueFrom: {secretKeyRef: {name: pg-credentials, key: POSTGRES_PASSWORD}}
+            - {name: DEFAULT_NAMESPACE, value: waferloop}
+          ports: [{name: grpc, containerPort: 7233}]
+          readinessProbe:
+            tcpSocket: {port: 7233}
+            initialDelaySeconds: 20
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 200m, memory: 512Mi}
+            limits: {memory: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: temporal-ui, namespace: wl-workflow}
+spec:
+  selector: {app: temporal-ui}
+  ports: [{name: http, port: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: temporal-ui, namespace: wl-workflow}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: temporal-ui}
+  template:
+    metadata:
+      labels: {app: temporal-ui}
+    spec:
+      containers:
+        - name: ui
+          image: temporalio/ui:2.31.2
+          env:
+            - {name: TEMPORAL_ADDRESS, value: "temporal:7233"}
+            - {name: TEMPORAL_CORS_ORIGINS, value: "http://localhost:8080"}
+          ports: [{name: http, containerPort: 8080}]
+          readinessProbe:
+            httpGet: {path: /, port: 8080}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}

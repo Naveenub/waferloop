@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Service
+metadata: {name: postgres, namespace: wl-workflow}
+spec:
+  type: ExternalName
+  externalName: postgres.wl-data.svc.cluster.local
+---
+apiVersion: v1
+kind: Service
+metadata: {name: postgres, namespace: wl-obs}
+spec:
+  type: ExternalName
+  externalName: postgres.wl-data.svc.cluster.local
+---
+apiVersion: v1
+kind: Service
+metadata: {name: seaweedfs-s3, namespace: wl-obs}
+spec:
+  type: ExternalName
+  externalName: seaweedfs-s3.wl-data.svc.cluster.local

@@ -1,0 +1,101 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: prometheus-config, namespace: wl-obs}
+data:
+  prometheus.yml: |
+    global: {scrape_interval: 30s}
+    scrape_configs:
+      - job_name: prometheus
+        static_configs: [{targets: ["localhost:9090"]}]
+      - job_name: qdrant
+        metrics_path: /metrics
+        static_configs: [{targets: ["qdrant.wl-data.svc.cluster.local:6333"]}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: prometheus, namespace: wl-obs}
+spec:
+  selector: {app: prometheus}
+  ports: [{name: http, port: 9090}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: prometheus, namespace: wl-obs}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: prometheus}
+  template:
+    metadata:
+      labels: {app: prometheus}
+    spec:
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v2.55.0
+          args: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=3d]
+          ports: [{name: http, containerPort: 9090}]
+          readinessProbe:
+            httpGet: {path: /-/ready, port: 9090}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: cfg, mountPath: /etc/prometheus}
+      volumes:
+        - name: cfg
+          configMap: {name: prometheus-config}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: grafana-datasources, namespace: wl-obs}
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus:9090
+        isDefault: true
+      - name: Waferloop Postgres
+        type: postgres
+        access: proxy
+        url: postgres:5432
+        user: waferloop
+        jsonData: {database: waferloop, sslmode: disable, postgresVersion: 1600}
+        secureJsonData: {password: waferloop-dev}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: grafana, namespace: wl-obs}
+spec:
+  selector: {app: grafana}
+  ports: [{name: http, port: 3000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: grafana, namespace: wl-obs}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: grafana}
+  template:
+    metadata:
+      labels: {app: grafana}
+    spec:
+      containers:
+        - name: grafana
+          image: grafana/grafana:11.3.0
+          envFrom:
+            - secretRef: {name: grafana-admin}
+          ports: [{name: http, containerPort: 3000}]
+          readinessProbe:
+            httpGet: {path: /api/health, port: 3000}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: ds, mountPath: /etc/grafana/provisioning/datasources}
+      volumes:
+        - name: ds
+          configMap: {name: grafana-datasources}
