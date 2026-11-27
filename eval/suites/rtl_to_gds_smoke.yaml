@@ -75,18 +75,21 @@ blocks:
   # files/include_dirs are relative to the repo root. Pinned, so upstream deprecation is harmless.
   - name: uart_tx
     top: uart_tx
+    flow_config: tools/flows/uart_tx/config.yaml
     source: "git:alexforencich/verilog-uart"   # deprecated upstream in favour of fpganinja/taxi
     rev: 1b867e53af738e4a8bc7c839ca2f1c07f40382dc
     files: [rtl/uart_tx.v]
     license: MIT
   - name: fifo_sync
     top: sfifo
+    flow_config: tools/flows/fifo_sync/config.yaml
     source: "git:ZipCPU/wb2axip"
     rev: 2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b
     files: [rtl/sfifo.v]
     license: "public domain (file header); repo README says Apache-2.0"
   - name: alu32
     top: riscv_alu   # purely combinational: no clock port
+    flow_config: tools/flows/alu32/config.yaml
     source: "git:ultraembedded/riscv"
     rev: 7ae6f803e30f78c6ea3121e73c3adf50ff912730
     files: [core/riscv/riscv_alu.v, core/riscv/riscv_defs.v]

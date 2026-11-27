@@ -1,4 +1,8 @@
-.PHONY: flow-run flow-ibex ci install lint test eval image baseline cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
+include images/tools.lock.env
+
+FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
+
+.PHONY: flow-run flow-all ci install lint test eval image image-digest baseline cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
 install:
 	pip install -e ".[all]"
 lint:
@@ -8,11 +12,19 @@ test:
 eval:
 	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml
 image:
-	docker build -t waferloop/tools-sky130:dev -f images/tools-sky130.Dockerfile .
+	docker build -t $(IMAGE_TAG) -f images/tools-sky130.Dockerfile \
+		--build-arg BASE_IMAGE=$(BASE_IMAGE) --build-arg BASE_IMAGE_DIGEST=$(BASE_IMAGE_DIGEST) \
+		--build-arg NIX_VERSION=$(NIX_VERSION) --build-arg LIBRELANE_TAG=$(LIBRELANE_TAG) \
+		--build-arg LIBRELANE_SHA=$(LIBRELANE_SHA) --build-arg SKY130_PDK_HASH=$(SKY130_PDK_HASH) .
+image-digest:
+	@docker pull -q $(BASE_IMAGE) >/dev/null
+	@echo BASE_IMAGE_DIGEST=$$(docker inspect --format '{{index .RepoDigests 0}}' $(BASE_IMAGE) | sed 's/.*@//')
 flow-run:
 	python -m adapters.open.flow --rtl $(RTL) --top $(TOP) --clock-port $(or $(CLOCK),clk) --clock-period $(or $(PERIOD),10)
-flow-ibex: image
-	bash tools/flows/run_block.sh ibex
+flow-all: image
+	@rc=0; for b in $(FLOW_BLOCKS); do bash tools/flows/run_block.sh $$b || rc=1; done; exit $$rc
+flow-%: image
+	bash tools/flows/run_block.sh $*
 baseline: image
 	bash tools/baseline/run_baseline.sh
 ci: lint test

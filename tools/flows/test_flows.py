@@ -29,3 +29,44 @@ def test_prim_buf_shim_wraps_generic():
     sv = (D / "prim_buf.sv").read_text()
     assert "module prim_buf" in sv and "prim_generic_buf" in sv
     assert "vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_buf.sv" in IBEX["files"]
+
+
+SIMPLE = ["uart_tx", "fifo_sync", "alu32"]
+
+
+def _block(name):
+    return next(b for b in SUITE["blocks"] if b["name"] == name)
+
+
+def test_simple_flow_configs_match_suite():
+    for name in SIMPLE:
+        b, d = _block(name), ROOT / f"tools/flows/{name}"
+        assert b["flow_config"] == f"tools/flows/{name}/config.yaml"
+        cfg = yaml.safe_load((d / "config.yaml").read_text())
+        assert cfg["DESIGN_NAME"] == b["top"]
+        assert [f.removeprefix("dir::") for f in cfg["VERILOG_FILES"]] == [
+            f"src/{f}" for f in b["files"]
+        ]
+        incl = [i.removeprefix("dir::") for i in cfg.get("VERILOG_INCLUDE_DIRS", [])]
+        assert incl == [f"src/{i}" for i in b.get("include_dirs", [])]
+
+
+def test_simple_flow_sources_match_suite_rev():
+    for name in SIMPLE:
+        b = _block(name)
+        env = (ROOT / f"tools/flows/{name}/source.env").read_text()
+        assert re.search(rf"^REV={b['rev']}$", env, re.M)
+        assert f"https://github.com/{b['source'].removeprefix('git:')}" in env
+
+
+def test_alu32_is_combinational():
+    cfg = yaml.safe_load((ROOT / "tools/flows/alu32/config.yaml").read_text())
+    assert cfg["CLOCK_PORT"] is None
+
+
+def test_makefile_image_uses_lock_pins():
+    mk = (ROOT / "Makefile").read_text()
+    assert "include images/tools.lock.env" in mk and "$(IMAGE_TAG)" in mk
+    assert "image-digest:" in mk
+    for arg in ("NIX_VERSION", "LIBRELANE_TAG", "LIBRELANE_SHA", "SKY130_PDK_HASH"):
+        assert f"--build-arg {arg}=" in mk
