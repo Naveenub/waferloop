@@ -51,3 +51,99 @@ def parse_magic_drc(text: str) -> list[dict]:
 def parse_netgen_lvs(text: str) -> bool:
     """True only when netgen reports the circuits match uniquely."""
     return "Circuits match uniquely." in text and "do not match" not in text.lower()
+
+
+_YOSYS_ERR = re.compile(
+    r"^(?:(?P<file>[^\s:]+\.s?v):(?P<line>\d+)(?:\.\d+-\d+(?:\.\d+)?)?:\s*)?ERROR:\s*(?P<msg>.*)$"
+)
+_YOSYS_WARN_UNDRIVEN = re.compile(
+    r"^(?:.*:\s*)?Warning:\s*(?P<msg>.*(?:No driver|conflicting drivers|Replacing memory).*)$",
+    re.I,
+)
+_CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+_MSG_MAX = 300
+
+
+def _clean(s: str) -> str:
+    return _CTRL.sub("", s).strip()[:_MSG_MAX]
+
+
+def parse_yosys_log(text: str) -> list[dict]:
+    """Extract synthesis errors (and driver warnings) from a Yosys log as structured violations."""
+    out: list[dict] = []
+    for line in text.splitlines():
+        if m := _YOSYS_ERR.match(line.strip()):
+            out.append(
+                {
+                    "kind": "synth_error",
+                    "severity": "error",
+                    "file": m["file"] or "",
+                    "line": int(m["line"]) if m["line"] else 0,
+                    "message": _clean(m["msg"]),
+                }
+            )
+        elif m := _YOSYS_WARN_UNDRIVEN.match(line.strip()):
+            out.append(
+                {
+                    "kind": "synth_warning",
+                    "severity": "warning",
+                    "file": "",
+                    "line": 0,
+                    "message": _clean(m["msg"]),
+                }
+            )
+    return out
+
+
+_AREA = re.compile(r"Chip area for (?:top )?module\s+'\\?(?P<m>[^']+)':\s*(?P<v>\d+(?:\.\d+)?)")
+_CELLS = re.compile(r"^\s*(?P<v>\d+)\s+cells\s*$", re.M)
+
+
+def parse_yosys_stat(text: str, top: str) -> dict[str, float]:
+    """Area (um^2) and cell count for `top` from `stat -liberty` output (last report wins)."""
+    out: dict[str, float] = {}
+    for m in _AREA.finditer(text):
+        if m["m"] == top:
+            out["area_um2"] = float(m["v"])
+    cells = list(_CELLS.finditer(text))
+    if cells:
+        out["cell_count"] = float(cells[-1]["v"])
+    return out
+
+
+# LibreLane metric key -> StageResult.metrics key. Missing metrics are simply absent, never zero.
+_LL_METRICS = {
+    "timing__setup__ws": "wns_ns",
+    "timing__setup__tns": "tns_ns",
+    "timing__hold__ws": "hold_ws_ns",
+    "design__instance__area": "area_um2",
+    "design__core__area": "core_area_um2",
+    "design__instance__utilization": "utilization",
+    "magic__drc_error__count": "drc_count",
+    "klayout__drc_error__count": "klayout_drc_count",
+    "design__lvs_error__count": "lvs_error_count",
+    "design__xor_difference__count": "xor_difference_count",
+}
+
+
+def parse_librelane_metrics(m: dict) -> dict[str, float]:
+    out = {
+        dst: float(m[src])
+        for src, dst in _LL_METRICS.items()
+        if isinstance(m.get(src), int | float) and not isinstance(m.get(src), bool)
+    }
+    if isinstance(m.get("power__total"), int | float):
+        out["power_mw"] = float(m["power__total"]) * 1000.0
+    return out
+
+
+_LL_ERR = re.compile(r"^\[ERROR\]\s*(?P<msg>.*)$")
+
+
+def parse_librelane_log(text: str) -> list[dict]:
+    """`[ERROR]` lines from a LibreLane flow log (message text is truncated and sanitized)."""
+    return [
+        {"kind": "flow_error", "severity": "error", "message": _clean(m["msg"])}
+        for line in text.splitlines()
+        if (m := _LL_ERR.match(line.strip()))
+    ]

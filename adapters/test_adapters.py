@@ -34,3 +34,22 @@ def test_lvs_parse():
 def test_stage_result_validates_status():
     with pytest.raises(ValidationError):
         StageResult(status="maybe", exit_code=0)
+
+
+def test_yosys_log_and_stat_parse():
+    from adapters.open.parsers import parse_yosys_log, parse_yosys_stat
+
+    log = (
+        "a.v:12: ERROR: syntax error, unexpected ';'\nERROR: Module `foo' not found!\nWarning: x\n"
+    )
+    v = parse_yosys_log(log)
+    assert v[0]["file"] == "a.v" and v[0]["line"] == 12 and v[1]["line"] == 0
+    stat = "   12 cells\n   Chip area for module '\\top': 345.6\n"
+    assert parse_yosys_stat(stat, "top") == {"area_um2": 345.6, "cell_count": 12.0}
+
+
+def test_librelane_metrics_skip_missing():
+    from adapters.open.parsers import parse_librelane_metrics
+
+    m = parse_librelane_metrics({"timing__setup__ws": -0.2, "power__total": 0.002, "x": 1})
+    assert m == {"wns_ns": -0.2, "power_mw": 2.0}
