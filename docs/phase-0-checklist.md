@@ -8,7 +8,7 @@ Exit: CI green; one flow run reproducible end to end by hand.
 - [x] Schema v0 (Postgres, ClickHouse, Kafka topics)
 - [~] k3s dev cluster: manifests validated in CI; `make cluster-up infra-apply infra-smoke` on a real cluster pending
 - [~] Tool image: `make baseline` (build image, PicoRV32 to GDS, writes docs/baseline.json) pending first run
-- [~] FlowBackend: synthesis/P&R wiring pending
+- [x] FlowBackend: synthesize + place_route wired; `adapters.open.flow` chains them (`make flow-run RTL=... TOP=...`); real-tool run pending with the image
 - [x] All 5 eval blocks pinned to upstream commits (ibex = v2.1.0)
 - [x] ibex flow config (`tools/flows/ibex/`, yosys-slang + prim_buf wrapper); `make flow-ibex` run pending
 - [~] Flow configs for uart_tx, fifo_sync, alu32 pending

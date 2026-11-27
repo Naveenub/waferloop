@@ -119,3 +119,28 @@ def test_docker_command_is_sandboxed(tmp_path):
     for flag in ("--network=none", "--read-only", "--cap-drop=ALL", "no-new-privileges"):
         assert flag in cmd
     assert cmd[-4:] == ["img", "timeout", "60", "yosys"]
+
+
+def test_synth_script_ties_and_buffers_before_stat(tmp_path, rtl):
+    r = FakeRunner(files={"t.synth.v": "module t; endmodule", "stat.rpt": "1 cells\n"})
+    OpenBackend(r, tmp_path / "w").synthesize([rtl], "t", {})
+    s = next((tmp_path / "w").glob("synth-*/synth.ys")).read_text().splitlines()
+    idx = {
+        k: i
+        for i, line in enumerate(s)
+        for k in ("hilomap", "splitnets", "insbuf", "tee")
+        if line.startswith(k)
+    }
+    assert idx["hilomap"] < idx["splitnets"] < idx["insbuf"] < idx["tee"]
+    assert "sky130_fd_sc_hd__conb_1 HI" in s[idx["hilomap"]]
+
+
+def test_pnr_combinational_block_has_null_clock_port(tmp_path, rtl):
+    r = FakeRunner(files=_pnr_files())
+    b = OpenBackend(r, tmp_path / "w")
+    res = b.place_route(rtl, {"design_name": "t", "clock_port": None, "clock_period_ns": 10})
+    assert res.status == "ok"
+    cfg = json.loads(next((tmp_path / "w").glob("pnr-*/config.json")).read_text())
+    assert cfg["CLOCK_PORT"] is None
+    bad = b.place_route(rtl, {"design_name": "t", "clock_port": "c; rm", "clock_period_ns": 10})
+    assert bad.violations[0]["kind"] == "bad_input"

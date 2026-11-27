@@ -1,6 +1,7 @@
 """OpenBackend: Yosys, LibreLane/OpenROAD, OpenSTA, Magic, KLayout, Netgen, Verilator, SymbiYosys.
 
-Wired: `synthesize` (Yosys) and `place_route` (LibreLane Classic flow from floorplan to GDS).
+Wired: `synthesize` (Yosys) and `place_route` (LibreLane Classic flow from floorplan to GDS);
+`adapters.open.flow.run_flow` chains the two.
 Still raising NotImplementedError: sta, drc, lvs, simulate, formal.
 
 All commands run through a `Runner` (default: DockerRunner on the pinned image, sandboxed).
@@ -30,6 +31,9 @@ from adapters.open.parsers import (
 from adapters.open.runner import DockerRunner, Runner
 
 SKY130_LIB = "/opt/pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib"
+TIEHI = "sky130_fd_sc_hd__conb_1 HI"
+TIELO = "sky130_fd_sc_hd__conb_1 LO"
+BUF = "sky130_fd_sc_hd__buf_2 A X"
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]{0,127}$")
 _UNSAFE = re.compile(r"[^A-Za-z0-9_.-]")
 _INFRA_EXITS = {125, 126, 127}  # docker could not start / run the command
@@ -45,7 +49,7 @@ class SynthCfg(BaseModel):
 class PnrCfg(BaseModel):
     model_config = ConfigDict(extra="forbid")
     design_name: str
-    clock_port: str = "clk"
+    clock_port: str | None = "clk"  # None: purely combinational block, no clock
     clock_period_ns: float = Field(gt=0)
     core_util: int = Field(default=40, ge=5, le=90)
     target_density_pct: int = Field(default=50, ge=5, le=95)
@@ -118,6 +122,13 @@ class OpenBackend:
                 SKY130_LIB, f" -D {int(c.clock_period_ns * 1000)}" if c.clock_period_ns else ""
             ),
             "opt_clean -purge",
+            # Same post-abc sequence as LibreLane's own synthesis: tie cells instead of constant
+            # assigns, split vector nets, buffer direct wire-to-wire assigns. OpenROAD's Verilog
+            # reader cannot take the `assign x = 1'h0;` form.
+            f"hilomap -hicell {TIEHI} -locell {TIELO}",
+            "splitnets",
+            "opt_clean -purge",
+            f"insbuf -buf {BUF}",
             f"tee -o /work/stat.rpt stat -liberty {SKY130_LIB}",
             f"write_verilog -noattr -noexpr -nohex -nodec /work/{top}.synth.v",
         ]
@@ -175,7 +186,7 @@ class OpenBackend:
             c = PnrCfg(**cfg)
         except ValidationError as e:
             return _err(f"bad pnr cfg: {e.errors()[0]['msg']}", "bad_input")
-        if not _IDENT.match(c.design_name) or not _IDENT.match(c.clock_port):
+        if not _IDENT.match(c.design_name) or (c.clock_port and not _IDENT.match(c.clock_port)):
             return _err("invalid design_name or clock_port", "bad_input")
         nl = _local_path(netlist)
         if not nl.is_file():
