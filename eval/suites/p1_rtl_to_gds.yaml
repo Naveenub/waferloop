@@ -1,0 +1,200 @@
+# P1 exit-criterion suite (blueprint section 2): 20 open-source blocks, RTL to GDS on every PDK in
+# `pdks`, no human edits. A (block, pdk) run counts only if it yields a GDS whose PDK-required DRC
+# and LVS checks all report zero (adapters/open/pdk.py; an absent metric is never clean).
+# Gate: per PDK, clean rate >= thresholds.gds_clean_rate (0.70).
+# All revs are full upstream commit SHAs, fetched on the host and verified before any run.
+# The 15 blocks added in P1 were elaborated with Yosys (hierarchy -check, proc, flatten) at these
+# exact revs and file lists on 2026-11-27; synthesis and P&R need the tool image (make eval-p1).
+# `files` and `include_dirs` are relative to the fetched repo root; `extra_files` are relative to
+# this repository. Block fields: top, clock_port (null = combinational), clock_period_ns, frontend
+# (yosys | slang), defines.
+suite: p1_rtl_to_gds
+pdks: [sky130, gf180, ihp_sg13g2]
+thresholds: {gds_clean_rate: 0.7}
+blocks:
+- name: picorv32
+  top: picorv32
+  source: git:YosysHQ/picorv32
+  rev: ef203c2b0a3fb793280f5114941416c425c5b461
+  files: [picorv32.v]
+  clock_port: clk
+  clock_period_ns: 12.0
+  license: ISC
+- name: ibex
+  top: ibex_top
+  source: git:lowRISC/ibex
+  rev: 38c070939183cc10940b66c8e9e04eeca6b65470
+  files: [rtl/ibex_pkg.sv, vendor/lowrisc_ip/ip/prim/rtl/prim_cipher_pkg.sv, vendor/lowrisc_ip/ip/prim/rtl/prim_count_pkg.sv,
+    vendor/lowrisc_ip/ip/prim/rtl/prim_mubi_pkg.sv, vendor/lowrisc_ip/ip/prim/rtl/prim_ram_1p_pkg.sv,
+    vendor/lowrisc_ip/ip/prim/rtl/prim_secded_pkg.sv, vendor/lowrisc_ip/ip/prim/rtl/prim_util_pkg.sv,
+    rtl/ibex_alu.sv, rtl/ibex_branch_predict.sv, rtl/ibex_compressed_decoder.sv, rtl/ibex_controller.sv,
+    rtl/ibex_core.sv, rtl/ibex_counter.sv, rtl/ibex_cs_registers.sv, rtl/ibex_csr.sv, rtl/ibex_decoder.sv,
+    rtl/ibex_dummy_instr.sv, rtl/ibex_ex_block.sv, rtl/ibex_fetch_fifo.sv, rtl/ibex_icache.sv, rtl/ibex_id_stage.sv,
+    rtl/ibex_if_stage.sv, rtl/ibex_load_store_unit.sv, rtl/ibex_lockstep.sv, rtl/ibex_multdiv_fast.sv,
+    rtl/ibex_multdiv_slow.sv, rtl/ibex_pmp.sv, rtl/ibex_prefetch_buffer.sv, rtl/ibex_register_file_ff.sv,
+    rtl/ibex_register_file_latch.sv, rtl/ibex_top.sv, rtl/ibex_wb_stage.sv, vendor/lowrisc_ip/ip/prim/rtl/prim_assert.sv,
+    vendor/lowrisc_ip/ip/prim/rtl/prim_count.sv, vendor/lowrisc_ip/ip/prim/rtl/prim_flop_macros.sv, vendor/lowrisc_ip/ip/prim/rtl/prim_lfsr.sv,
+    vendor/lowrisc_ip/ip/prim/rtl/prim_onehot_check.sv, vendor/lowrisc_ip/ip/prim/rtl/prim_onehot_enc.sv,
+    vendor/lowrisc_ip/ip/prim/rtl/prim_onehot_mux.sv, vendor/lowrisc_ip/ip/prim/rtl/prim_present.sv, vendor/lowrisc_ip/ip/prim/rtl/prim_prince.sv,
+    vendor/lowrisc_ip/ip/prim/rtl/prim_ram_1p_adv.sv, vendor/lowrisc_ip/ip/prim/rtl/prim_ram_1p_scr.sv,
+    vendor/lowrisc_ip/ip/prim/rtl/prim_secded_inv_28_22_dec.sv, vendor/lowrisc_ip/ip/prim/rtl/prim_secded_inv_28_22_enc.sv,
+    vendor/lowrisc_ip/ip/prim/rtl/prim_secded_inv_39_32_dec.sv, vendor/lowrisc_ip/ip/prim/rtl/prim_secded_inv_39_32_enc.sv,
+    vendor/lowrisc_ip/ip/prim/rtl/prim_sparse_fsm_flop.sv, vendor/lowrisc_ip/ip/prim/rtl/prim_subst_perm.sv,
+    vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_and2.sv, vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_buf.sv,
+    vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_clock_gating.sv, vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_clock_mux2.sv,
+    vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_flop.sv, vendor/lowrisc_ip/ip/prim_generic/rtl/prim_generic_ram_1p.sv,
+    syn/rtl/prim_clock_gating.v]
+  include_dirs: [rtl, vendor/lowrisc_ip/ip/prim/rtl, vendor/lowrisc_ip/dv/sv/dv_utils]
+  frontend: slang
+  defines: [SYNTHESIS]
+  extra_files: [tools/flows/ibex/prim_buf.sv]
+  clock_port: clk_i
+  clock_period_ns: 25.0
+  license: Apache-2.0
+- name: uart_tx
+  top: uart_tx
+  source: git:alexforencich/verilog-uart
+  rev: 1b867e53af738e4a8bc7c839ca2f1c07f40382dc
+  license: MIT
+  files: [rtl/uart_tx.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+- name: fifo_sync
+  top: sfifo
+  source: git:ZipCPU/wb2axip
+  rev: 2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b
+  license: public domain (file header); repo README says Apache-2.0
+  files: [rtl/sfifo.v]
+  clock_port: i_clk
+  clock_period_ns: 10.0
+- name: alu32
+  top: riscv_alu
+  source: git:ultraembedded/riscv
+  rev: 7ae6f803e30f78c6ea3121e73c3adf50ff912730
+  license: BSD-3-Clause
+  files: [core/riscv/riscv_alu.v, core/riscv/riscv_defs.v]
+  clock_port: null
+  clock_period_ns: 10.0
+  include_dirs: [core/riscv]
+- name: uart_rx
+  top: uart_rx
+  source: git:alexforencich/verilog-uart
+  rev: 1b867e53af738e4a8bc7c839ca2f1c07f40382dc
+  files: [rtl/uart_rx.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: i2c_master
+  top: i2c_master
+  source: git:alexforencich/verilog-i2c
+  rev: a65be4045e898a52e791c6ee71f8f79a7cd2e129
+  files: [rtl/i2c_master.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: i2c_slave
+  top: i2c_slave
+  source: git:alexforencich/verilog-i2c
+  rev: a65be4045e898a52e791c6ee71f8f79a7cd2e129
+  files: [rtl/i2c_slave.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: priority_encoder
+  top: priority_encoder
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/priority_encoder.v]
+  clock_port: null
+  clock_period_ns: 10.0
+  license: MIT
+- name: arbiter
+  top: arbiter
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/arbiter.v, rtl/priority_encoder.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: axis_fifo
+  top: axis_fifo
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/axis_fifo.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: axis_async_fifo
+  top: axis_async_fifo
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/axis_async_fifo.v]
+  clock_port: s_clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: axis_adapter
+  top: axis_adapter
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/axis_adapter.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: axis_register
+  top: axis_register
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/axis_register.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: afifo
+  top: afifo
+  source: git:ZipCPU/wb2axip
+  rev: 2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b
+  files: [rtl/afifo.v]
+  clock_port: i_wclk
+  clock_period_ns: 10.0
+  license: Apache-2.0 (repo README); public domain in file headers
+- name: skidbuffer
+  top: skidbuffer
+  source: git:ZipCPU/wb2axip
+  rev: 2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b
+  files: [rtl/skidbuffer.v]
+  clock_port: i_clk
+  clock_period_ns: 10.0
+  license: Apache-2.0 (repo README); public domain in file headers
+- name: riscv_multiplier
+  top: riscv_multiplier
+  source: git:ultraembedded/riscv
+  rev: 7ae6f803e30f78c6ea3121e73c3adf50ff912730
+  files: [core/riscv/riscv_multiplier.v, core/riscv/riscv_defs.v]
+  clock_port: clk_i
+  clock_period_ns: 15.0
+  license: BSD-3-Clause
+  include_dirs: [core/riscv]
+- name: riscv_divider
+  top: riscv_divider
+  source: git:ultraembedded/riscv
+  rev: 7ae6f803e30f78c6ea3121e73c3adf50ff912730
+  files: [core/riscv/riscv_divider.v, core/riscv/riscv_defs.v]
+  clock_port: clk_i
+  clock_period_ns: 15.0
+  license: BSD-3-Clause
+  include_dirs: [core/riscv]
+- name: chacha_core
+  top: chacha_core
+  source: git:secworks/chacha
+  rev: 7eaba360df9fed9fc2db98d5f3df81cf01e5b604
+  files: [src/rtl/chacha_core.v, src/rtl/chacha_qr.v]
+  clock_port: clk
+  clock_period_ns: 15.0
+  license: BSD-2-Clause
+- name: sha256_core
+  top: sha256_core
+  source: git:secworks/sha256
+  rev: 837c5cc396f001d18f2c765721c585716eb439ae
+  files: [src/rtl/sha256_core.v, src/rtl/sha256_k_constants.v, src/rtl/sha256_w_mem.v]
+  clock_port: clk
+  clock_period_ns: 15.0
+  license: BSD-2-Clause

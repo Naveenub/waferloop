@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-DEFAULT_IMAGE = "waferloop/tools-sky130:p0"
+DEFAULT_IMAGE = "waferloop/tools-multipdk:p1"  # = IMAGE_TAG in images/tools.lock.env
 
 # Flags every sandboxed `docker run` must carry. Order is irrelevant; presence is enforced.
 SANDBOX_FLAGS: tuple[str, ...] = (

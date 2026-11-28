@@ -84,7 +84,12 @@ def test_synth_rejects_unknown_cfg_and_missing_file(tmp_path, rtl):
 
 
 def _pnr_files(drc=0):
-    m = {"timing__setup__ws": 0.5, "magic__drc_error__count": drc, "design__lvs_error__count": 0}
+    m = {
+        "timing__setup__ws": 0.5,
+        "magic__drc_error__count": drc,
+        "klayout__drc_error__count": 0,
+        "design__lvs_error__count": 0,
+    }
     return {
         "runs/pnr/final/metrics.json": json.dumps(m),
         "runs/pnr/final/gds/t.gds": "x",

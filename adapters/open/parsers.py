@@ -149,53 +149,62 @@ def parse_librelane_log(text: str) -> list[dict]:
     ]
 
 
-_WL_MEAS = re.compile(
-    r"^WL_MEAS_(?P<nonce>[a-f0-9]{16,64}) (?P<k>[a-z_][a-z0-9_]{0,63}) "
-    r"(?P<v>[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|[-+]?(?:nan|inf)(?:\(ind\))?)$",
-    re.I,
+_VL_DIAG = re.compile(
+    r"^%(?P<sev>Error|Warning)(?:-(?P<code>[A-Z0-9_]+))?:\s*"
+    r"(?:(?P<file>[^\s:]+\.s?v):(?P<line>\d+)(?::\d+)?:\s*)?(?P<msg>.*)$"
 )
 
 
-def parse_wl_meas(text: str, nonce: str) -> dict[str, float]:
-    """Measurements the generated testbench echoed as `WL_MEAS_<nonce> <name> <value>`.
-
-    Only lines carrying this run's nonce count, so netlist or tool chatter cannot forge a result.
-    NaN/inf come back as non-finite floats; the gate treats them as failures. First value wins.
-    """
-    out: dict[str, float] = {}
+def parse_verilator_log(text: str) -> list[dict]:
+    """`%Error` / `%Warning` lines from Verilator (lint or build) as structured violations."""
+    out: list[dict] = []
     for line in text.splitlines():
-        m = _WL_MEAS.match(line.strip())
-        if m and m["nonce"] == nonce and m["k"] not in out:
-            try:
-                out[m["k"]] = float(m["v"].lower().replace("(ind)", ""))
-            except ValueError:
-                out[m["k"]] = float("nan")
+        if not (m := _VL_DIAG.match(line.strip())):
+            continue
+        err = m["sev"] == "Error"
+        out.append(
+            {
+                "kind": "lint_error" if err else "lint_warning",
+                "severity": "error" if err else "warning",
+                "rule": m["code"] or "",
+                "file": m["file"] or "",
+                "line": int(m["line"]) if m["line"] else 0,
+                "message": _clean(m["msg"]),
+            }
+        )
     return out
 
 
-_WL_DRC_COUNT = re.compile(r"^WL_DRC_COUNT (?P<n>\d+)$")
-_WL_DRC = re.compile(
-    r"^WL_DRC (?P<why>[^|\x00-\x1f]{1,300}) \| "
-    r"(?P<x1>-?\d+) (?P<y1>-?\d+) (?P<x2>-?\d+) (?P<y2>-?\d+)$"
-)
+_SIM_FAIL = re.compile(r"^(?:FAIL|ERROR|ASSERT(?:ION)?)\b[:\s](?P<msg>.*)$", re.I)
 
 
-def parse_wl_drc(text: str) -> tuple[int | None, list[dict]]:
-    """(total count or None if Magic never reported one, per-box violations)."""
-    count: int | None = None
-    viol: list[dict] = []
-    for line in text.splitlines():
-        s = line.strip()
-        if m := _WL_DRC_COUNT.match(s):
-            count = int(m["n"])
-        elif m := _WL_DRC.match(s):
-            viol.append(
-                {
-                    "kind": "drc",
-                    "rule": _clean(m["why"]),
-                    "severity": "error",
-                    "bbox": {k: int(m[k]) for k in ("x1", "y1", "x2", "y2")},
-                    "message": _clean(m["why"]),
-                }
-            )
-    return count, viol
+def parse_sim_log(text: str) -> tuple[bool, list[dict]]:
+    """Testbench contract: print `TEST PASSED` once at the end, `FAIL: <why>` per mismatch.
+
+    Passed only if the pass token is present and nothing failed. A hung or crashed simulation
+    never prints it, so silence is a failure.
+    """
+    viols = [
+        {
+            "kind": "sim_fail",
+            "severity": "error",
+            "file": "",
+            "line": 0,
+            "message": _clean(m["msg"]),
+        }
+        for line in text.splitlines()
+        if (m := _SIM_FAIL.match(line.strip()))
+    ][:50]
+    passed = "TEST PASSED" in text and "TEST FAILED" not in text and not viols
+    return passed, viols
+
+
+def signoff_flags(
+    metrics: dict[str, float], drc_keys: tuple[str, ...], lvs_keys: tuple[str, ...]
+) -> tuple[bool, bool]:
+    """(drc_clean, lvs_clean). A required metric that is absent counts as NOT clean."""
+
+    def clean(keys: tuple[str, ...]) -> bool:
+        return bool(keys) and all(k in metrics and metrics[k] == 0 for k in keys)
+
+    return clean(drc_keys), clean(lvs_keys)

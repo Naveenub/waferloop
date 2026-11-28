@@ -1,8 +1,10 @@
-# Pinned tool image: LibreLane (OpenROAD, Yosys, Magic, KLayout, Netgen, OpenSTA) + SKY130 open_pdks.
+# Pinned tool image: LibreLane (OpenROAD, Yosys, Magic, KLayout, Netgen, OpenSTA) + open_pdks for SKY130, GF180MCU and IHP SG13G2
+# (file keeps its P0 name; `make image` builds the multi-PDK image).
 # Pins live in images/tools.lock.env; build with `make image` (passes them as build args).
 # Tool binaries come from LibreLane's own flake.lock closure, so every tool version is fixed by
 # LIBRELANE_SHA. Verilator ships in that closure (LibreLane's linter step); SymbiYosys is NOT in this
-# image yet (not needed for the P0 baseline).
+# image yet (not needed before P2). After a build, compare /opt/pdk-liberty.txt with
+# the liberty paths in adapters/open/pdk.py; they must match exactly.
 ARG BASE_IMAGE=ubuntu:24.04
 ARG BASE_IMAGE_DIGEST=
 FROM ${BASE_IMAGE}${BASE_IMAGE_DIGEST:+@}${BASE_IMAGE_DIGEST}
@@ -12,10 +14,11 @@ ARG NIX_VERSION
 ARG LIBRELANE_TAG
 ARG LIBRELANE_SHA
 ARG SKY130_PDK_HASH
-ARG NGSPICE_APT_VERSION
+ARG GF180_PDK_HASH
+ARG IHP_PDK_HASH
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      git curl ca-certificates xz-utils sudo ngspice=${NGSPICE_APT_VERSION} xschem \
+      git curl ca-certificates xz-utils sudo \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd -m -u 10001 runner && mkdir -m 0755 /nix /opt/pdk /opt/librelane \
@@ -44,6 +47,11 @@ RUN git clone --quiet --branch "${LIBRELANE_TAG}" https://github.com/librelane/l
 # (the container runs with --read-only and --network=none).
 RUN . ~/.nix-profile/etc/profile.d/nix.sh \
     && nix-shell /opt/librelane --run "ciel enable --pdk-family sky130 --pdk-root /opt/pdk ${SKY130_PDK_HASH}" \
+    && nix-shell /opt/librelane --run "ciel enable --pdk-family gf180mcu --pdk-root /opt/pdk ${GF180_PDK_HASH}" \
+    && nix-shell /opt/librelane --run "ciel enable --pdk-family ihp-sg13g2 --pdk-root /opt/pdk ${IHP_PDK_HASH}" \
+    && find /opt/pdk -name 'sky130_fd_sc_hd__tt_025C_1v80.lib' -o -name 'gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib' \
+       -o -name 'sg13g2_stdcell_typ_1p20V_25C.lib' | sort > /opt/pdk-liberty.txt \
+    && cat /opt/pdk-liberty.txt \
     && nix-shell /opt/librelane --run 'export -p' \
        | grep -vE '^declare -x (PWD|OLDPWD|SHLVL|_|TMPDIR|TMP|TEMP|TEMPDIR|HOME|USER|SHELL|TERM)=' \
        > /opt/ll-env.sh \

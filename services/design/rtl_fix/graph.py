@@ -1,4 +1,7 @@
-"""RTL fix loop (LangGraph): synthesize -> if rejected, ask a Fixer for a patch -> re-synthesize.
+"""RTL fix loop (LangGraph): run a gate stage -> if rejected, ask a Fixer for a patch -> re-run.
+
+The gate is `stage`: "synthesize" (default, the P0 loop), "lint" (RTL agent gate) or "simulate"
+(testbench gate; failures go back to the RTL, blueprint section 10 step 3).
 
 The loop never touches tools directly. Every synthesis call goes through the MCP dispatch layer,
 so the policy hook (`authorize`) applies to the agent exactly as it does for any other caller.
@@ -76,8 +79,14 @@ def build_graph(
     agent: str = "rtl_fix",
     authorize: Authorizer = deny_all,
     cfg: dict | None = None,
+    stage: str = "synthesize",
+    tb: str | None = None,
 ) -> Any:
     cfg = cfg or {}
+    if stage not in ("synthesize", "lint", "simulate"):
+        raise ValueError(f"unsupported gate stage {stage!r}")
+    if stage == "simulate" and not tb:
+        raise ValueError("stage 'simulate' needs a testbench path (tb)")
 
     def synth(state: FixState) -> FixState:
         n = state.get("attempt", 0) + 1
@@ -88,11 +97,12 @@ def build_graph(
             safe = Path(name).name  # never write outside the attempt dir
             (src_dir / safe).write_text(text)
             paths.append(str(src_dir / safe))
-        res: StageResult = dispatch(
-            backend, agent, "synthesize",
-            {"rtl": paths, "top": state["top"], "cfg": cfg},
-            authorize=authorize,
-        )  # fmt: skip
+        args: dict[str, Any] = (
+            {"rtl": paths, "tb": tb, "cfg": cfg}
+            if stage == "simulate"
+            else {"rtl": paths, "top": state["top"], "cfg": cfg}
+        )
+        res: StageResult = dispatch(backend, agent, stage, args, authorize=authorize)
         errors = [v for v in res.violations if v.get("severity") == "error"]
         entry = {"attempt": n, "status": res.status, "errors": errors[:20]}
         out: FixState = {
@@ -151,8 +161,10 @@ def run_fix_loop(
     authorize: Authorizer = deny_all,
     cfg: dict | None = None,
     on_event: Callable[[dict], None] | None = None,
+    stage: str = "synthesize",
+    tb: str | None = None,
 ) -> FixState:
-    graph = build_graph(backend, fixer, work_dir, agent, authorize, cfg)
+    graph = build_graph(backend, fixer, work_dir, agent, authorize, cfg, stage, tb)
     init: FixState = {
         "sources": dict(sources),
         "top": top,

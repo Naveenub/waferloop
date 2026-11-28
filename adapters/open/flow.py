@@ -24,17 +24,22 @@ def run_flow(
     *,
     clock_port: str | None = "clk",
     clock_period_ns: float = 10.0,
-    core_util: int = 40,
-    target_density_pct: int = 50,
+    core_util: int | None = None,
+    target_density_pct: int | None = None,
+    pdk: str = "sky130",
+    synth_extra: dict | None = None,
 ) -> dict[str, StageResult]:
     """Returns {"synth": ..., "pnr": ...}; "pnr" is absent when synthesis did not pass."""
     results: dict[str, StageResult] = {}
-    results["synth"] = backend.synthesize(rtl, top, {"clock_period_ns": clock_period_ns})
+    results["synth"] = backend.synthesize(
+        rtl, top, {"clock_period_ns": clock_period_ns, "pdk": pdk, **(synth_extra or {})}
+    )
     if results["synth"].status != "ok":
         return results
     results["pnr"] = backend.place_route(
         results["synth"].artifacts["netlist"],
         {
+            "pdk": pdk,
             "design_name": top,
             "clock_port": clock_port,
             "clock_period_ns": clock_period_ns,
@@ -49,20 +54,31 @@ def flow_ok(results: dict[str, StageResult]) -> bool:
     return "pnr" in results and all(r.status == "ok" for r in results.values())
 
 
+def signoff_clean(results: dict[str, StageResult]) -> tuple[bool, bool, bool]:
+    """(gds, drc_clean, lvs_clean) for a flow result. Timing is NOT part of the P1 criterion."""
+    pnr = results.get("pnr")
+    if pnr is None or "gds" not in pnr.artifacts:
+        return False, False, False
+    return True, pnr.metrics.get("drc_clean") == 1.0, pnr.metrics.get("lvs_clean") == 1.0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="adapters.open.flow")
     ap.add_argument("--rtl", nargs="+", required=True)
     ap.add_argument("--top", required=True)
     ap.add_argument("--clock-port", default="clk", help="use 'none' for combinational blocks")
     ap.add_argument("--clock-period", type=float, default=10.0, help="ns")
+    ap.add_argument("--pdk", default="sky130", choices=["sky130", "gf180", "ihp_sg13g2"])
     ap.add_argument("--out", default="flow_result.json")
     a = ap.parse_args(argv)
 
     from adapters.open.backend import OpenBackend  # imported late: needs the tool image
 
     cp = None if a.clock_port.lower() == "none" else a.clock_port
-    res = run_flow(OpenBackend(), a.rtl, a.top, clock_port=cp, clock_period_ns=a.clock_period)
-    cfg = {"top": a.top, "clock_port": cp, "clock_period_ns": a.clock_period}
+    res = run_flow(
+        OpenBackend(), a.rtl, a.top, clock_port=cp, clock_period_ns=a.clock_period, pdk=a.pdk
+    )
+    cfg = {"pdk": a.pdk, "top": a.top, "clock_port": cp, "clock_period_ns": a.clock_period}
     tools = {k: v.tool_version for k, v in res.items()}
     inputs = {Path(f).name: hashlib.sha256(Path(f).read_bytes()).hexdigest() for f in a.rtl}
     out = {
