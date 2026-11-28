@@ -1,0 +1,124 @@
+"""P6 pilot: partner CSV export (read-only) -> SPC -> excursion hypotheses -> human confirmation.
+
+    python -m tools.fab_pilot.run_pilot analyze --data DIR --tenant-id UUID [--tz Asia/Kolkata]
+    python -m tools.fab_pilot.run_pilot confirm --file excursion.json --user NAME \
+        (--rank N | --reject)
+
+`analyze` only reads DIR and writes the report (refuses to overwrite one). The excursion stays
+`hypotheses_ready` until `confirm` is run by a named human. Baseline wafers (the first
+`--baseline-n` by time) are assumed in control: a human must vet that against partner knowledge.
+"""
+
+import argparse
+import json
+from datetime import datetime
+from pathlib import Path
+from uuid import UUID, uuid5
+
+from fab_analytics import excursion, spc
+from fab_analytics.tables import build_wafer_table
+from fab_ingest import MemorySink
+from fab_ingest.partner import PartnerConfig, ingest_partner_dir
+
+
+def analyze(
+    data_dir: Path,
+    cfg: PartnerConfig,
+    param: str = "CD_nm",
+    baseline_n: int = 50,
+    sigma_k: float = 2.5,
+    max_reject_rate: float = 0.05,
+) -> dict:
+    sink = MemorySink()
+    pi = ingest_partner_dir(data_dir, cfg, sink)
+    rejected = pi.result.rejected
+    total = sum(pi.result.published.values()) + len(rejected)
+    if total == 0 or len(rejected) / total > max_reject_rate:
+        raise ValueError(f"{len(rejected)}/{total} rows rejected, e.g. {rejected[:3]}")
+    try:
+        t = build_wafer_table(sink.topics, param)
+    except ValueError as e:  # pivot fails on a repeated wafer/step visit
+        raise ValueError(f"cannot build wafer table (rework visits? dedupe the export): {e}") from e
+    if param not in t:
+        raise ValueError(f"no metrology rows for param {param!r}")
+    t = t.dropna(subset=[param]).reset_index(drop=True)
+    if len(t) <= baseline_n:
+        raise ValueError(f"{len(t)} measured wafers, need more than baseline_n={baseline_n}")
+    factors = [c for c in t.columns if c.endswith("_tool")]
+    if not factors:
+        raise ValueError("no <step>_tool columns: track.csv has no equipment/chamber")
+
+    x = t[param].to_numpy()
+    lim = spc.limits_from_baseline(x[:baseline_n])
+    hits = spc.evaluate(x[baseline_n:], lim)
+    report: dict = {
+        "provenance": {
+            "inputs_sha256": pi.sha256,
+            "published": pi.result.published,
+            "rejected": len(rejected),
+            "reject_samples": rejected[:20],
+            "param": param,
+            "baseline_n": baseline_n,
+            "sigma_k": sigma_k,
+        },
+        "spc": {"cl": lim.cl, "ucl": lim.ucl, "lcl": lim.lcl, "n_hits": len(hits)},
+        "excursion": None,
+    }
+    if not hits:
+        return report
+
+    first = baseline_n + min(h.index for h in hits)
+    report["spc"] |= {
+        "first_alarm_wafer": str(t["wafer_id"][first]),
+        "rule": min(hits, key=lambda h: h.index).rule,
+    }
+    t["flag"] = (t[param] - lim.cl).abs() > sigma_k * lim.sigma
+    hyps = excursion.rank_commonality(t, "flag", factors)
+    detected: datetime = t["ts"][first].to_pydatetime()
+    rec = excursion.open_excursion(uuid5(cfg.tenant_id, "fab"), detected)
+    rec = excursion.attach_hypotheses(rec, hyps)
+    report["excursion"] = json.loads(rec.model_dump_json())
+    return report
+
+
+def confirm_file(path: Path, user: str, rank: int | None) -> dict:
+    doc = json.loads(path.read_text())
+    rec = excursion.ExcursionRecord.model_validate(doc["excursion"])
+    doc["excursion"] = json.loads(excursion.confirm(rec, user, rank).model_dump_json())
+    path.write_text(json.dumps(doc, indent=2))
+    return doc
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="fab_pilot")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    a = sub.add_parser("analyze")
+    a.add_argument("--data", type=Path, required=True)
+    a.add_argument("--tenant-id", type=UUID, required=True)
+    a.add_argument("--tz")
+    a.add_argument("--columns", type=Path, help="JSON {our_column: partner_header}")
+    a.add_argument("--param", default="CD_nm")
+    a.add_argument("--baseline-n", type=int, default=50)
+    a.add_argument("--out", type=Path, default=Path("excursion.json"))
+    c = sub.add_parser("confirm")
+    c.add_argument("--file", type=Path, required=True)
+    c.add_argument("--user", required=True)
+    g = c.add_mutually_exclusive_group(required=True)
+    g.add_argument("--rank", type=int)
+    g.add_argument("--reject", action="store_true")
+    args = ap.parse_args(argv)
+
+    if args.cmd == "analyze":
+        cols = json.loads(args.columns.read_text()) if args.columns else {}
+        cfg = PartnerConfig(tenant_id=args.tenant_id, tz=args.tz, columns=cols)
+        report = analyze(args.data, cfg, args.param, args.baseline_n)
+        with args.out.open("x") as f:  # never overwrite a report that may hold a human decision
+            json.dump(report, f, indent=2)
+    else:
+        report = confirm_file(args.file, args.user, None if args.reject else args.rank)
+    print(json.dumps(report["excursion"], indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
