@@ -38,7 +38,7 @@ ci: lint test
 	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml --dry-run
 	python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --dry-run
 	python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml --dry-run
-	$(make) fab-eval
+	$(MAKE) fab-eval
 
 KUSTOMIZE ?= kubectl kustomize
 cluster-up:
