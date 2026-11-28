@@ -19,16 +19,16 @@ Source of truth for scope and design: `Semiconductor_Agent_Platform_Project_Blue
 ## Architecture
 
 ```
- +--------------------------------------------------------------------------------+
+ +---------------------------------------------------------------------------------+
  | L6  API / UI     Next.js + TypeScript | CLI | OpenAPI | KLayout / Surfer viewers|
- +---------------------------------------+----------------------------------------+
+ +---------------------------------------+-----------------------------------------+
                                          |
- +---------------------------------------v----------------------------------------+
+ +---------------------------------------v------------------------------------------+
  | L3  Domain services   design | flow | verify | fab-ingest | fab-analytics        |
  |                       FastAPI, gRPC, Dagster pipelines                           |
- +---------------------------------------+----------------------------------------+
+ +---------------------------------------+------------------------------------------+
                                          | durable workflows (Temporal)
- +---------------------------------------v----------------------------------------+
+ +---------------------------------------v------------------------------------------+
  | L4  Agent layer      LangGraph graphs  |  OPA policy  |  memory (Postgres/Qdrant)|
  |                                                                                  |
  |   Design plane:  Planner -> Spec -> RTL -> Testbench || Formal -> Flow-tuner     |
@@ -42,20 +42,20 @@ Source of truth for scope and design: `Semiconductor_Agent_Platform_Project_Blue
  |   (agents never see raw commands)          |   |   vLLM / SGLang serving         |
  +------------------+-------------------------+   |   embeddings + rerank           |
                     |                             +---------------------------------+
- +------------------v-------------------------------------------------------------+
+ +------------------v--------------------------------------------------------------+
  | L2  Tool runtime   sandboxed containers (gVisor/Firecracker), no egress,        |
  |                    Argo Workflows DAGs, job queue, artifact capture             |
  |   Yosys | LibreLane/OpenROAD | OpenSTA | Magic | KLayout | Netgen | Verilator   |
  |   SymbiYosys | Xschem | ngspice                                                 |
- +------------------+-------------------------------------------------------------+
+ +------------------+--------------------------------------------------------------+
                     | artifacts (GDS, reports, logs)        | metrics, events
- +------------------v---------------------------------------v---------------------+
+ +------------------v---------------------------------------v-------------------------+
  | L1  Data    S3 store | PostgreSQL (RLS) | ClickHouse | Kafka | Qdrant | OpenLineage|
- +------------------+-------------------------------------------------------------+
+ +------------------+-----------------------------------------------------------------+
                     |
- +------------------v-------------------------------------------------------------+
+ +------------------v---------------------------------------------------------------+
  | L0  Infra   Kubernetes (k3s dev) | Cilium | Kueue | SeaweedFS/Ceph | OpenBao     |
- +---------------------------------------------------------------------------------+
+ +----------------------------------------------------------------------------------+
 
  Cross-cutting: Keycloak + OpenFGA (authN/Z) | OpenTelemetry, Prometheus, Loki, Tempo,
                 Grafana, Langfuse (observability) | cosign, Trivy, Syft (supply chain) | audit log
