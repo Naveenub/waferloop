@@ -1,4 +1,5 @@
-# Pinned tool image: LibreLane (OpenROAD, Yosys, Magic, KLayout, Netgen, OpenSTA) + SKY130 open_pdks.
+# Pinned tool image: LibreLane (OpenROAD, Yosys, Magic, KLayout, Netgen, OpenSTA) + SKY130, GF180MCU
+# and IHP SG13G2 PDKs (tag waferloop/tools-multipdk:p1).
 # Pins live in images/tools.lock.env; build with `make image` (passes them as build args).
 # Tool binaries come from LibreLane's own flake.lock closure, so every tool version is fixed by
 # LIBRELANE_SHA. Verilator ships in that closure (LibreLane's linter step). P2 adds SymbiYosys with
@@ -12,6 +13,8 @@ ARG NIX_VERSION
 ARG LIBRELANE_TAG
 ARG LIBRELANE_SHA
 ARG SKY130_PDK_HASH
+ARG GF180_PDK_HASH
+ARG IHP_PDK_HASH
 ARG NIXPKGS_FORMAL_REV=
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
