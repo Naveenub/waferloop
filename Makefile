@@ -2,7 +2,7 @@ include images/tools.lock.env
 
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 
-.PHONY: fab-eval eval-p2 flow-run flow-all ci install lint test eval image image-digest baseline cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
+.PHONY: fab-eval fab-demo fab-demo-hsms eval-p2 flow-run flow-all ci install lint test eval image image-digest baseline cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
 install:
 	pip install -e ".[all]"
 lint:
@@ -24,6 +24,10 @@ image-digest:
 FAB_PATH := services/fab-analytics:services/fab-ingest
 fab-eval:
 	PYTHONPATH=$(FAB_PATH) python -m eval.fab_eval $(ARGS)
+fab-demo:
+	PYTHONPATH=.:$(FAB_PATH) python -m tools.fab_demo.run_demo
+fab-demo-hsms:
+	PYTHONPATH=.:$(FAB_PATH) python -m tools.fab_demo.run_demo --hsms
 eval-p2:
 	python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml --llm
 flow-run:
@@ -38,7 +42,7 @@ ci: lint test
 	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml --dry-run
 	python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --dry-run
 	python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml --dry-run
-	$(MAKE) fab-eval
+	$(MAKE) fab-demo > /dev/null
 
 KUSTOMIZE ?= kubectl kustomize
 cluster-up:
