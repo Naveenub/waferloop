@@ -1,6 +1,6 @@
 # waferloop
 
-Open-source multi-agent platform: chip spec to verified GDSII on open PDKs (SKY130, GF180MCU,
+Multi-agent platform: chip spec to verified GDSII on open PDKs (SKY130, GF180MCU,
 IHP SG13G2), plus fab-operations copilots (SPC, FDC, yield, excursions).
 
 Source of truth for scope and design: `Semiconductor_Agent_Platform_Project_Blueprint.md` (v1.0, 2026-11-25).
