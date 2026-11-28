@@ -1,8 +1,10 @@
 [project]
 name = "waferloop"
 version = "0.0.1"
-description = "Open-source multi-agent platform: chip spec to verified GDSII, plus fab operations copilots"
+description = "Multi-agent platform: chip spec to verified GDSII, plus fab operations copilots"
 requires-python = ">=3.12"
+license = { text = "Proprietary" }
+classifiers = ["License :: Other/Proprietary License", "Private :: Do Not Upload"]
 dependencies = ["pydantic>=2.7"]
 
 [project.optional-dependencies]
