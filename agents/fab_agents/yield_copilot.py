@@ -11,10 +11,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, Literal, TypedDict
 
+from fab_agents.common import TOOL_ERRORS, Llm, call_tool, explain, policy
 from langgraph.graph import END, START, StateGraph
 from mcp_fab.tools import Authorizer, FabServices
-
-from fab_agents.common import TOOL_ERRORS, Llm, call_tool, explain, policy
 
 AGENT = "yield_copilot"
 Outcome = Literal["attributed", "no_significant_loss", "no_data", "tool_error"]
