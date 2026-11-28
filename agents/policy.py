@@ -27,7 +27,13 @@ ALLOWED_TOOLS: dict[str, frozenset[str]] = {
 }
 # place_route 16 covers the sweep's default 12 runs (wl_verify.ppa_sweep.Budget) with headroom;
 # the fixer needs at most max_iters + 1 confirming run.
-DEFAULT_CAPS: dict[str, int] = {"place_route": 16, "synthesize": 12, "simulate": 12, "lint": 12, "formal": 12}
+DEFAULT_CAPS: dict[str, int] = {
+    "place_route": 16,
+    "synthesize": 12,
+    "simulate": 12,
+    "lint": 12,
+    "formal": 12,
+}
 
 
 class Policy:
