@@ -3,7 +3,7 @@ name = "waferloop"
 version = "0.0.1"
 description = "Open-source multi-agent platform: chip spec to verified GDSII, plus fab operations copilots"
 requires-python = ">=3.12"
-dependencies = ["pydantic>=2.7", "pyyaml>=6", "langgraph>=0.2"]
+dependencies = ["pydantic>=2.7"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "hypothesis>=6", "pyyaml>=6"]
@@ -17,8 +17,8 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-where = [".", "services/design", "mcp/eda"]
-include = ["adapters*", "agents*", "eval*", "tools*", "rtl_fix*", "mcp_eda*"]
+where = ["."]
+include = ["adapters*", "eval*", "tools*"]
 
 [tool.ruff]
 line-length = 100
@@ -28,8 +28,8 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
-testpaths = ["adapters", "agents", "eval", "mcp/eda", "data", "services/design", "tools"]
-pythonpath = [".", "mcp/eda", "services/design"]
+testpaths = ["adapters", "eval", "mcp/eda", "data", "services/design", "services/verify", "tools"]
+pythonpath = [".", "mcp/eda", "services/design", "services/verify"]
 
 [tool.mypy]
 python_version = "3.12"

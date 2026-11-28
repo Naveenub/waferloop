@@ -1,0 +1,30 @@
+suite: p2_verify_signoff
+pdk: sky130
+# P2 exit criteria (blueprint section 2):
+#   coverage and formal agents beat the no-agent baseline on this set;
+#   the signoff fixer closes >= 50% of DRC/LVS violations unaided.
+# Gates are checked by `python -m eval.p2 --suite ...` (non-zero exit on failure).
+thresholds:
+  fixer_closure_rate: 0.50     # violation-weighted: sum(closed) / sum(initial), over cases that start dirty
+  min_dirty_signoff_cases: 3   # a run where nothing started dirty proves nothing, so it fails
+  false_proofs: 0              # hard gate: a proof on a design that must fail
+  coverage_beats_baseline: true
+  formal_beats_baseline: true
+# Stressed P&R settings meant to produce DRC/LVS violations. Sources are the pinned blocks from
+# rtl_to_gds_smoke.yaml, fetched by `make flow-<block>` into tools/flows/work/<block>/src.
+signoff_cases:
+  - {name: uart_tx_dense, block: uart_tx, core_util: 80, target_density_pct: 85}
+  - {name: sfifo_dense, block: fifo_sync, core_util: 80, target_density_pct: 85}
+  - {name: alu32_dense, block: alu32, core_util: 85, target_density_pct: 90}
+coverage_cases:
+  - name: alu_small
+    rtl: [eval/p2_cases/coverage/alu_small.v]
+    top: alu_small
+    tb: eval/p2_cases/coverage/alu_small_tb.sv
+    tb_top: tb
+    target_pct: 95
+formal_cases:
+  - {name: counter_le9, rtl: [eval/p2_cases/formal/counter_good.v], props: eval/p2_cases/formal/props_le9.v, top: counter_formal, expect: proved}
+  - {name: counter_bug, rtl: [eval/p2_cases/formal/counter_bug.v], props: eval/p2_cases/formal/props_le9.v, top: counter_formal, expect: counterexample}
+  # not 2-inductive: the one-shot baseline at depth 2 answers "unknown"; the agent escalates the engine
+  - {name: counter_ne12_shallow, rtl: [eval/p2_cases/formal/counter_good.v], props: eval/p2_cases/formal/props_ne12.v, top: counter_formal, depth: 2, expect: proved}
