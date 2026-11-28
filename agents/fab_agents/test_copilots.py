@@ -6,13 +6,12 @@ from uuid import uuid4
 import numpy as np
 import pandas as pd
 import pytest
+from fab_agents import common, run_fab_analyst, run_sop_copilot, run_yield_copilot
 from fab_analytics import copilots, excursion
 from fab_analytics.tables import build_wafer_table
 from fab_ingest import MemorySink, ingest
 from fab_ingest.sim import TENANT_ID, Fault, equipment_ids, simulate_line
 from mcp_fab.tools import FabServices, dispatch
-
-from fab_agents import common, run_fab_analyst, run_sop_copilot, run_yield_copilot
 
 NOW = datetime(2026, 11, 27, tzinfo=UTC)
 
