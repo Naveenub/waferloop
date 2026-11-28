@@ -1,0 +1,38 @@
+Proprietary License
+
+Copyright (c) 2026 [COPYRIGHT HOLDER]. All rights reserved.
+
+This software and associated documentation files (the "Software") are the
+confidential and proprietary property of [COPYRIGHT HOLDER] ("Owner").
+
+1. NO LICENSE GRANTED. No right or license to use, copy, modify, merge,
+   publish, distribute, sublicense, sell, host, or create derivative works
+   of the Software is granted except under a separate written agreement
+   signed by the Owner.
+
+2. RESTRICTIONS. Without the Owner's prior written permission you may not:
+   (a) copy or redistribute the Software, in whole or in part, in source or
+       binary form;
+   (b) reverse engineer, decompile, or disassemble the Software, except to
+       the extent applicable law forbids this restriction;
+   (c) use the Software, its outputs, or its data to build a competing
+       product or service;
+   (d) remove or alter any proprietary notice in the Software.
+
+3. THIRD-PARTY COMPONENTS. The Software interoperates with third-party
+   open-source tools and libraries (for example Yosys, OpenROAD, OpenSTA,
+   Magic, KLayout, Netgen, Verilator and others). Those components are
+   licensed by their respective authors under their own terms and are not
+   covered by this license. Nothing here restricts your rights under those
+   licenses. See the project SBOM for the component list.
+
+4. NO WARRANTY. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+   KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+
+5. LIMITATION OF LIABILITY. IN NO EVENT SHALL THE OWNER BE LIABLE FOR ANY
+   CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT
+   OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
+   THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+For licensing inquiries contact: [CONTACT EMAIL]
