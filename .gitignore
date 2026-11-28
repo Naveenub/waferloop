@@ -11,3 +11,5 @@ runs/
 .env
 tools/baseline/work/
 tools/flows/work/
+work/
+eval_report*.json
