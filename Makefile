@@ -2,7 +2,7 @@ include images/tools.lock.env
 
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 
-.PHONY: eval-p2 flow-run flow-all ci install lint test eval image image-digest baseline cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
+.PHONY: fab-eval eval-p2 flow-run flow-all ci install lint test eval image image-digest baseline cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
 install:
 	pip install -e ".[all]"
 lint:
@@ -16,10 +16,14 @@ image:
 		--build-arg BASE_IMAGE=$(BASE_IMAGE) --build-arg BASE_IMAGE_DIGEST=$(BASE_IMAGE_DIGEST) \
 		--build-arg NIX_VERSION=$(NIX_VERSION) --build-arg LIBRELANE_TAG=$(LIBRELANE_TAG) \
 		--build-arg LIBRELANE_SHA=$(LIBRELANE_SHA) --build-arg SKY130_PDK_HASH=$(SKY130_PDK_HASH) \
+		--build-arg GF180_PDK_HASH=$(GF180_PDK_HASH) --build-arg IHP_PDK_HASH=$(IHP_PDK_HASH) \
 		--build-arg NIXPKGS_FORMAL_REV=$(NIXPKGS_FORMAL_REV) .
 image-digest:
 	@docker pull -q $(BASE_IMAGE) >/dev/null
 	@echo BASE_IMAGE_DIGEST=$$(docker inspect --format '{{index .RepoDigests 0}}' $(BASE_IMAGE) | sed 's/.*@//')
+FAB_PATH := services/fab-analytics:services/fab-ingest
+fab-eval:
+	PYTHONPATH=$(FAB_PATH) python -m eval.fab_eval $(ARGS)
 eval-p2:
 	python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml --llm
 flow-run:
@@ -32,7 +36,9 @@ baseline: image
 	bash tools/baseline/run_baseline.sh
 ci: lint test
 	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml --dry-run
+	python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --dry-run
 	python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml --dry-run
+	$(make) fab-eval
 
 KUSTOMIZE ?= kubectl kustomize
 cluster-up:
