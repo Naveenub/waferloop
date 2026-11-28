@@ -10,6 +10,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12", cache: pip}
       # CPU wheels first so `all` does not pull the multi-GB CUDA build of torch
+      - run: sudo apt-get update && sudo apt-get install -y ngspice
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -e ".[all]"
       - run: ruff check .
