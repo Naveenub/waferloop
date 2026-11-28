@@ -325,7 +325,7 @@ models/             gateway config, fine-tuning recipes, serving manifests
 
 ## License
 
-waferloop is proprietary, closed-source software. Copyright (c) 2026 [COPYRIGHT HOLDER]. All rights
+waferloop is proprietary, closed-source software. Copyright (c) 2026 Naveen Badiger. All rights
 reserved. See `LICENSE`; no use, copying or distribution is permitted without a written agreement.
 
 Third-party tools and libraries keep their own licenses (see License hygiene above). Copyleft tools
