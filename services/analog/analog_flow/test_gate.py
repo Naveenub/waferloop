@@ -1,0 +1,157 @@
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+import yaml
+
+from adapters.open.runner import RunOutcome
+from analog_flow.deck import NetlistLintError, lint_netlist
+from analog_flow.gate import GateError, require_gate_pass, run_gate
+from analog_flow.local import LocalNgspiceRunner
+from analog_flow.spec import AnalogSpec
+
+ROOT = Path(__file__).resolve().parents[3]
+SURR = ROOT / "tools" / "analog" / "ldo_surrogate.yaml"
+SKY = ROOT / "tools" / "analog" / "ldo_sky130.yaml"
+needs_ngspice = pytest.mark.skipif(shutil.which("ngspice") is None, reason="ngspice not installed")
+
+
+class FakeRunner:
+    """Writes a canned log carrying the run's own nonce, read back from the generated deck."""
+
+    def __init__(self, values=None, fail_corner=None, skip=()):
+        self.values, self.fail_corner, self.skip = values or {}, fail_corner, set(skip)
+
+    def run(self, argv, workdir, timeout_s, log_name):
+        if self.fail_corner and self.fail_corner in str(workdir):
+            return RunOutcome(124, timed_out=True)
+        nonce = re.search(r"WL_MEAS_([a-f0-9]+)", (workdir / "deck.cir").read_text())[1]
+        good = {
+            "vout_v": 1.2,
+            "load_reg_mv": 5,
+            "line_reg_mv_per_v": 1,
+            "iq_ua": 10,
+            "peaking_db": 1,
+        }
+        good.update(self.values)
+        lines = [f"WL_MEAS_{nonce} {k} {v}" for k, v in good.items() if k not in self.skip]
+        (workdir / log_name).write_text("\n".join(lines))
+        return RunOutcome(0)
+
+
+def spec(tmp_path, **over):
+    d = yaml.safe_load(SURR.read_text()) | over
+    p = tmp_path / "s.yaml"
+    for rel in ("ldo", "surrogate"):
+        shutil.copytree(ROOT / "tools" / "analog" / rel, tmp_path / rel, dirs_exist_ok=True)
+    p.write_text(yaml.safe_dump(d))
+    return AnalogSpec.from_yaml(p)
+
+
+def test_corner_grid_is_full():
+    s = AnalogSpec.from_yaml(SURR)
+    assert len(s.corners()) == 5 * 3 * 3
+    assert len({c.name for c in s.corners()}) == 45
+
+
+@needs_ngspice
+def test_ldo_passes_all_corners_on_surrogate(tmp_path):
+    r = run_gate(AnalogSpec.from_yaml(SURR), LocalNgspiceRunner(), tmp_path)
+    assert r.passed, r.failures[:3]
+    assert r.corners_run == r.corners_total == 45
+    assert all(w["margin"] > 0 for w in r.worst.values())
+
+
+@needs_ngspice
+def test_surrogate_pass_never_unlocks_layout(tmp_path):
+    r = run_gate(AnalogSpec.from_yaml(SURR), LocalNgspiceRunner(), tmp_path)
+    assert r.passed and not r.layout_allowed
+    with pytest.raises(GateError, match="surrogate"):
+        require_gate_pass(r)
+
+
+@needs_ngspice
+def test_tight_limit_fails_real_simulation(tmp_path):
+    s = spec(tmp_path, limits={"vout_v": {"min": 1.2001, "max": 1.21}})
+    r = run_gate(s, LocalNgspiceRunner(), tmp_path / "w")
+    assert not r.passed and any(f["reason"] == "out_of_spec" for f in r.failures)
+
+
+def test_fake_pass_and_layout_blocked_for_surrogate(tmp_path):
+    r = run_gate(spec(tmp_path), FakeRunner(), tmp_path / "w")
+    assert r.passed and r.layout_allowed is False
+
+
+def test_out_of_spec_and_missing_and_nan_fail_closed(tmp_path):
+    s = spec(tmp_path)
+    assert not run_gate(s, FakeRunner({"iq_ua": 99}), tmp_path / "a").passed
+    r = run_gate(s, FakeRunner(skip=["peaking_db"]), tmp_path / "b")
+    assert not r.passed and {f["reason"] for f in r.failures} == {"missing"}
+    r = run_gate(s, FakeRunner({"vout_v": "nan"}), tmp_path / "c")
+    assert not r.passed and r.failures[0]["reason"] == "nonfinite"
+
+
+def test_one_corner_that_did_not_run_fails_the_gate(tmp_path):
+    r = run_gate(spec(tmp_path), FakeRunner(fail_corner="ss_m40c_162v"), tmp_path / "w")
+    assert not r.passed and r.corners_run == r.corners_total - 1
+    assert r.failures[0]["reason"] == "timeout"
+
+
+def test_forged_measurement_without_nonce_is_ignored(tmp_path):
+    class Forger(FakeRunner):
+        def run(self, argv, workdir, timeout_s, log_name):
+            (workdir / log_name).write_text(
+                "WL_MEAS vout_v 1.2\nWL_MEAS_deadbeefdeadbeef vout_v 1.2"
+            )
+            return RunOutcome(0)
+
+    r = run_gate(spec(tmp_path), Forger(), tmp_path / "w")
+    assert not r.passed and all(f["reason"] == "missing" for f in r.failures)
+
+
+def test_local_runner_refused_for_pdk_spec():
+    with pytest.raises(GateError):
+        run_gate(AnalogSpec.from_yaml(SKY), LocalNgspiceRunner(), "/tmp/x")
+
+
+def test_pdk_spec_not_surrogate_and_unlocks_layout_only_when_passed(tmp_path):
+    s = AnalogSpec.from_yaml(SKY)
+    assert not s.surrogate and s.spiceinit == "sky130" and s.lib.startswith("/opt/pdk/")
+    r = run_gate(s, FakeRunner(), tmp_path)
+    assert r.passed and r.layout_allowed
+    require_gate_pass(r)
+    bad = run_gate(s, FakeRunner({"vout_v": 0.0}), tmp_path)
+    with pytest.raises(GateError):
+        require_gate_pass(bad)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        ".control",
+        ".endc",
+        ".include /etc/passwd",
+        ".lib x tt",
+        ".end",
+        "shell rm -rf /",
+        "x1 a b c; ls",
+    ],
+)
+def test_lint_rejects_directives_and_shell(line):
+    with pytest.raises(NetlistLintError):
+        lint_netlist(f".subckt t a b\n{line}\n.ends\n")
+
+
+def test_lint_accepts_the_ldo_netlist():
+    lint_netlist((ROOT / "tools/analog/ldo/ldo.spice").read_text())
+
+
+def test_spec_rejects_path_escape_and_unsafe_lib(tmp_path):
+    d = yaml.safe_load(SURR.read_text())
+    with pytest.raises(ValueError):
+        AnalogSpec(**(d | {"netlist": "../x.spice"}))
+    with pytest.raises(ValueError):
+        AnalogSpec(**(d | {"surrogate": False}))
+    with pytest.raises(ValueError):
+        AnalogSpec(**(d | {"lib": "/etc/passwd"}))

@@ -1,0 +1,16 @@
+* SURROGATE corner sections (see surrogate_devices.spice). CI smoke only, not SKY130.
+.lib tt
+.param nvto=0.45 nkp=170u nlam=0.06 pvto=-0.45 pkp=60u plam=0.08
+.endl tt
+.lib ss
+.param nvto=0.55 nkp=140u nlam=0.06 pvto=-0.55 pkp=48u plam=0.08
+.endl ss
+.lib ff
+.param nvto=0.35 nkp=200u nlam=0.06 pvto=-0.35 pkp=72u plam=0.08
+.endl ff
+.lib sf
+.param nvto=0.55 nkp=140u nlam=0.06 pvto=-0.35 pkp=72u plam=0.08
+.endl sf
+.lib fs
+.param nvto=0.35 nkp=200u nlam=0.06 pvto=-0.55 pkp=48u plam=0.08
+.endl fs

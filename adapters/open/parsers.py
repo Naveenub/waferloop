@@ -147,3 +147,55 @@ def parse_librelane_log(text: str) -> list[dict]:
         for line in text.splitlines()
         if (m := _LL_ERR.match(line.strip()))
     ]
+
+
+_WL_MEAS = re.compile(
+    r"^WL_MEAS_(?P<nonce>[a-f0-9]{16,64}) (?P<k>[a-z_][a-z0-9_]{0,63}) "
+    r"(?P<v>[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?|[-+]?(?:nan|inf)(?:\(ind\))?)$",
+    re.I,
+)
+
+
+def parse_wl_meas(text: str, nonce: str) -> dict[str, float]:
+    """Measurements the generated testbench echoed as `WL_MEAS_<nonce> <name> <value>`.
+
+    Only lines carrying this run's nonce count, so netlist or tool chatter cannot forge a result.
+    NaN/inf come back as non-finite floats; the gate treats them as failures. First value wins.
+    """
+    out: dict[str, float] = {}
+    for line in text.splitlines():
+        m = _WL_MEAS.match(line.strip())
+        if m and m["nonce"] == nonce and m["k"] not in out:
+            try:
+                out[m["k"]] = float(m["v"].lower().replace("(ind)", ""))
+            except ValueError:
+                out[m["k"]] = float("nan")
+    return out
+
+
+_WL_DRC_COUNT = re.compile(r"^WL_DRC_COUNT (?P<n>\d+)$")
+_WL_DRC = re.compile(
+    r"^WL_DRC (?P<why>[^|\x00-\x1f]{1,300}) \| "
+    r"(?P<x1>-?\d+) (?P<y1>-?\d+) (?P<x2>-?\d+) (?P<y2>-?\d+)$"
+)
+
+
+def parse_wl_drc(text: str) -> tuple[int | None, list[dict]]:
+    """(total count or None if Magic never reported one, per-box violations)."""
+    count: int | None = None
+    viol: list[dict] = []
+    for line in text.splitlines():
+        s = line.strip()
+        if m := _WL_DRC_COUNT.match(s):
+            count = int(m["n"])
+        elif m := _WL_DRC.match(s):
+            viol.append(
+                {
+                    "kind": "drc",
+                    "rule": _clean(m["why"]),
+                    "severity": "error",
+                    "bbox": {k: int(m[k]) for k in ("x1", "y1", "x2", "y2")},
+                    "message": _clean(m["why"]),
+                }
+            )
+    return count, viol

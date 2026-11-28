@@ -12,9 +12,10 @@ ARG NIX_VERSION
 ARG LIBRELANE_TAG
 ARG LIBRELANE_SHA
 ARG SKY130_PDK_HASH
+ARG NGSPICE_APT_VERSION
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      git curl ca-certificates xz-utils sudo \
+      git curl ca-certificates xz-utils sudo ngspice=${NGSPICE_APT_VERSION} xschem \
     && rm -rf /var/lib/apt/lists/*
 
 RUN useradd -m -u 10001 runner && mkdir -m 0755 /nix /opt/pdk /opt/librelane \

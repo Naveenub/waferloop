@@ -5,7 +5,7 @@ Policy hook: every call passes through `authorize` (OPA in production) before di
 
 from collections.abc import Callable
 
-from adapters.contract import FlowBackend, StageResult
+from adapters.contract import AnalogBackend, FlowBackend, StageResult
 
 TOOL_SCHEMAS: dict[str, dict] = {
     "synthesize": {"rtl": "list[str]", "top": "str", "cfg": "dict"},
@@ -15,6 +15,10 @@ TOOL_SCHEMAS: dict[str, dict] = {
     "lvs": {"gds": "str", "netlist": "str", "cfg": "dict"},
     "simulate": {"rtl": "list[str]", "tb": "str", "cfg": "dict"},
     "formal": {"rtl": "list[str]", "props": "str", "cfg": "dict"},
+    # analog plane (AnalogBackend)
+    "spice": {"netlist": "str", "cfg": "dict"},
+    "xschem_netlist": {"sch": "str", "cfg": "dict"},
+    "openram": {"config": "str", "cfg": "dict"},
 }
 
 Authorizer = Callable[[str, str, dict], bool]  # (agent, tool, args) -> allowed
@@ -25,7 +29,11 @@ def deny_all(agent: str, tool: str, args: dict) -> bool:
 
 
 def dispatch(
-    backend: FlowBackend, agent: str, tool: str, args: dict, authorize: Authorizer = deny_all
+    backend: FlowBackend | AnalogBackend,
+    agent: str,
+    tool: str,
+    args: dict,
+    authorize: Authorizer = deny_all,
 ) -> StageResult:
     if tool not in TOOL_SCHEMAS:
         raise KeyError(f"unknown tool {tool}")

@@ -11,6 +11,8 @@ OSI-licensed components only; self-hostable and air-gappable.
 P0 foundation in progress. See `docs/phase-0-checklist.md`.
 P3 fab plane implemented against simulated data: see `docs/phase-3-checklist.md` (`make fab-demo fab-eval`).
 
+P4 analog: LDO sim-corner gate on surrogate models, adapters wired, real PDK/DRC/LVS not run: see `docs/phase-4-checklist.md` (`make analog-gate`).
+
 ## Quickstart
     make install
     make lint test eval

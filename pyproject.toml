@@ -38,10 +38,11 @@ select = ["E", "F", "I", "UP", "B"]
 testpaths = [
   "adapters", "eval", "mcp/eda", "mcp/fab", "data", "services/design",
   "services/fab-ingest", "services/fab-analytics", "agents", "tools",
+  "services/analog",
 ]
 pythonpath = [
   ".", "mcp/eda", "mcp/fab", "services/design", "services/fab-ingest", "services/fab-analytics",
-  "agents",
+  "agents", "services/analog",
 ]
 
 [tool.mypy]

@@ -22,3 +22,12 @@ def test_allowed_call_dispatches():
 def test_bad_args_rejected():
     with pytest.raises(ValueError):
         dispatch(Fake(), "a", "sta", {"db": "x"}, authorize=lambda *_: True)
+
+
+def test_analog_tools_are_dispatchable():
+    class A:
+        def spice(self, netlist, cfg):
+            return StageResult(status="ok", exit_code=0)
+
+    r = dispatch(A(), "analog", "spice", {"netlist": "d.cir", "cfg": {}}, authorize=lambda *_: True)
+    assert r.status == "ok"

@@ -1,0 +1,34 @@
+* LDO corner testbench. Generated per corner by analog_flow.deck. Loads and reference are ideal and
+* belong to the testbench, not the block: vref 0.9 V, ibias 2 uA, 1 uF output cap with 0.1 ohm ESR.
+@MODELS@
+@NETLIST@
+.temp @TEMP@
+.param vdd=@VDD@ iload=1m
+VIN vin 0 {vdd}
+VREF vref 0 0.9 ac 1
+IB vin ibias 2u
+XU vin vout vref ibias 0 ldo
+IL vout 0 {iload}
+CL vout esr 1u
+RESR esr 0 0.1
+.control
+op
+let vout_v = v(vout)
+let iq_ua = (-i(vin) - 1m) * 1e6
+echo WL_MEAS_@NONCE@ vout_v $&vout_v
+echo WL_MEAS_@NONCE@ iq_ua $&iq_ua
+dc IL 0.1m 10m 0.1m
+let n = length(v(vout))
+let load_reg_mv = (v(vout)[0] - v(vout)[n-1]) * 1000
+echo WL_MEAS_@NONCE@ load_reg_mv $&load_reg_mv
+dc VIN 1.62 1.98 0.02
+let n = length(v(vout))
+let line_reg_mv_per_v = (v(vout)[n-1] - v(vout)[0]) * 1000 / 0.36
+echo WL_MEAS_@NONCE@ line_reg_mv_per_v $&line_reg_mv_per_v
+op
+ac dec 20 10 1e9
+let g = db(v(vout))
+let peaking_db = vecmax(g) - g[0]
+echo WL_MEAS_@NONCE@ peaking_db $&peaking_db
+.endc
+.end

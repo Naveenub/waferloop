@@ -1,0 +1,17 @@
+* SURROGATE models for CI smoke only. NOT SKY130, NOT silicon-accurate. Pass/fail here says the
+* flow works, never that a block meets spec on the real PDK. Exposes the SKY130 subckt names and
+* the .lib corner names (tt ss ff sf fs) so the same block netlist runs on either library.
+.subckt sky130_fd_pr__nfet_01v8 d g s b w=1 l=1 nf=1 mult=1
+M1 d g s b nsur w={w*1u} l={l*1u} m={mult}
+.ends
+.subckt sky130_fd_pr__pfet_01v8 d g s b w=1 l=1 nf=1 mult=1
+M1 d g s b psur w={w*1u} l={l*1u} m={mult}
+.ends
+.subckt sky130_fd_pr__res_xhigh_po_0p69 r1 r2 b w=0.69 l=1 mult=1
+R1 r1 r2 {2000*l/w/mult}
+.ends
+.subckt sky130_fd_pr__cap_mim_m3_1 c0 c1 w=1 l=1 mf=1
+C1 c0 c1 {2e-15*w*l*mf}
+.ends
+.model nsur nmos level=1 vto={nvto} kp={nkp} lambda={nlam} gamma=0 phi=0.7 cgso=2e-10 cgdo=2e-10
+.model psur pmos level=1 vto={pvto} kp={pkp} lambda={plam} gamma=0 phi=0.7 cgso=2e-10 cgdo=2e-10

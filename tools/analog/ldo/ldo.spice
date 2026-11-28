@@ -1,0 +1,18 @@
+* LDO: PMOS pass, NMOS-input 5T error amp, resistive divider, no compensation cap (output pole
+* dominant behind a 1 uF / 0.1 ohm load; tuned on the surrogate models only, see docs/phase-4-checklist.md).
+* Targets SKY130 device names. vref and ibias are supplied by the caller (bandgap/bias block).
+* Ports: vin vout vref ibias vss
+.subckt ldo vin vout vref ibias vss
+XM6 ibias ibias vss vss sky130_fd_pr__nfet_01v8 w=2 l=1 nf=1
+XM5 tail ibias vss vss sky130_fd_pr__nfet_01v8 w=8 l=1 nf=4
+XM1 d1 vfb tail vss sky130_fd_pr__nfet_01v8 w=10 l=1 nf=2
+XM2 vg vref tail vss sky130_fd_pr__nfet_01v8 w=10 l=1 nf=2
+XM3 d1 d1 vin vin sky130_fd_pr__pfet_01v8 w=10 l=1 nf=2
+XM4 vg d1 vin vin sky130_fd_pr__pfet_01v8 w=10 l=1 nf=2
+XMP vout vg vin vin sky130_fd_pr__pfet_01v8 w=20 l=0.5 nf=20 mult=46
+* divider: 1 unit on top, 3 units below, so vfb = 0.75 * vout (1.2 V out for a 0.9 V reference)
+XR1 vout vfb vss sky130_fd_pr__res_xhigh_po_0p69 w=0.69 l=23
+XR2A vfb nr1 vss sky130_fd_pr__res_xhigh_po_0p69 w=0.69 l=23
+XR2B nr1 nr2 vss sky130_fd_pr__res_xhigh_po_0p69 w=0.69 l=23
+XR2C nr2 vss vss sky130_fd_pr__res_xhigh_po_0p69 w=0.69 l=23
+.ends ldo

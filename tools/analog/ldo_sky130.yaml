@@ -1,0 +1,18 @@
+# Real run on SKY130 inside the tool image (sandboxed, `make analog-gate-sky130`). NOT YET RUN.
+block: ldo_1v2
+top: ldo
+netlist: ldo/ldo.spice
+testbench: ldo/tb_ldo.cir.tmpl
+surrogate: false
+lib: /opt/pdk/sky130A/libs.tech/ngspice/sky130.lib.spice
+spiceinit: sky130
+processes: [tt, ss, ff, sf, fs]
+temps_c: [-40, 27, 125]
+vdds: [1.62, 1.8, 1.98]
+limits:
+  vout_v: {min: 1.17, max: 1.23, unit: V}
+  load_reg_mv: {max: 25, unit: mV}
+  line_reg_mv_per_v: {max: 5, unit: mV/V}
+  iq_ua: {max: 40, unit: uA}
+  peaking_db: {max: 3, unit: dB}
+timeout_s: 300
