@@ -364,3 +364,56 @@ def parse_lcov(text: str, include: str = "") -> dict:
                         }
                     )
     return {"lines": (lc, lt), "branches": (bc, bt), "holes": holes}
+
+
+_WL_MEAS_NAME = r"[A-Za-z_][A-Za-z0-9_]{0,63}"
+_WL_DRC = re.compile(
+    r"^WL_DRC (?P<why>[^|\n]{1,300}) \| "
+    r"(?P<x1>-?\d+(?:\.\d+)?) (?P<y1>-?\d+(?:\.\d+)?) "
+    r"(?P<x2>-?\d+(?:\.\d+)?) (?P<y2>-?\d+(?:\.\d+)?)\s*$"
+)
+_WL_DRC_COUNT = re.compile(r"^WL_DRC_COUNT (?P<n>\d+)\s*$")
+
+
+def parse_wl_meas(text: str, nonce: str) -> dict[str, float]:
+    """Collect `WL_MEAS_<nonce> <name> <value>` lines from an ngspice log.
+
+    The per-run nonce is what makes a measurement trustworthy: a netlist cannot forge a line it
+    cannot predict. Lines with another nonce (or none) are ignored. `nan` is kept so the gate can
+    fail a metric that failed to evaluate instead of silently dropping it.
+    """
+    pat = re.compile(rf"^WL_MEAS_{re.escape(nonce)} (?P<k>{_WL_MEAS_NAME}) (?P<v>\S+)\s*$")
+    out: dict[str, float] = {}
+    for line in text.splitlines():
+        if not (m := pat.match(line)):
+            continue
+        try:
+            out[m["k"]] = float(m["v"])
+        except ValueError:
+            continue
+    return out
+
+
+def parse_wl_drc(text: str) -> tuple[int | None, list[dict]]:
+    """Parse the Magic script's `WL_DRC_COUNT` / `WL_DRC <rule> | x1 y1 x2 y2` output.
+
+    Returns (count, violations). count is None when the script never printed a count, which the
+    caller must treat as "DRC did not run", never as clean.
+    """
+    count: int | None = None
+    violations: list[dict] = []
+    for line in text.splitlines():
+        if m := _WL_DRC_COUNT.match(line):
+            count = int(m["n"])
+        elif m := _WL_DRC.match(line):
+            rule = _clean(m["why"])
+            violations.append(
+                {
+                    "kind": "drc",
+                    "rule": rule,
+                    "severity": "error",
+                    "bbox": {k: float(m[k]) for k in ("x1", "y1", "x2", "y2")},
+                    "message": rule,
+                }
+            )
+    return count, violations    
