@@ -59,4 +59,6 @@ performance.
   the checks catch bugs.
 - Formal has no BMC fallback: an undecided property ends as `inconclusive`.
 - Only 1 coverage case and 3 formal cases ship, all tiny. Add real blocks before trusting the gate.
-- The MCP server still authorizes everything (`authorize=lambda *_: True`); use `wl_verify.policy`.
+- The EDA MCP server enforces `agents.policy` (default deny). `wl_verify.policy` now reads the same
+  table, so eval and the server cannot disagree. The fab MCP server (`mcp/fab/mcp_fab/server.py`)
+  still authorizes everything; that is outside P2.
