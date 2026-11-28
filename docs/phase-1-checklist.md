@@ -16,7 +16,7 @@ human edits.
 - [x] Policy: `agents/policy.py` per-agent tool allowlist and call caps; the MCP server no longer
       authorizes everything
 - [x] Eval: `eval/suites/p1_rtl_to_gds.yaml` (20 blocks x 3 PDKs, per-PDK gate at 0.70), runner,
-      pinned-source fetcher, JSON report. CI validates the suite with `python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --dry-run` (`make ci` does not run it)
+      pinned-source fetcher, JSON report. CI validates the suite with `python -m eval.harness --suite                              eval/suites/p1_rtl_to_gds.yaml --dry-run` (`make ci` does not run it)
 - [x] 15 new blocks elaborated with Yosys at their pinned revs and file lists
 
 ## Checked against upstream sources (2026-11-28), no image build
@@ -36,8 +36,7 @@ human edits.
 ## Still unverified (needs `make image` and hours of compute)
 - [ ] Build the multi-PDK image; diff `/opt/pdk-liberty.txt` against `adapters/open/pdk.py`
 - [ ] Yosys version inside LibreLane 3.0.17's closure (the 0.71 check above was a different build)
-- [ ] Synthesis and P&R of every block on every PDK; `python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml` (there is no `make eval-p1` target) baseline without an LLM, then
-      with one; record per-PDK rates in `docs/baseline.md`
+- [ ] Synthesis and P&R of every block on every PDK; `python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml` (there        is no `make eval-p1` target) baseline without an LLM, then with one; record per-PDK rates in `docs/baseline.md`
 - [ ] Dont-use cells: LibreLane excludes some cells per PDK (`SYNTH_EXCLUDED_CELL_FILE`); the
       backend's Yosys script maps against the full liberty. If routing or DRC problems trace to
       such cells, add the PDK's exclusion list to `pdk.py` (use the installed 3.0.17 list)
