@@ -416,4 +416,4 @@ def parse_wl_drc(text: str) -> tuple[int | None, list[dict]]:
                     "message": rule,
                 }
             )
-    return count, violations    
+    return count, violations
