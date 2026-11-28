@@ -13,3 +13,4 @@ Exit: CI green; one flow run reproducible end to end by hand.
 - [x] ibex flow config (`tools/flows/ibex/`, yosys-slang + prim_buf wrapper); `make flow-ibex` run pending (image build fixed: `make image` now passes the lock pins and tags `$IMAGE_TAG`)
 - [x] Flow configs for uart_tx, fifo_sync, alu32 (`tools/flows/<block>/`, `make flow-<block>` / `make flow-all`); real-tool runs pending with the image
 - [x] Sandbox policy: `docs/sandbox-policy.md`, enforced in `adapters/open/runner.py` and tested; runtime escape review (gVisor/Firecracker) and a real-Docker smoke still pending
+- [~] Tool image is now multi-PDK (`waferloop/tools-multipdk:p1`: SKY130 + GF180MCU + IHP SG13G2 pins from LibreLane 3.0.17 `pdk_hashes.yaml`), matching `runner.DEFAULT_IMAGE`; `make image` rebuild with the three `ciel enable` steps pending
