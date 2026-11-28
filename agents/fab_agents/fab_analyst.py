@@ -13,11 +13,10 @@ from datetime import datetime
 from typing import Any, Literal, TypedDict
 from uuid import UUID
 
+from fab_agents.common import TOOL_ERRORS, Llm, call_tool, explain, policy
 from fab_analytics import excursion
 from langgraph.graph import END, START, StateGraph
 from mcp_fab.tools import Authorizer, FabServices
-
-from fab_agents.common import TOOL_ERRORS, Llm, call_tool, explain, policy
 
 AGENT = "fab_analyst"
 Outcome = Literal["hypotheses_ready", "inconclusive", "no_flags", "tool_error"]
