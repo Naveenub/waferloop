@@ -12,7 +12,8 @@ Exit: public datasets (SECOM, WM-811K) plus a simulated SECS/GEM line demo.
 - [x] Copilots (tool layers): excursion commonality RCA + human confirmation gate, yield-loss attribution with bootstrap CI, SOP retrieval that refuses without a source
 - [x] MCP fab server, read-only, default-deny policy hook (`mcp/fab`)
 - [x] Eval gates in CI: synthetic wafer-map accuracy, excursion injection detect / top-1 / false-alarm (`make fab-eval`)
-- [x] Demo: `make fab-demo`
+- [x] Demo: `make fab-demo` (in-process) and `make fab-demo-hsms` (over HSMS/TCP); `make ci` runs `fab-demo`. The secsgem library prints harmless `unexpected function received s01f14` lines to stderr during the HSMS run
+- [x] Extras: `secs`, `cnn`, `orch`, `clickhouse` are declared in `pyproject.toml` and included in `all`, so CI no longer silently skips the HSMS, CNN, Dagster, Qdrant and embedded-ClickHouse tests
 - [x] Migration 0002: `track_event.chamber`
 - [x] Real-data paths built and tested on files in the real formats (SECOM-shaped text files; WM-811K-shaped pickle -> npz -> eval). No result on the real datasets yet: UCI, Kaggle, OpenML and Hugging Face are unreachable from the CI/dev sandbox
 - [ ] **Run SECOM** (download `secom.zip` from UCI dataset 179, unzip): `make fab-eval ARGS="--secom-data secom.data --secom-labels secom_labels.data"`. Reports AUC for Q and T2 (train: earliest 60% of passing wafers; score: latest 40%)
