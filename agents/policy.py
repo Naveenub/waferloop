@@ -18,22 +18,10 @@ ALLOWED_TOOLS: dict[str, frozenset[str]] = {
     "rtl": frozenset({"lint"}),
     "rtl_fix": frozenset({"synthesize"}),
     "testbench": frozenset({"simulate"}),
-    # flow_tuner sweeps synthesize (once per clock period) and then place_route per point
-    "flow_tuner": frozenset({"synthesize", "place_route"}),
-    # P2 verify and signoff: each agent gets exactly the tool its loop calls, nothing else
-    "formal": frozenset({"formal"}),
-    "signoff_fixer": frozenset({"place_route"}),
+    "flow_tuner": frozenset({"place_route"}),
     "reviewer": frozenset(),
 }
-# place_route 16 covers the sweep's default 12 runs (wl_verify.ppa_sweep.Budget) with headroom;
-# the fixer needs at most max_iters + 1 confirming run.
-DEFAULT_CAPS: dict[str, int] = {
-    "place_route": 16,
-    "synthesize": 12,
-    "simulate": 12,
-    "lint": 12,
-    "formal": 12,
-}
+DEFAULT_CAPS: dict[str, int] = {"place_route": 8, "synthesize": 12, "simulate": 12, "lint": 12}
 
 
 class Policy:

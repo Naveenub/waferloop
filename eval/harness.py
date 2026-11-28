@@ -44,6 +44,7 @@ class BlockResult:
     config_hash: str = ""
     wns_ns: float | None = None
     area_um2: float | None = None
+    source_edits: int = 0  # pinned suite edits applied to the upstream RTL for this run
 
     @property
     def clean(self) -> bool:
@@ -130,6 +131,11 @@ def validate_suite(cfg: dict) -> list[str]:
             problems.append(f"{b['name']}: no files")
         if b.get("frontend", "yosys") not in ("yosys", "slang"):
             problems.append(f"{b['name']}: bad frontend")
+        for e in b.get("source_edits", []):
+            if not (isinstance(e, dict) and {"file", "old", "new"} <= set(e) and e["old"]):
+                problems.append(f"{b['name']}: malformed source_edits entry")
+            elif e["file"] not in b["files"]:
+                problems.append(f"{b['name']}: source edit targets a file not in `files`")
     return problems
 
 

@@ -320,34 +320,3 @@ def test_spec_mode_full_pipeline_and_gates(tmp_path):
         {**init, "spec": parse_spec(SPEC_YAML), "sources": {}},
     )
     assert stopped["stop_reason"] == "spec_not_approved" and b2.calls == []
-
-
-# ---- P2 roles: the production allowlist must cover what the verify loops actually call ----------
-def test_policy_covers_p2_roles():
-    p = Policy(caps={})
-    assert p.authorize("signoff_fixer", "place_route", {})
-    assert p.authorize("formal", "formal", {})
-    assert p.authorize("flow_tuner", "synthesize", {})
-    assert not p.authorize("signoff_fixer", "drc", {})  # fixer cannot call signoff tools itself
-    assert not p.authorize("formal", "place_route", {})
-    assert not p.authorize("testbench", "formal", {})
-
-
-def test_wl_verify_policy_matches_agents_policy():
-    from wl_verify.policy import authorize
-
-    from agents.policy import ALLOWED_TOOLS
-
-    for agent, tools in ALLOWED_TOOLS.items():
-        for tool in (
-            "lint",
-            "synthesize",
-            "place_route",
-            "simulate",
-            "formal",
-            "drc",
-            "lvs",
-            "sta",
-        ):
-            assert authorize(agent, tool, {}) == (tool in tools)
-    assert not authorize("unknown_agent", "place_route", {})

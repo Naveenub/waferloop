@@ -2,22 +2,13 @@ import json
 
 import pytest
 
-from adapters.open import parsers
-
-# P1 acceptance tests, written ahead of the implementation: they need `OpenBackend.lint`, the
-# PDK-aware synth/place_route, `parse_sim_log` and `signoff_flags`, none of which exist yet. Skip
-# the module (visibly) until the P1 backend lands so P0's "CI green" is not held by P1 work; this
-# guard turns itself off once `parse_sim_log` exists.
-if not hasattr(parsers, "parse_sim_log"):
-    pytest.skip("P1 backend not implemented yet (lint, PDK-aware flow)", allow_module_level=True)
-
-from adapters.open.backend import OpenBackend  # noqa: E402
-from adapters.open.parsers import (  # noqa: E402
+from adapters.open.backend import OpenBackend
+from adapters.open.parsers import (
     parse_sim_log,
     parse_verilator_log,
     signoff_flags,
 )
-from adapters.open.test_backend import FakeRunner  # noqa: E402
+from adapters.open.test_backend import FakeRunner
 
 
 @pytest.fixture
@@ -144,11 +135,27 @@ def test_synth_include_dirs_defines_and_slang(tmp_path, rtl):
     job = next((tmp_path / "w").glob("synth-*"))
     assert (job / "src" / "inc" / "0" / "defs.vh").is_file()
     s = (job / "synth.ys").read_text().splitlines()[0]
-    assert s.startswith("read_verilog -sv") and "-D SYNTHESIS" in s and "-I/work/src/inc/0" in s
-    b.synthesize([rtl], "t", {"frontend": "slang"})
-    jobs = sorted((tmp_path / "w").glob("synth-*"), key=lambda p: p.stat().st_mtime)
-    lines = (jobs[-1] / "synth.ys").read_text().splitlines()
-    assert lines[0] == "plugin -i slang" and lines[1].startswith("read_slang --top t")
+    assert s.startswith("read_verilog -sv") and "-DSYNTHESIS" in s and "-I/work/src/inc/0" in s
+
+
+@pytest.mark.parametrize(
+    ("version", "plugin"),
+    [("Yosys 0.50+1 (git sha1 abc)", True), ("Yosys 0.66 (git sha1 abc)", True),
+     ("Yosys 0.67 (git sha1 abc)", False), ("Yosys 1.2", False), ("garbage", True)],
+)  # fmt: skip
+def test_slang_frontend_loads_plugin_only_on_yosys_before_0_67(tmp_path, rtl, version, plugin):
+    inc = tmp_path / "inc"
+    inc.mkdir()
+    r = FakeRunner(log=version, files={"t.synth.v": "module t; endmodule", "stat.rpt": "1 cells\n"})
+    b = OpenBackend(r, tmp_path / "w")
+    b.synthesize([rtl], "t", {"frontend": "slang", "include_dirs": [str(inc)], "defines": ["S"]})
+    job = next((tmp_path / "w").glob("synth-*"))
+    lines = (job / "synth.ys").read_text().splitlines()
+    assert (lines[0] == "plugin -i slang") is plugin
+    read = next(ln for ln in lines if ln.startswith("read_slang"))
+    assert read.startswith("read_slang --top t -DS -I/work/src/inc/0 /work/src/000_a.v")
+    b.synthesize([rtl], "t", {"frontend": "slang"})  # probe result is cached per backend
+    assert sum(1 for _ in (tmp_path / "w").glob("probe-*")) == 1
 
 
 def test_synth_rejects_missing_include_dir(tmp_path, rtl):
@@ -206,14 +213,13 @@ def test_pnr_missing_signoff_metric_is_not_clean(tmp_path, rtl):
     assert any(v["kind"] == "signoff_missing" for v in res.violations)
 
 
-def test_pnr_ihp_needs_only_klayout_drc(tmp_path, rtl):
+def test_pnr_every_pdk_needs_every_required_drc_engine(tmp_path, rtl):
     files = _pnr()
     m = json.loads(files["runs/pnr/final/metrics.json"])
-    del m["magic__drc_error__count"]
+    del m["magic__drc_error__count"]  # Magic.DRC skipped or failed to report
     files["runs/pnr/final/metrics.json"] = json.dumps(m)
-    cfg = {"design_name": "t", "clock_period_ns": 10}
-    ihp = OpenBackend(FakeRunner(files=files), tmp_path / "a").place_route(
-        rtl, {"pdk": "ihp_sg13g2", **cfg}
-    )
-    sky = OpenBackend(FakeRunner(files=files), tmp_path / "b").place_route(rtl, cfg)
-    assert ihp.status == "ok" and sky.status == "fail"
+    for i, pdk in enumerate(("sky130", "gf180", "ihp_sg13g2")):
+        res = OpenBackend(FakeRunner(files=files), tmp_path / str(i)).place_route(
+            rtl, {"pdk": pdk, "design_name": "t", "clock_period_ns": 10}
+        )
+        assert res.status == "fail" and res.metrics["drc_clean"] == 0.0, pdk

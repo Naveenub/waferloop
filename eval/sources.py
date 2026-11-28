@@ -48,6 +48,20 @@ def fetch(block: dict, cache: Path) -> Path:
     return dest
 
 
+def apply_edits(block: dict, texts: dict[str, str]) -> int:
+    """Apply the block's pinned `source_edits` to `texts` (keyed by repo-relative path).
+
+    Each edit must match exactly once; anything else means the pin drifted and the run is invalid.
+    Returns the number of edits applied.
+    """
+    for e in block.get("source_edits", []):
+        t = texts.get(e["file"])
+        if t is None or t.count(e["old"]) != 1:
+            raise SourceError(f"source edit for {e.get('file')} does not match exactly once")
+        texts[e["file"]] = t.replace(e["old"], e["new"])
+    return len(block.get("source_edits", []))
+
+
 def _inside(root: Path, rel: str) -> Path:
     p = (root / rel).resolve()
     if not p.is_relative_to(root.resolve()):

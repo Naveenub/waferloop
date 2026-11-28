@@ -19,13 +19,28 @@ human edits.
       pinned-source fetcher, JSON report. `make ci` validates the suite (dry run)
 - [x] 15 new blocks elaborated with Yosys at their pinned revs and file lists
 
-## Not verified yet (needs `make image` and hours of compute)
+## Checked against upstream sources (2026-11-28), no image build
+- [x] GF180 liberty is under `lib/`, not `liberty/` (this was wrong and is fixed); tie cells
+      `tieh Z` / `tiel ZN` and buffer `buf_1 I Z` match open_pdks at LibreLane 3.0.17's pinned hash
+- [x] IHP liberty, tie cells (`L_HI`/`L_LO`) and buffer (`buf_1 A X`) match IHP-Open-PDK
+- [x] IHP signoff: it ships Magic, KLayout (DRC and LVS) and netgen setups, and Classic runs
+      Magic.DRC, KLayout.DRC and Netgen.LVS by default, so every PDK now requires the same three
+      metrics (the earlier "KLayout only" assumption for IHP was wrong)
+- [x] Slang: `plugin -i slang` fails on Yosys >= 0.67 (slang is built in). The backend now probes
+      `yosys -V` once and only loads the plugin on older builds (LibreLane's own gate)
+- [x] ibex: with the suite's pinned file list, include dirs, defines and shim, `read_slang` plus
+      `hierarchy -check; proc; flatten; check` pass with 0 errors on Yosys 0.71. One pinned
+      `source_edits` entry is needed (yosys-slang rejects a net-reading variable initializer in
+      `ibex_top.sv`). It is exact-match, applied once, and counted in each result
+
+## Still unverified (needs `make image` and hours of compute)
 - [ ] Build the multi-PDK image; diff `/opt/pdk-liberty.txt` against `adapters/open/pdk.py`
-      (GF180 liberty path and the tie/buffer cell pins are from memory, not from a build)
-- [ ] Which signoff metrics LibreLane 3.0.17 reports for GF180 and IHP (IHP is assumed to have
-      KLayout DRC but no Magic DRC; if it has no LVS metric, IHP can never count as clean)
-- [ ] `make eval-p1` baseline without an LLM, then with one; record per-PDK rates in `docs/baseline.md`
-- [ ] ibex through `OpenBackend` with yosys-slang (`plugin -i slang`); P0 ran it via LibreLane directly
+- [ ] Yosys version inside LibreLane 3.0.17's closure (the 0.71 check above was a different build)
+- [ ] Synthesis and P&R of every block on every PDK; `make eval-p1` baseline without an LLM, then
+      with one; record per-PDK rates in `docs/baseline.md`
+- [ ] Dont-use cells: LibreLane excludes some cells per PDK (`SYNTH_EXCLUDED_CELL_FILE`); the
+      backend's Yosys script maps against the full liberty. If routing or DRC problems trace to
+      such cells, add the PDK's exclusion list to `pdk.py` (use the installed 3.0.17 list)
 - [ ] If a PDK misses 70%, fix the cause (config, tuner ladder, RTL fixes), not the threshold
 
 ## Deferred (not P1 scope as built)

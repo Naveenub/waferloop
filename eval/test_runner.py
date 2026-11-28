@@ -98,3 +98,37 @@ def test_resolve_orders_files_and_appends_extra(tmp_path):
         (tmp_path / "a.v").resolve(),
         (REPO_ROOT / "tools/flows/ibex/prim_buf.sv").resolve(),
     ]
+
+
+def test_source_edits_apply_exactly_once_and_are_counted(tree, tmp_path):
+    edit = {"file": "rtl/a.v", "old": "module t;", "new": "module t; wire w;"}
+    r = PipelineRunner(Spy(), work_root=tmp_path / "w", cache=tmp_path).run(
+        {**BLOCK, "source_edits": [edit]}, "sky130"
+    )
+    assert r.source_edits == 1 and r.clean
+    staged = next((tmp_path / "w").glob("**/attempt*/*a.v"), None) or next(
+        (tmp_path / "w").glob("**/*a.v")
+    )
+    assert "wire w;" in staged.read_text()
+    for bad in ({**edit, "old": "nope"}, {**edit, "old": "module"}):  # no match / matches twice
+        (tree / "rtl" / "a.v").write_text("module t; endmodule module u; endmodule")
+        out = PipelineRunner(Spy(), work_root=tmp_path / "w2", cache=tmp_path).run(
+            {**BLOCK, "source_edits": [bad]}, "sky130"
+        )
+        assert out.stop_reason.startswith("source_error") and not out.clean
+
+
+def test_validate_rejects_malformed_or_misdirected_edits():
+    from eval.harness import validate_suite
+
+    good = {"name": "a", "top": "a", "source": "git:o/r", "rev": "a" * 40, "files": ["a.v"],
+            "clock_period_ns": 10}  # fmt: skip
+    base = {"pdks": ["sky130"]}
+    ok = {"file": "a.v", "old": "x", "new": "y"}
+    assert validate_suite({**base, "blocks": [{**good, "source_edits": [ok]}]}) == []
+    for bad in (
+        {"file": "a.v", "old": "", "new": "y"},
+        {"file": "z.v", "old": "x", "new": "y"},
+        {"file": "a.v"},
+    ):
+        assert validate_suite({**base, "blocks": [{**good, "source_edits": [bad]}]})

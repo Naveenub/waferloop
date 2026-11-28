@@ -16,7 +16,7 @@ from adapters.contract import FlowBackend
 from agents.graphs.design_flow import build_design_graph, run_design
 from agents.policy import Policy
 from eval.harness import BlockResult
-from eval.sources import SourceError, fetch, resolve
+from eval.sources import SourceError, apply_edits, fetch, resolve
 
 
 class BlockRunner(Protocol):
@@ -64,9 +64,14 @@ class PipelineRunner:
         # Flat unique keys (the fix loop writes by basename), original order: SystemVerilog
         # packages must precede their users.
         rels = [*block["files"], *block.get("extra_files", [])]
+        texts = {r: f.read_text(errors="replace") for r, f in zip(rels, files, strict=True)}
+        try:
+            res.source_edits = apply_edits(block, texts)
+        except SourceError as e:
+            res.stop_reason = f"source_error: {str(e)[:120]}"
+            return res
         sources = {
-            f"{i:03d}_{_FLAT.sub('_', r)[-100:]}": f.read_text(errors="replace")
-            for i, (r, f) in enumerate(zip(rels, files, strict=True))
+            f"{i:03d}_{_FLAT.sub('_', r)[-100:]}": t for i, (r, t) in enumerate(texts.items())
         }
 
         policy = Policy(caps={"synthesize": self.max_synth, "place_route": self.max_tune})

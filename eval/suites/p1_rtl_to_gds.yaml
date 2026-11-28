@@ -7,7 +7,7 @@
 # exact revs and file lists on 2026-11-27; synthesis and P&R need the tool image (make eval-p1).
 # `files` and `include_dirs` are relative to the fetched repo root; `extra_files` are relative to
 # this repository. Block fields: top, clock_port (null = combinational), clock_period_ns, frontend
-# (yosys | slang), defines.
+# (yosys | slang), defines, source_edits (exact-match replacements, each must apply exactly once).
 suite: p1_rtl_to_gds
 pdks: [sky130, gf180, ihp_sg13g2]
 thresholds: {gds_clean_rate: 0.7}
@@ -48,6 +48,13 @@ blocks:
   frontend: slang
   defines: [SYNTHESIS]
   extra_files: [tools/flows/ibex/prim_buf.sv]
+  # yosys-slang rejects an initializer that reads nets ("reading net state during design
+  # initialization unsupported"), which ibex_top uses for an unused-signal idiom. Same logic, split
+  # into a declaration and an assign. Pinned, exact-match, reported per result; it is not a per-run edit.
+  source_edits:
+    - file: rtl/ibex_top.sv
+      old: "logic unused_scramble_inputs = scramble_key_valid_i"
+      new: "logic unused_scramble_inputs;\n    assign unused_scramble_inputs = scramble_key_valid_i"
   clock_port: clk_i
   clock_period_ns: 25.0
   license: Apache-2.0
