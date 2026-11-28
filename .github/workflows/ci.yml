@@ -17,6 +17,7 @@ jobs:
       - run: ruff format --check .
       - run: pytest -q
       - run: python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml --dry-run
+      - run: python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --dry-run
       - run: make fab-eval
   infra:
     runs-on: ubuntu-latest
