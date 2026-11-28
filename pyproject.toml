@@ -3,22 +3,29 @@ name = "waferloop"
 version = "0.0.1"
 description = "Open-source multi-agent platform: chip spec to verified GDSII, plus fab operations copilots"
 requires-python = ">=3.12"
-dependencies = ["pydantic>=2.7", "pyyaml>=6", "langgraph>=0.2"]
+dependencies = ["pydantic>=2.7"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "hypothesis>=6", "pyyaml>=6"]
 mcp = ["mcp>=1.0"]
 data = ["sqlalchemy>=2.0", "alembic>=1.13", "psycopg[binary]>=3.2"]
 flow = ["langgraph>=0.2"]
-all = ["waferloop[dev,mcp,data,flow]"]
+fab = ["numpy>=1.26", "scipy>=1.11", "pandas>=2.2", "scikit-learn>=1.5", "simpy>=4.1"]
+cnn = ["torch>=2.3", "timm>=1.0"]
+vec = ["qdrant-client>=1.12", "sentence-transformers>=3.0"]
+olap = ["clickhouse-connect>=0.8"]
+orch = ["dagster>=1.8"]
+kafka = ["confluent-kafka>=2.5"]
+secs = ["secsgem>=0.3"]
+all = ["waferloop[dev,mcp,data,flow,fab,cnn,vec,olap,orch,kafka,secs]"]
 
 [build-system]
 requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-where = [".", "services/design", "mcp/eda"]
-include = ["adapters*", "agents*", "eval*", "tools*", "rtl_fix*", "mcp_eda*"]
+where = ["."]
+include = ["adapters*", "eval*", "tools*"]
 
 [tool.ruff]
 line-length = 100
@@ -28,8 +35,15 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
-testpaths = ["adapters", "agents", "eval", "mcp/eda", "data", "services/design", "tools"]
-pythonpath = [".", "mcp/eda", "services/design"]
+testpaths = [
+  "adapters", "eval", "mcp/eda", "mcp/fab", "data", "services/design",
+  "services/fab-ingest", "services/fab-analytics", "agents", "tools",
+  "services/analog",
+]
+pythonpath = [
+  ".", "mcp/eda", "mcp/fab", "services/design", "services/fab-ingest", "services/fab-analytics",
+  "agents", "services/analog",
+]
 
 [tool.mypy]
 python_version = "3.12"

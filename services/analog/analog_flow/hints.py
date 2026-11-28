@@ -34,7 +34,7 @@ class Dev:
 
     @property
     def geom(self) -> tuple[str, float, float, float, float]:
-        return (self.model, self.p("w"), self.p("l"), self.p("nf"), self.p("mult"))
+        return (self.model, self.p("w"), self.p("l"), self.p("nf"), self.p("m"))
 
 
 def parse_devices(netlist: str, subckt: str) -> list[Dev]:
@@ -102,7 +102,7 @@ def layout_hints(netlist: str, subckt: str) -> list[dict]:
                 seen.add(key)
                 diode = a if da == ga else b
                 other = b if diode is a else a
-                ratio = other.p("w") * other.p("mult") / (diode.p("w") * diode.p("mult"))
+                ratio = other.p("w") * other.p("m") / (diode.p("w") * diode.p("m"))
                 if same_geom:
                     advice = "Matched mirror: interdigitate, identical orientation, same L and W."
                 else:
@@ -128,7 +128,7 @@ def layout_hints(netlist: str, subckt: str) -> list[dict]:
             )
 
     for d in mos:
-        if d.p("nf") * d.p("mult") >= POWER_FINGERS:
+        if d.p("nf") * d.p("m") >= POWER_FINGERS:
             hints.append(
                 _hint(
                     "power_device",

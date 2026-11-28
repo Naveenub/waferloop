@@ -1,8 +1,9 @@
 include images/tools.lock.env
 
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
+FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: eval-p1 eval-p1-dry flow-run flow-all ci install lint test eval image image-digest baseline cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
+.PHONY: analog-gate analog-gate-sky130 fab-demo fab-demo-hsms fab-eval flow-run flow-all ci install lint test eval image image-digest baseline cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
 install:
 	pip install -e ".[all]"
 lint:
@@ -11,31 +12,37 @@ test:
 	pytest -q
 eval:
 	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml
-# P1 exit criterion: 20 blocks x 3 PDKs through the design graph on the tool image (hours).
-# Subset: make eval-p1 EVAL_ARGS="--block uart_rx --pdk sky130". Set WL_GATEWAY_URL for the LLM.
-eval-p1: image
-	python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --out eval_report_p1.json $(EVAL_ARGS)
-eval-p1-dry:
-	python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --dry-run
 image:
 	docker build -t $(IMAGE_TAG) -f images/tools-sky130.Dockerfile \
 		--build-arg BASE_IMAGE=$(BASE_IMAGE) --build-arg BASE_IMAGE_DIGEST=$(BASE_IMAGE_DIGEST) \
 		--build-arg NIX_VERSION=$(NIX_VERSION) --build-arg LIBRELANE_TAG=$(LIBRELANE_TAG) \
 		--build-arg LIBRELANE_SHA=$(LIBRELANE_SHA) --build-arg SKY130_PDK_HASH=$(SKY130_PDK_HASH) \
-		--build-arg GF180_PDK_HASH=$(GF180_PDK_HASH) --build-arg IHP_PDK_HASH=$(IHP_PDK_HASH) .
+		--build-arg NGSPICE_APT_VERSION=$(NGSPICE_APT_VERSION) .
 image-digest:
 	@docker pull -q $(BASE_IMAGE) >/dev/null
 	@echo BASE_IMAGE_DIGEST=$$(docker inspect --format '{{index .RepoDigests 0}}' $(BASE_IMAGE) | sed 's/.*@//')
+analog-gate:
+	PYTHONPATH=.:services/analog python -m analog_flow.cli --spec tools/analog/ldo_surrogate.yaml
+analog-gate-sky130: image
+	PYTHONPATH=.:services/analog python -m analog_flow.cli --spec tools/analog/ldo_sky130.yaml --runner docker
+fab-demo:
+	$(FABPATH) python -m tools.fab_demo.run_demo
+fab-demo-hsms:
+	$(FABPATH) python -m tools.fab_demo.run_demo --hsms
+fab-eval:
+	$(FABPATH) python -m eval.fab_eval $(ARGS)
 flow-run:
-	python -m adapters.open.flow --rtl $(RTL) --top $(TOP) --clock-port $(or $(CLOCK),clk) --clock-period $(or $(PERIOD),10) --pdk $(or $(PDK),sky130)
+	python -m adapters.open.flow --rtl $(RTL) --top $(TOP) --clock-port $(or $(CLOCK),clk) --clock-period $(or $(PERIOD),10)
 flow-all: image
 	@rc=0; for b in $(FLOW_BLOCKS); do bash tools/flows/run_block.sh $$b || rc=1; done; exit $$rc
 flow-%: image
 	bash tools/flows/run_block.sh $*
 baseline: image
 	bash tools/baseline/run_baseline.sh
-ci: lint test eval-p1-dry
+ci: lint test
 	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml --dry-run
+	$(FABPATH) python -m eval.fab_eval
+	PYTHONPATH=.:services/analog python -m analog_flow.cli --spec tools/analog/ldo_surrogate.yaml
 
 KUSTOMIZE ?= kubectl kustomize
 cluster-up:

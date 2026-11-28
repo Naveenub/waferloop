@@ -19,21 +19,27 @@ class NetlistLintError(ValueError):
 
 
 def lint_netlist(text: str) -> None:
+    """Allow only subckt, param and model directives plus device lines; continuations too."""
+    prev_is_device = False
     for n, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
-        if not line or line.startswith(("*", "+")):
+        if not line or line.startswith("*"):
+            continue
+        if re.search(
+            r"[;`$\x00-\x08\x0b-\x1f]|\b(shell|system|exec|source|write|wrdata)\b", line, re.I
+        ):
+            raise NetlistLintError(f"line {n}: forbidden token")
+        if line.startswith("+"):
+            if not prev_is_device:
+                raise NetlistLintError(f"line {n}: continuation of a non-statement")
             continue
         if line.startswith("."):
             head = line.split()[0].lower()
             if head not in _ALLOWED_DOT:
                 raise NetlistLintError(f"line {n}: directive {head} not allowed in a block netlist")
-        elif not re.match(r"^[A-Za-z][A-Za-z0-9_.$]*\s", line + " "):
+        elif not re.match(r"^[A-Za-z][A-Za-z0-9_.]*\s", line + " "):
             raise NetlistLintError(f"line {n}: not a device line")
-        if re.search(r"[;`$]|\bshell\b|\bsystem\b|\bexec\b", line, re.I) and not line.startswith(
-            "*"
-        ):
-            # `$` only appears in comments or inline-comment syntax in valid netlists we accept
-            raise NetlistLintError(f"line {n}: forbidden token")
+        prev_is_device = True
 
 
 def render_deck(spec: AnalogSpec, corner: Corner, template: str, nonce: str) -> str:

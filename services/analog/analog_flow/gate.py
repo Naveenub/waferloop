@@ -43,14 +43,17 @@ class GateResult(BaseModel):
 
 
 def _run_corner(
-    spec: AnalogSpec, corner: Corner, template: str, runner: Runner, root: Path
+    spec: AnalogSpec, corner: Corner, template: str, netlist: str, runner: Runner, root: Path
 ) -> tuple[Corner, dict[str, float] | None, str]:
     d = root / corner.name
     d.mkdir(parents=True)
     assert spec.spec_dir is not None
     for rel in spec.staged_files():
         (d / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(spec.spec_dir / rel, d / rel)
+        if rel == spec.netlist:
+            (d / rel).write_text(netlist)  # the exact text that was linted, not a re-read
+        else:
+            shutil.copyfile(spec.spec_dir / rel, d / rel)
     if SPICEINIT[spec.spiceinit]:
         (d / ".spiceinit").write_text(SPICEINIT[spec.spiceinit])
     nonce = secrets.token_hex(16)
@@ -71,14 +74,17 @@ def run_gate(
     if isinstance(runner, LocalNgspiceRunner) and not spec.surrogate:
         raise GateError("LocalNgspiceRunner is for surrogate specs only; use the sandboxed runner")
     assert spec.spec_dir is not None, "load the spec with AnalogSpec.from_yaml"
-    lint_netlist((spec.spec_dir / spec.netlist).read_text())
+    netlist = (spec.spec_dir / spec.netlist).read_text()
+    lint_netlist(netlist)
     template = (spec.spec_dir / spec.testbench).read_text()
     root = Path(work_root).resolve() / f"gate-{uuid.uuid4().hex[:12]}"
     root.mkdir(parents=True)
     corners = spec.corners()
 
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        results = list(ex.map(lambda c: _run_corner(spec, c, template, runner, root), corners))
+        results = list(
+            ex.map(lambda c: _run_corner(spec, c, template, netlist, runner, root), corners)
+        )
 
     failures: list[dict] = []
     worst: dict[str, dict] = {}

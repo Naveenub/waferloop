@@ -83,7 +83,7 @@ def test_drc_rejects_tcl_injection_in_top(tmp_path, f):
 
 
 def test_lvs_match_mismatch_and_extract_failure(tmp_path, f):
-    ext = {"ldo.ext.spice": ".subckt ldo\n.ends\n"}
+    ext = {"ldo_extracted.spice": ".subckt ldo\n.ends\n"}
     ok = FakeRunner(logs={}, files=ext)
     b = AnalogBackend(ok, tmp_path / "a")
     # netgen writes the report; emulate by pre-seeding it through the fake's files
@@ -107,3 +107,13 @@ def test_xschem_and_openram(tmp_path, f):
     o = FakeRunner(files={})
     res = AnalogBackend(o, tmp_path / "b").openram(f("c.py"), {})
     assert res.status == "fail" and o.calls[0][0] == "openram"
+
+
+def test_lvs_property_errors_are_a_failure():
+    from adapters.open.parsers import parse_netgen_lvs
+
+    assert parse_netgen_lvs("Circuits match uniquely.\nNetlists match uniquely.\n")
+    assert not parse_netgen_lvs(
+        "Circuits match uniquely.\nThere were property errors.\nCells had property errors: x"
+    )
+    assert not parse_netgen_lvs("Circuits match uniquely.\nCircuit 1 contains 2 devices mismatch")

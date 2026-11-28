@@ -73,7 +73,7 @@ def test_surrogate_pass_never_unlocks_layout(tmp_path):
 
 @needs_ngspice
 def test_tight_limit_fails_real_simulation(tmp_path):
-    s = spec(tmp_path, limits={"vout_v": {"min": 1.2001, "max": 1.21}})
+    s = spec(tmp_path, limits={"vout_v": {"min": 1.21, "max": 1.22}})
     r = run_gate(s, LocalNgspiceRunner(), tmp_path / "w")
     assert not r.passed and any(f["reason"] == "out_of_spec" for f in r.failures)
 

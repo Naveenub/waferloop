@@ -4,6 +4,7 @@
 @NETLIST@
 .temp @TEMP@
 .param vdd=@VDD@ iload=1m
+.nodeset v(vout)=1.2
 VIN vin 0 {vdd}
 VREF vref 0 0.9 ac 1
 IB vin ibias 2u
@@ -17,13 +18,22 @@ let vout_v = v(vout)
 let iq_ua = (-i(vin) - 1m) * 1e6
 echo WL_MEAS_@NONCE@ vout_v $&vout_v
 echo WL_MEAS_@NONCE@ iq_ua $&iq_ua
-dc IL 0.1m 10m 0.1m
-let n = length(v(vout))
-let load_reg_mv = (v(vout)[0] - v(vout)[n-1]) * 1000
+* sweeps start at the converged nominal point and walk out, so no step restarts from scratch
+dc IL 1m 0.1m -0.3m
+let lo = vout[length(vout)-1]
+set v_lo = $&lo
+dc IL 1m 10m 3m
+let hi = vout[length(vout)-1]
+set v_hi = $&hi
+let load_reg_mv = abs($v_lo - $v_hi) * 1000
 echo WL_MEAS_@NONCE@ load_reg_mv $&load_reg_mv
-dc VIN 1.62 1.98 0.02
-let n = length(v(vout))
-let line_reg_mv_per_v = (v(vout)[n-1] - v(vout)[0]) * 1000 / 0.36
+dc VIN 1.8 1.62 -0.06
+let a = vout[length(vout)-1]
+set v_a = $&a
+dc VIN 1.8 1.98 0.06
+let b = vout[length(vout)-1]
+set v_b = $&b
+let line_reg_mv_per_v = abs($v_b - $v_a) * 1000 / 0.36
 echo WL_MEAS_@NONCE@ line_reg_mv_per_v $&line_reg_mv_per_v
 op
 ac dec 20 10 1e9

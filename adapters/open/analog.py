@@ -106,8 +106,11 @@ class AnalogBackend(OpenBackend):
         job = self._job("xschem")
         if _stage(job, sch, "in.sch") is None:
             return _err("schematic not found or too large", "bad_input")
-        argv = ["xschem", "-n", "-s", "-q", "--no_x", "--rcfile", XSCHEMRC, "-o", "/work",
-                "--netlist_filename", "top.spice", "/work/in.sch"]  # fmt: skip
+        argv = [
+            "xschem", "-n", "-s", "-q", "--no_x",
+            "--preinit", "set PDK_ROOT /opt/pdk", "--rcfile", XSCHEMRC,
+            "-o", "/work", "--netlist_filename", "top.spice", "/work/in.sch",
+        ]  # fmt: skip
         out = self.runner.run(argv, job, c.timeout_s, "xschem.log")
         art = {"log": (job / "xschem.log").as_uri()}
         if out.exit_code == 0 and (job / "top.spice").is_file():
@@ -138,16 +141,21 @@ class AnalogBackend(OpenBackend):
             "\n".join(
                 [
                     "gds read /work/in.gds",
+                    f"if {{[lsearch -exact [cellname list allcells] {c.top}] < 0}} {{",
+                    '  puts "WL_DRC_FATAL no top cell"',
+                    "  quit -noprompt",
+                    "}",
                     f"load {c.top}",
                     "select top cell",
                     "drc euclidean on",
                     "drc style drc(full)",
                     "drc check",
                     "drc catchup",
-                    'puts "WL_DRC_COUNT [drc count total]"',
+                    "set tot 0",
                     "foreach {why boxes} [drc listall why] {",
-                    '  foreach b $boxes { puts "WL_DRC $why | $b" }',
+                    '  foreach b $boxes { puts "WL_DRC $why | $b"; incr tot }',
                     "}",
+                    'puts "WL_DRC_COUNT $tot"',
                     "quit -noprompt",
                     "",
                 ]
@@ -155,7 +163,10 @@ class AnalogBackend(OpenBackend):
         )
         argv = ["magic", "-dnull", "-noconsole", "-rcfile", MAGICRC, "/work/drc.tcl"]
         out = self.runner.run(argv, job, c.timeout_s, "drc.log")
-        count, viol = parse_wl_drc(_read(job / "drc.log"))
+        dlog = _read(job / "drc.log")
+        count, viol = parse_wl_drc(dlog)
+        if "WL_DRC_FATAL" in dlog or "couldn't be read" in dlog or "Cannot open" in dlog:
+            count = None  # a layout that did not load must never look clean
         art = {"log": (job / "drc.log").as_uri(), "script": (job / "drc.tcl").as_uri()}
         base = {"exit_code": out.exit_code, "artifacts": art, "log_uri": art["log"]}
         if out.timed_out or out.exit_code in _INFRA_EXITS or count is None:
@@ -192,7 +203,7 @@ class AnalogBackend(OpenBackend):
                     "extract do local",
                     "extract all",
                     "ext2spice lvs",
-                    f"ext2spice -o /work/{c.top}.ext.spice",
+                    f"ext2spice -o /work/{c.top}_extracted.spice",
                     "quit -noprompt",
                     "",
                 ]
@@ -201,7 +212,7 @@ class AnalogBackend(OpenBackend):
         argv = ["magic", "-dnull", "-noconsole", "-rcfile", MAGICRC, "/work/extract.tcl"]
         ex = self.runner.run(argv, job, c.timeout_s, "extract.log")
         art = {"extract_log": (job / "extract.log").as_uri()}
-        ext = job / f"{c.top}.ext.spice"
+        ext = job / f"{c.top}_extracted.spice"
         if ex.timed_out or ex.exit_code in _INFRA_EXITS or not ext.is_file():
             return StageResult(
                 status="error",
@@ -213,7 +224,7 @@ class AnalogBackend(OpenBackend):
                 ],
             )
         art["extracted"] = ext.as_uri()
-        ng = ["netgen", "-batch", "lvs", f"/work/{c.top}.ext.spice {c.top}",
+        ng = ["netgen", "-batch", "lvs", f"/work/{c.top}_extracted.spice {c.top}",
               f"/work/ref.spice {ref_top}", NETGEN_SETUP, "/work/lvs.rpt"]  # fmt: skip
         out = self.runner.run(ng, job, c.timeout_s, "netgen.log")
         report = _read(job / "lvs.rpt")

@@ -8,8 +8,10 @@ Principles: tools verify, the LLM proposes; every artifact reproducible from
 OSI-licensed components only; self-hostable and air-gappable.
 
 ## Status
-P0 foundation in progress (`docs/phase-0-checklist.md`). P1 Design MVP code is in place but its
-exit criterion is unmeasured until `make eval-p1` runs on the tool image (`docs/phase-1-checklist.md`).
+P0 foundation in progress. See `docs/phase-0-checklist.md`.
+P3 fab plane implemented against simulated data: see `docs/phase-3-checklist.md` (`make fab-demo fab-eval`).
+
+P4 analog: LDO passes the 45-corner gate on real SKY130 (host run); real DRC/LVS/Xschem exercised on a test layout; the LDO itself has no layout yet: see `docs/phase-4-checklist.md` (`make analog-gate`).
 
 ## Quickstart
     make install
