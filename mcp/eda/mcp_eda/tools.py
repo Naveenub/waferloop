@@ -16,6 +16,10 @@ TOOL_SCHEMAS: dict[str, dict] = {
     "lvs": {"gds": "str", "netlist": "str", "cfg": "dict"},
     "simulate": {"rtl": "list[str]", "tb": "str", "cfg": "dict"},
     "formal": {"rtl": "list[str]", "props": "str", "cfg": "dict"},
+    # analog plane (adapters.open.analog.AnalogBackend)
+    "spice": {"netlist": "str", "cfg": "dict"},
+    "xschem_netlist": {"sch": "str", "cfg": "dict"},
+    "openram": {"config": "str", "cfg": "dict"},
 }
 
 Authorizer = Callable[[str, str, dict], bool]  # (agent, tool, args) -> allowed
