@@ -30,11 +30,9 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["adapters", "agents", "eval", "data", "tools", "mcp/eda", "mcp/fab", "services/design", "services/verify", 
-"services/analog", "services/fab-analytics", "services/fab-ingest",
-]
+"services/analog", "services/fab-analytics", "services/fab-ingest"]
 pythonpath = [".", "agents", "mcp/eda", "mcp/fab", "services/design", "services/verify", "services/analog",
-  "services/fab-analytics", "services/fab-ingest",
-]
+  "services/fab-analytics", "services/fab-ingest"]
 
 [tool.mypy]
 python_version = "3.12"
