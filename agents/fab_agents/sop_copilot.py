@@ -13,10 +13,9 @@ import re
 from collections.abc import Callable
 from typing import Any, Literal, TypedDict
 
+from fab_agents.common import TOOL_ERRORS, Llm, call_tool, fence, numbers_in, policy, verify_text
 from langgraph.graph import END, START, StateGraph
 from mcp_fab.tools import Authorizer, FabServices
-
-from fab_agents.common import TOOL_ERRORS, Llm, call_tool, fence, numbers_in, policy, verify_text
 
 AGENT = "sop_copilot"
 MAX_QUESTION = 1000
