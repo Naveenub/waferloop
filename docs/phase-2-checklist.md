@@ -49,8 +49,7 @@ performance.
      (LVS wants the powered netlist, artifact `pnl`);
    - `report_wns` output format (`wns max -0.1` handled, plain `wns -0.1` too).
 3. Run `make flow-uart_tx flow-fifo_sync flow-alu32` so `tools/flows/work/<block>/src` exists, then
-   `make eval-p2` (needs the model gateway). Stressed settings in the suite must actually produce
-   violations; the gate fails if fewer than 3 cases start dirty.
+   `python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml` (there is no `make eval-p2` target; add `--llm` for the       gateway proposers, which need the model gateway). Stressed settings in the suite must actually produce violations; the       gate fails if fewer than 3 cases start dirty.
 
 ## Known limits
 
