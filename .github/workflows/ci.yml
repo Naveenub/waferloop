@@ -19,6 +19,7 @@ jobs:
       - run: python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml --dry-run
       - run: python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --dry-run
       - run: python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml --dry-run
+      - run: python -m eval.spec_bench --suite eval/suites/p1_spec_to_rtl.yaml --dry-run
       - run: make fab-eval
   sandbox-smoke:
     # Real containers, runc only (docs/sandbox-policy.md). Uses the pinned base image: the probes
