@@ -75,3 +75,18 @@ def test_runner_default_image_and_lock_agree_and_pin_all_three_pdks():
     assert lock["IMAGE_TAG"] == DEFAULT_IMAGE
     for k in ("SKY130_PDK_HASH", "GF180_PDK_HASH", "IHP_PDK_HASH"):
         assert len(lock[k]) == 40
+
+
+def test_excluded_cells_are_pdk_local_and_never_the_tie_or_buffer_cells():
+    for key, p in PDKS.items():
+        assert p.excluded_cells and len(set(p.excluded_cells)) == len(p.excluded_cells)
+        used = {p.tiehi.split()[0], p.tielo.split()[0], p.buf.split()[0]}
+        assert not used & set(p.excluded_cells), key
+    assert all(c.startswith("sky130_fd_sc_hd__") for c in get_pdk("sky130").excluded_cells)
+    assert all(c.startswith("gf180mcu_fd_sc_mcu7t5v0__") for c in get_pdk("gf180").excluded_cells)
+    assert all(c.startswith("sg13g2_") for c in get_pdk("ihp_sg13g2").excluded_cells)
+    # spot checks against the 3.0.17 lists: scan flops (all), a DRC-excluded cell per PDK
+    assert "sky130_fd_sc_hd__sdfxtp_1" in get_pdk("sky130").excluded_cells
+    assert "sky130_fd_sc_hd__buf_16" in get_pdk("sky130").excluded_cells
+    assert "gf180mcu_fd_sc_mcu7t5v0__oai33_2" in get_pdk("gf180").excluded_cells
+    assert "sg13g2_dfrbp_2" in get_pdk("ihp_sg13g2").excluded_cells
