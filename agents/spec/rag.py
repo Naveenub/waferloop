@@ -84,4 +84,4 @@ class StandardsIndex:
             if s > 0:
                 scored.append((s, i))
         scored.sort(key=lambda x: (-x[0], x[1]))  # ties: corpus order, so results are stable
-+        return [self.chunks[i] for _, i in scored[:k]]
+        return [self.chunks[i] for _, i in scored[:k]]
