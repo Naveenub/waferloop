@@ -33,9 +33,7 @@ class BlockResult:
     drc_clean: bool = False
     lvs_clean: bool = False
     iterations: int = 0  # synthesis attempts + P&R trials
-    cost_usd: float = (
-        0.0  # LLM spend; not metered yet (gateway usage logging), so 0.0 means unknown
-    )
+    cost_usd: float = 0.0  # LLM spend via the gateway CostMeter; 0.0 without an LLM
     unsupported_claims: int = 0
     claims: int = 0
     pdk: str = "sky130"
