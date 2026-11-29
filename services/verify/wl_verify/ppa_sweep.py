@@ -103,7 +103,7 @@ def sweep(
     base: dict[str, Any],
     axes: dict[str, list[Any]],
     budget: Budget = Budget(),
-    agent: str = "flow_tuner",
+    agent: str = "ppa_sweep",
     authorize: Authorizer = deny_all,
     clock: Callable[[], float] = time.monotonic,
     on_row: Callable[[dict[str, Any]], None] | None = None,
