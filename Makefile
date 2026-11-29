@@ -3,8 +3,8 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: analog-gate analog-gate-sky130 fab-demo fab-demo-hsms fab-eval flow-run flow-all ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
- install:
+.PHONY: analog-gate analog-gate-sky130 fab-demo fab-demo-hsms fab-eval flow-run flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
+install:
 	pip install -e ".[all]"
 lint:
 	ruff check . && ruff format --check .
@@ -13,6 +13,7 @@ test:
 eval:
 	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml
 image:
+	@test -n "$(NIXPKGS_FORMAL_REV)" || { echo "NIXPKGS_FORMAL_REV is empty in images/tools.lock.env (no sby, so formal would return tool_error)" >&2; exit 2; }
 	docker build -t $(IMAGE_TAG) -f images/tools-sky130.Dockerfile \
 		--build-arg BASE_IMAGE=$(BASE_IMAGE) --build-arg BASE_IMAGE_DIGEST=$(BASE_IMAGE_DIGEST) \
 		--build-arg NIX_VERSION=$(NIX_VERSION) --build-arg LIBRELANE_TAG=$(LIBRELANE_TAG) \
@@ -21,7 +22,8 @@ image:
 		--build-arg GF180_PDK_HASH=$(GF180_PDK_HASH) --build-arg IHP_PDK_HASH=$(IHP_PDK_HASH) \
 		--build-arg NGSPICE_APT_VERSION=$(NGSPICE_APT_VERSION) \
 		--build-arg OPENRAM_SHA=$(OPENRAM_SHA) --build-arg SRAM_LIB_SHA=$(SRAM_LIB_SHA) \
-		--build-arg SCHD_SHA=$(SCHD_SHA) .
+		--build-arg SCHD_SHA=$(SCHD_SHA) \
+		--build-arg NIXPKGS_FORMAL_REV=$(NIXPKGS_FORMAL_REV) .
 image-digest:
 	@docker pull -q $(BASE_IMAGE) >/dev/null
 	@echo BASE_IMAGE_DIGEST=$$(docker inspect --format '{{index .RepoDigests 0}}' $(BASE_IMAGE) | sed 's/.*@//')
@@ -43,6 +45,10 @@ flow-all: image
 	@rc=0; for b in $(FLOW_BLOCKS); do bash tools/flows/run_block.sh $$b || rc=1; done; exit $$rc
 flow-%: image
 	bash tools/flows/run_block.sh $*
+# P2 gates against the real image. Fetches the signoff blocks first; pass ARGS=--llm for the gateway proposers.
+eval-p2: image
+	@for b in uart_tx fifo_sync alu32; do bash tools/flows/run_block.sh $$b || echo "flow $$b exited non-zero; eval.p2 preflight checks what it needs" >&2; done
+	python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml $(ARGS)
 baseline: image
 	bash tools/baseline/run_baseline.sh
 eval-spec: image
