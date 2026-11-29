@@ -17,6 +17,7 @@ spec:
     metadata:
       labels: {app: langfuse}
     spec:
+      enableServiceLinks: false
       containers:
         - name: langfuse
           image: langfuse/langfuse:2
@@ -33,10 +34,14 @@ spec:
               valueFrom: {secretKeyRef: {name: langfuse-secrets, key: SALT}}
             - {name: NEXTAUTH_URL, value: "http://localhost:3000"}
             - {name: TELEMETRY_ENABLED, value: "false"}
+            - {name: HOSTNAME, value: "0.0.0.0"}  # k8s sets HOSTNAME=<pod>; Next.js binds to it
           ports: [{name: http, containerPort: 3000}]
+          startupProbe:
+            httpGet: {path: /api/public/health, port: 3000}
+            periodSeconds: 10
+            failureThreshold: 30          
           readinessProbe:
             httpGet: {path: /api/public/health, port: 3000}
-            initialDelaySeconds: 20
             periodSeconds: 10
           resources:
             requests: {cpu: 100m, memory: 384Mi}
