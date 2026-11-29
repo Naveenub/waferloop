@@ -292,13 +292,16 @@ class OpenBackend:
         else:
             # -DNAME / -I<dir> attached, as LibreLane's own ys_common.py passes them.
             script = [f"read_verilog -sv {' '.join(flags)} {' '.join(files)}"]
-        script += [
+        # Same dont-use set LibreLane applies, so synthesis cannot pick cells that P&R/DRC reject.
+        dont_use = "".join(f" -dont_use {cell}" for cell in pdk.excluded_cells)script += [
             f"hierarchy -check -top {top}",
             f"synth -top {top} -flatten",
             "opt -purge",
-            f"dfflibmap -liberty {pdk.liberty}",
-            "abc -liberty {}{}".format(
-                pdk.liberty, f" -D {int(c.clock_period_ns * 1000)}" if c.clock_period_ns else ""
+            f"dfflibmap -liberty {pdk.liberty}{dont_use}",
+            "abc -liberty {}{}{}".format(
+                pdk.liberty,
+                f" -D {int(c.clock_period_ns * 1000)}" if c.clock_period_ns else "",
+                dont_use,
             ),
             "opt_clean -purge",
             # Same post-abc sequence as LibreLane's own synthesis: tie cells instead of constant
