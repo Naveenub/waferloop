@@ -35,8 +35,9 @@ use fakes, so they prove the plumbing and the gate arithmetic, not performance.
 
 ## Before the gates mean anything
 
-1. Build the image (P0). Set `NIXPKGS_FORMAL_REV` in `images/tools.lock.env` (empty = no sby, so `formal` returns
-   `tool_error`). Check `/opt/tool-versions.txt` lists g++, make, verilator, sby.
+1. Build the image with `make image`. `NIXPKGS_FORMAL_REV` is now pinned in `images/tools.lock.env` (the nixpkgs rev
+   LibreLane 3.0.17 pins; sby 0.58 exists there) and `make image` refuses an empty value. The build fails unless
+   `/opt/tool-versions.txt` lists g++, make, verilator and sby. Still unbuilt: the Nix layer was written, not run.
 2. First real run of each new stage; the invocations were written from the LibreLane 3.0.17 sources and from memory of
    sby/Verilator/Netgen, not executed:
    - `sby` log lines (`Assert failed in`, `DONE (...)`) and `.sby` layout;
@@ -45,8 +46,11 @@ use fakes, so they prove the plumbing and the gate arithmetic, not performance.
    - Magic `drc listall why` report written by `drc.tcl` and the Magic extract + Netgen LVS scripts (LVS wants the powered
      netlist, artifact `pnl`);
    - `report_wns` output format (`wns max -0.1` handled, plain `wns -0.1` too).
-3. Run `make flow-uart_tx flow-fifo_sync flow-alu32` so `tools/flows/work/<block>/src` exists, then `python -m eval.p2
-   --suite eval/suites/p2_verify_signoff.yaml` (there is no `make eval-p2` target; add `--llm` for the gateway proposers,       which need the model gateway). Stressed settings in the suite must actually produce violations; the gate fails if fewer      than 3 cases start dirty.
+3. Run `make eval-p2` (fetches the three signoff blocks via `make flow-uart_tx flow-fifo_sync flow-alu32`, then
+   `python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml`; `ARGS=--llm` adds the gateway proposers). A real run
+   first does a preflight and exits 2 without running if sby/Verilator/solvers are missing from the image, block sources
+   were not fetched, or the suite has fewer than 3 signoff cases. The gates then fail if fewer than 3 cases actually start
+   dirty, or if any stage ends as `tool_error` (`no_tool_errors`).
 
 ## Known limits
 
