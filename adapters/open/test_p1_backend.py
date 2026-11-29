@@ -125,6 +125,22 @@ def test_synth_script_uses_selected_pdk(tmp_path, rtl, pdk, cell, lib):
     assert other not in script.replace("sg13g2", "")
 
 
+@pytest.mark.parametrize(("pdk", "cell"), [
+    ("sky130", "sky130_fd_sc_hd__sdfxtp_1"),
+    ("gf180", "gf180mcu_fd_sc_mcu7t5v0__oai33_2"),
+    ("ihp_sg13g2", "sg13g2_dfrbp_2"),
+])  # fmt: skip
+def test_synth_script_excludes_dont_use_cells(tmp_path, rtl, pdk, cell):
+    r = FakeRunner(files={"t.synth.v": "module t; endmodule", "stat.rpt": "1 cells\n"})
+    OpenBackend(r, tmp_path / "w").synthesize([rtl], "t", {"pdk": pdk, "clock_period_ns": 8.0})
+    lines = next((tmp_path / "w").glob("synth-*/synth.ys")).read_text().splitlines()
+    for prefix in ("dfflibmap -liberty", "abc -liberty"):
+        line = next(ln for ln in lines if ln.startswith(prefix))
+        assert f" -dont_use {cell}" in line
+    # the stat line reports against the same liberty and takes no exclusions
+    assert "-dont_use" not in next(ln for ln in lines if ln.startswith("tee -o"))
+
+
 def test_synth_include_dirs_defines_and_slang(tmp_path, rtl):
     inc = tmp_path / "inc"
     inc.mkdir()
