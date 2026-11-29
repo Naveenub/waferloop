@@ -13,10 +13,11 @@ test:
 eval:
 	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml
 image:
-	docker build -t $(IMAGE_TAG) -f images/tools-sky130.Dockerfile \
+	docker build -t $(IMAGE_TAG) -f images/tools-multipdk.Dockerfile \
 		--build-arg BASE_IMAGE=$(BASE_IMAGE) --build-arg BASE_IMAGE_DIGEST=$(BASE_IMAGE_DIGEST) \
 		--build-arg NIX_VERSION=$(NIX_VERSION) --build-arg LIBRELANE_TAG=$(LIBRELANE_TAG) \
 		--build-arg LIBRELANE_SHA=$(LIBRELANE_SHA) --build-arg SKY130_PDK_HASH=$(SKY130_PDK_HASH) \
+		--build-arg GF180_PDK_HASH=$(GF180_PDK_HASH) --build-arg IHP_PDK_HASH=$(IHP_PDK_HASH) \
 		--build-arg NGSPICE_APT_VERSION=$(NGSPICE_APT_VERSION) \
 		--build-arg OPENRAM_SHA=$(OPENRAM_SHA) --build-arg SRAM_LIB_SHA=$(SRAM_LIB_SHA) \
 		--build-arg SCHD_SHA=$(SCHD_SHA) .
