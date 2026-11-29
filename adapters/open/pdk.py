@@ -10,8 +10,11 @@ Sources, checked 2026-11-28 against the versions LibreLane 3.0.17 pins (`pdk_has
   `sg13g2_stdcell/config.tcl` (liberty, tie cells, buffer).
 - Signoff: LibreLane's Classic flow runs Magic.DRC, KLayout.DRC and Netgen.LVS by default, and all
   three PDKs ship the tech files for all three (IHP: magicrc/tech, KLayout DRC deck, netgen setup).
-Still unverified until an image is built: that the files exist at these paths in the installed tree
-(the image build writes the three liberty paths to /opt/pdk-liberty.txt for a diff).
+Verified 2026-11-29 against the ciel-releases packages for the pinned hashes (sky130_fd_sc_hd, gf180mcu_fd_sc_mcu7t5v0, 
+sg13g2_stdcell): the three liberty paths below exist in those trees, and the tie/buffer cells and pins match (sky130 
+conb_1 HI/LO, buf_2 A X; gf180 tieh Z, tiel ZN, buf_1 I Z; IHP tiehi L_HI, tielo L_LO, buf_1 A X). Not yet confirmed on a 
+built image: that `ciel enable` with default libraries installs those three libraries (the build writes the paths to 
+/opt/pdk-liberty.txt for a diff, and fails at the `ls` if one is missing).
 """
 
 from __future__ import annotations
