@@ -14,18 +14,21 @@ from eval.runner import PipelineRunner
 
 
 def default_runner() -> PipelineRunner:
-    fixer = proposer = None
+    fixer = proposer = meter = None
     if os.environ.get("WL_GATEWAY_URL"):
-        from rtl_fix.gateway import gateway_complete
+        from rtl_fix.gateway import CostMeter, gateway_complete
         from rtl_fix.llm import LLMFixer
 
         from agents.flow_tuner.tuner import LLMProposer
 
-        complete = gateway_complete()
+        meter = CostMeter()
+        complete = gateway_complete(meter=meter)
         fixer, proposer = LLMFixer(complete), LLMProposer(complete)
     return PipelineRunner(
         OpenBackend(),
         fixer=fixer,
         proposer=proposer,
-        work_root=Path(os.environ.get("WAFERLOOP_WORK_ROOT", "work/flow")),
+        meter=meter,
+
+work_root=Path(os.environ.get("WAFERLOOP_WORK_ROOT", "work/flow")),
     )
