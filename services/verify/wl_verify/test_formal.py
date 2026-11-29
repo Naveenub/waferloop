@@ -130,3 +130,14 @@ def test_policy_denial(tmp_path):
     with pytest.raises(PermissionError):
         run_formal_loop(s, None, {"d.v": "x"}, SEED, "d", tmp_path)
     assert s.calls == []
+
+
+def test_lemma_cannot_smuggle_assume_through_macros():
+    assert validate_props(SEED, SEED + "\n`define A ass``ume\n") is not None
+    assert validate_props(SEED, SEED + "\nassume property (x);") is not None
+
+
+def test_vacuity_check_also_sees_cover_property(tmp_path):
+    seed = SEED + "\nalways @* cover property (1);"
+    s = FakeSby(res("ok"), res("fail", "cover_unreached"))
+    assert go(s, tmp_path=tmp_path, props=seed)["outcome"] == "vacuous"
