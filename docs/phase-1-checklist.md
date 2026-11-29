@@ -49,7 +49,22 @@ flow-tuner. Exit: 20 benchmark blocks, >= 70% reach DRC/LVS-clean GDS with no hu
       failure, and a diff of the lists against the image's installed copies
 - [ ] If a PDK misses 70%, fix the cause (config, tuner ladder, RTL fixes), not the threshold
 
-## Deferred (not P1 scope as built)
-- Temporal workflow wrapper, RAG over standards for the spec agent, coverage and mutation gates for the testbench agent
-  (P2 with formal), LLM cost metering (`cost_usd` is 0.0 = unknown)
-- The 20 suite blocks are existing RTL; spec-to-RTL generation has graph support and tests but no benchmark suite yet
+## Deferred items, now built (not yet exercised on the tool image)
+- [x] Temporal wrapper: `services/design/design_wf/workflow.py`, one workflow per (block, pdk), the design graph as a
+      single heartbeating activity, workflow id = idempotency key. Not split into per-stage activities. The
+      end-to-end test needs the Temporal test server download; it skips offline. Run a worker against
+      `infra/k3s/temporal.yaml` before relying on it
+- [x] RAG over standards for the spec agent: `agents/spec/rag.py` (BM25 over `*.md`/`*.txt` in `WL_STANDARDS_DIR`).
+      No standards text ships: supply the excerpts you are licensed to use. Retrieval is lexical; swap in Qdrant
+      embeddings if recall on your corpus is poor
+- [x] Testbench gates: `TestbenchAgent(min_coverage=..., min_mutation=...)`, off by default (None). Mutation score
+      is in `agents/testbench/mutation.py`. Coverage needs `coverage_pct` from `simulate`; the gate fails closed
+      without it (see the P2 coverage wiring note in `phase-2-checklist.md`). Pick thresholds from a baseline
+      run, not from this file
+- [x] LLM cost metering: `rtl_fix.gateway.CostMeter` (LiteLLM `x-litellm-response-cost` header, else
+      `WL_PRICE_IN_PER_MTOK` / `WL_PRICE_OUT_PER_MTOK`). `BlockResult.cost_usd` is the metered spend; calls with no
+      price source are counted in `unpriced_llm_calls` and add 0.0, so treat the total as a lower bound then
+- [x] Spec-to-RTL benchmark: `eval/suites/p1_spec_to_rtl.yaml` (6 cases, reference testbenches the agent never
+      sees) and `make eval-spec`. The golden RTL passes every reference testbench under Verilator and each
+      reference testbench kills >= 60% of golden-RTL mutants (`eval/test_spec_bench.py`). Six cases is a seed, not
+      the 20-block P1 suite. `--golden` on the tool image and the first model run are still to do
