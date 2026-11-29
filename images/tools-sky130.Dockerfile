@@ -1,4 +1,4 @@
-# Pinned tool image: LibreLane (OpenROAD, Yosys, Magic, KLayout, Netgen, OpenSTA) + SKY130 open_pdks.
+# Pinned tool image: LibreLane (OpenROAD, Yosys, Magic, KLayout, Netgen, OpenSTA) + SKY130, GF180MCU and IHP SG13G2.
 # Pins live in images/tools.lock.env; build with `make image` (passes them as build args).
 # Tool binaries come from LibreLane's own flake.lock closure, so every tool version is fixed by
 # LIBRELANE_SHA. Verilator ships in that closure (LibreLane's linter step); SymbiYosys is NOT in this
@@ -12,6 +12,8 @@ ARG NIX_VERSION
 ARG LIBRELANE_TAG
 ARG LIBRELANE_SHA
 ARG SKY130_PDK_HASH
+ARG GF180_PDK_HASH
+ARG IHP_PDK_HASH
 ARG NGSPICE_APT_VERSION
 ARG OPENRAM_SHA
 ARG SRAM_LIB_SHA
@@ -44,10 +46,17 @@ RUN git clone --quiet --branch "${LIBRELANE_TAG}" https://github.com/librelane/l
     && test "$(git -C /opt/librelane rev-parse HEAD)" = "${LIBRELANE_SHA}" \
     && rm -rf /opt/librelane/.git
 
-# Realize the tool closure, bake PDK, and freeze the shell environment so runtime needs no Nix writes
+# Realize the tool closure, bake the three PDKs, and freeze the shell environment so runtime needs no Nix writes
 # (the container runs with --read-only and --network=none).
 RUN . ~/.nix-profile/etc/profile.d/nix.sh \
     && nix-shell /opt/librelane --run "ciel enable --pdk-family sky130 --pdk-root /opt/pdk ${SKY130_PDK_HASH}" \
+    && nix-shell /opt/librelane --run "ciel enable --pdk-family gf180mcu --pdk-root /opt/pdk ${GF180_PDK_HASH}" \
+    && nix-shell /opt/librelane --run "ciel enable --pdk-family ihp-sg13g2 --pdk-root /opt/pdk ${IHP_PDK_HASH}" \
+    && ls -d /opt/pdk/sky130A /opt/pdk/gf180mcuD /opt/pdk/ihp-sg13g2 \
+    && ls /opt/pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib \
+          /opt/pdk/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib \
+          /opt/pdk/ihp-sg13g2/libs.ref/sg13g2_stdcell/lib/sg13g2_stdcell_typ_1p20V_25C.lib \
+       > /opt/pdk-liberty.txt \
     && nix-shell /opt/librelane --run 'export -p' \
        | grep -vE '^declare -x (PWD|OLDPWD|SHLVL|_|TMPDIR|TMP|TEMP|TEMPDIR|HOME|USER|SHELL|TERM)=' \
        > /opt/ll-env.sh \
