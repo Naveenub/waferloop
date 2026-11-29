@@ -218,3 +218,62 @@ def parse_wl_drc(text: str) -> tuple[int | None, list[dict]]:
                 }
             )
     return count, viol
+
+
+_VL = re.compile(
+    r"^%(?P<sev>Error|Warning)(?:-(?P<rule>[A-Z0-9_]+))?:\s*"
+    r"(?:(?P<file>[^\s:]+):(?P<line>\d+):(?:\d+:)?\s*)?(?P<msg>.*)$"
+)
+
+
+def parse_verilator_log(text: str) -> list[dict]:
+    """Errors always; warnings only when Verilator gave them a file:line (others are noise)."""
+    out: list[dict] = []
+    for raw in text.splitlines():
+        m = _VL.match(raw.strip())
+        if not m:
+            continue
+        if m["sev"] == "Error":
+            out.append(
+                {
+                    "kind": "lint_error",
+                    "severity": "error",
+                    "file": m["file"] or "",
+                    "line": int(m["line"]) if m["line"] else 0,
+                    "message": _clean(m["msg"]),
+                }
+            )
+        elif m["file"]:
+            out.append(
+                {
+                    "kind": "lint_warning",
+                    "severity": "warning",
+                    "rule": m["rule"] or "",
+                    "file": m["file"],
+                    "line": int(m["line"]),
+                    "message": _clean(m["msg"]),
+                }
+            )
+    return out
+
+
+def parse_sim_log(text: str) -> tuple[bool, list[dict]]:
+    """(passed, violations). Pass needs a `TEST PASSED` line and no `FAIL:` line; silence fails."""
+    lines = [ln.strip() for ln in text.splitlines()]
+    fails = [
+        {"kind": "sim_fail", "severity": "error", "message": _clean(ln[5:])}
+        for ln in lines
+        if ln.startswith("FAIL:")
+    ]
+    return "TEST PASSED" in lines and not fails, fails
+
+
+def signoff_flags(
+    metrics: dict[str, float], drc_keys: tuple[str, ...], lvs_keys: tuple[str, ...]
+) -> tuple[bool, bool]:
+    """(drc_clean, lvs_clean): every required metric present AND zero. Absent is never clean."""
+
+    def zero(keys: tuple[str, ...]) -> bool:
+        return bool(keys) and all(k in metrics and metrics[k] == 0 for k in keys)
+
+    return zero(drc_keys), zero(lvs_keys)
