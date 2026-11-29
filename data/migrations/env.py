@@ -1,7 +1,9 @@
+import os
+
 from alembic import context
 from sqlalchemy import create_engine
 
-url = context.config.get_main_option("sqlalchemy.url")
+url = os.environ.get("WL_PG_URL") or context.config.get_main_option("sqlalchemy.url")
 
 
 def run() -> None:
