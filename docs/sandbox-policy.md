@@ -1,15 +1,10 @@
 # Sandbox policy (v1)
 
-Blueprint section 12 / first-30-days item 7. Applies to every process that runs EDA tools, simulators
-or any other code derived from customer or agent-supplied input. Enforced in code:
-`adapters/open/runner.py` (`SANDBOX_FLAGS`, `validate_docker_argv`) and
-`adapters/open/test_sandbox_policy.py`. A command that fails validation is never executed.
+Blueprint section 12 / first-30-days item 7. Applies to every process that runs EDA tools, simulators or any other code derived from customer or agent-supplied input. Enforced in code: `adapters/open/runner.py` (`SANDBOX_FLAGS`, `validate_docker_argv`) and `adapters/open/test_sandbox_policy.py`. A command that fails validation is never executed.
 
 ## Scope and threat
 
-RTL, configs, scripts, logs and tool plugins are untrusted. A tool run may be hostile or buggy
-(malicious Verilog `$system`/`$fopen`, Tcl `exec`, Makefile/yosys-script injection, fork bombs,
-memory/disk exhaustion, exfiltration). The sandbox must contain all of it.
+RTL, configs, scripts, logs and tool plugins are untrusted. A tool run may be hostile or buggy (malicious Verilog `$system`/`$fopen`, Tcl `exec`, Makefile/yosys-script injection, fork bombs, memory/disk exhaustion, exfiltration). The sandbox must contain all of it.
 
 ## Mandatory controls (Docker / k3s Job)
 
@@ -32,45 +27,29 @@ memory/disk exhaustion, exfiltration). The sandbox must contain all of it.
 
 ## Stronger isolation (opt-in now, default for multi-tenant)
 
-Set `WAFERLOOP_SANDBOX_RUNTIME=runsc` (gVisor) or a Kata runtime. Allowlist: `runsc`, `kata`,
-`kata-runtime`, `runc`; anything else raises `SandboxPolicyError`. Firecracker-backed runs go through
-Kata. Dev (single user, local data) may use plain `runc`; **any deployment that handles more than one
-tenant's data must use `runsc` or Kata**. Escape review of the chosen runtime is still an open item
-(see threat-model.md).
+Set `WAFERLOOP_SANDBOX_RUNTIME=runsc` (gVisor) or a Kata runtime. Allowlist: `runsc`, `kata`, `kata-runtime`, `runc`; anything else raises `SandboxPolicyError`. Firecracker-backed runs go through Kata. Dev (single user, local data) may use plain `runc`. **Any deployment that handles more than one tenant's data must set `WAFERLOOP_TENANCY=multi`**, which makes `runner.py` and the shell entry points (`tools/sandbox/runtime.sh`) refuse to start a container unless the runtime is `runsc`, `kata` or `kata-runtime` (unset and `runc` are refused). Any other `WAFERLOOP_TENANCY` value is an error.
+Escape review: `docs/runtime-escape-review.md`.
 
 ## Kubernetes equivalent (tool Jobs, wl-tools namespace, P1)
 
-Same controls expressed as: `runAsNonRoot: true`, explicit `runAsUser/Group`,
-`readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`,
-`seccompProfile: RuntimeDefault`, `automountServiceAccountToken: false`, `runtimeClassName: gvisor`,
-emptyDir for `/tmp` and `/work` with `sizeLimit`, resource requests/limits, `activeDeadlineSeconds`,
-and a default-deny `NetworkPolicy` (ingress and egress) in the namespace. Admission (Kyverno/Pod
-Security `restricted`) rejects any Job in that namespace that does not meet this.
+Same controls expressed as: `runAsNonRoot: true`, explicit `runAsUser/Group`, `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, `seccompProfile: RuntimeDefault`, `automountServiceAccountToken: false`, `runtimeClassName: gvisor`, emptyDir for `/tmp` and `/work` with `sizeLimit`, resource requests/limits, `activeDeadlineSeconds`, and a default-deny `NetworkPolicy` (ingress and egress) in the namespace. Admission (Kyverno/Pod Security `restricted`) rejects any Job in that namespace that does not meet this.
 
 ## Data handling
 
-- Only the work dir is writable and visible; artifacts are copied out by the adapter, then the work
-  dir is deleted (or retained per customer policy).
-- Logs from tools are untrusted text: parsed by adapters into structured results, and fenced/stripped
-  before any LLM sees them (threat-model.md).
+- Only the work dir is writable and visible; artifacts are copied out by the adapter, then the work dir is deleted (or         retained per customer policy). The work dir is attacker-controlled: after every run `runner.scrub_workdir` deletes           symlinks that resolve outside it and any FIFO/socket/device node, before any adapter reads a file.
+- Logs from tools are untrusted text: parsed by adapters into structured results, and fenced/stripped before any LLM sees      them (threat-model.md).
 - No secrets are passed into the sandbox (no env vars, no mounts). Tools do not need any.
-- Source fetching happens on the host, outside the sandbox, from pinned SHAs, before the run
-  (`run_baseline.sh`, `run_block.sh`).
+- Source fetching happens on the host, outside the sandbox, from pinned SHAs, before the run (`run_baseline.sh`,               `run_block.sh`).
 
 ## Allowed exceptions
 
-None for network or privileges. Any change to this table requires an ADR and a security reviewer;
-`test_sandbox_policy.py` must be updated in the same PR.
+None for network or privileges. Any change to this table requires an ADR and a security reviewer; `test_sandbox_policy.py` must be updated in the same PR.
 
 ## Verification
 
-- `pytest adapters/open/test_sandbox_policy.py`: runner output and both shell entry points satisfy
-  the policy; weakened commands are rejected.
-- Manual smoke on a Docker host (record result in the PR): inside the image, `curl example.com`
-  fails, `touch /usr/x` fails, `id -u` is non-zero, `cat /proc/self/status | grep CapEff` is all
-  zero, a fork bomb is contained by `--pids-limit`.
+- `pytest adapters/open/test_sandbox_policy.py`: runner output and both shell entry points satisfy the policy; weakened        commands are rejected.
+- Real-Docker smoke: `make sandbox-smoke` (`tools/sandbox/smoke.sh` -> `adapters/open/test_sandbox_smoke.py`). It starts       real containers through `DockerRunner` and checks: only loopback exists, root fs is read-only while /tmp and /work are       writable, uid/gid are the requested non-root ones, all four capability sets are zero, NoNewPrivs and the default seccomp     filter are on (runc), the docker socket and host HOME are not visible, a fork bomb is contained by `--pids-limit`, a 512m    write under a 64m limit is killed, the in-container timeout returns 124, and under `runsc`/`kata` the guest kernel release   differs from the host's. CI runs it on runc against the base image; run it with `WAFERLOOP_SANDBOX_RUNTIME=runsc             WAFERLOOP_TENANCY=multi` on the gVisor host and record the result in `docs/runtime-escape-review.md`.
 
 ## Out of scope / open
 
-Runtime escape review (gVisor/Firecracker), OpenBao secrets flow, SBOM/cosign gating, per-tenant
-disk quotas in prod: tracked in `docs/threat-model.md`.
+OpenBao secrets flow, SBOM/cosign gating, per-tenant disk quotas in prod: tracked in `docs/threat-model.md`. Open runtime items (daemon trust, SMT, kernel patching, Firecracker volume support): `docs/runtime-escape-review.md`.
