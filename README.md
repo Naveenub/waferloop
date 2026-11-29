@@ -36,7 +36,7 @@ Source of truth for scope and design: `Semiconductor_Agent_Platform_Project_Blue
  |   Fab plane:     Fab-analyst | Yield-copilot | SOP-copilot                       |
  +------------------+-----------------------------------------------+---------------+
                     | MCP tool calls (eda / fab / knowledge)        | LLM calls
- +------------------v-------------------------+   +------------------v--------------+
+ +------------------v-------------------------+   +-----------------v---------------+
  | Adapter layer: FlowBackend contract        |   | L5  Model layer                 |
  |   OpenBackend + log parsers                |   |   LiteLLM gateway               |
  |   (agents never see raw commands)          |   |   vLLM / SGLang serving         |
