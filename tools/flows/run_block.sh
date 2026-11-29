@@ -7,6 +7,7 @@ BLOCK="${1:?usage: run_block.sh <block>}"
 B=tools/flows/$BLOCK
 [ -f "$B/config.yaml" ] || { echo "no flow config for '$BLOCK' in $B" >&2; exit 2; }
 source images/tools.lock.env
+source tools/sandbox/runtime.sh   # sets RUNTIME_FLAG; refuses a weak runtime when WAFERLOOP_TENANCY=multi
 source "$B/source.env"
 
 RUN=tools/flows/work/$BLOCK
@@ -21,7 +22,7 @@ find "$B" -maxdepth 1 -type f ! -name source.env -exec cp {} "$RUN/" \;
 
 rc=0
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --read-only --network=none --cap-drop=ALL --security-opt no-new-privileges \
-  --ipc=none --pull=never --ulimit=core=0 --ulimit=nofile=4096:4096 \
+  --ipc=none --pull=never $RUNTIME_FLAG --ulimit=core=0 --ulimit=nofile=4096:4096 \
   --cpus=4 --memory=12g --memory-swap=12g --pids-limit=2048 --tmpfs /tmp:rw,exec,nosuid,nodev,size=2g \
   -v "$PWD/$RUN:/work:rw" -w /work "$IMAGE_TAG" \
   timeout 7200 librelane --pdk sky130A --manual-pdk --pdk-root /opt/pdk --run-tag "$BLOCK" config.yaml || rc=$?
