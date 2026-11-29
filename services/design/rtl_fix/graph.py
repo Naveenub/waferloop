@@ -15,6 +15,8 @@ Terminal states (`outcome`):
   no_progress   fixer returned nothing new (no change, or a source set already tried)
   bad_patch     fixer returned an invalid patch (unknown file, empty, oversized)
   tool_error    infrastructure error from the backend; retrying the design will not help
+  low_coverage  (testbench agent) the testbench passes but covers less than the required minimum
+  weak_mutation (testbench agent) the testbench passes but kills too few RTL mutants
 """
 
 from __future__ import annotations
@@ -30,8 +32,10 @@ from mcp_eda.tools import Authorizer, deny_all, dispatch
 from adapters.contract import FlowBackend, StageResult
 
 MAX_FILE_BYTES = 1024 * 1024
-Outcome = Literal["clean", "fixed", "exhausted", "no_progress", "bad_patch", "tool_error"]
-
+Outcome = Literal[
+    "clean", "fixed", "exhausted", "no_progress", "bad_patch", "tool_error",
+    "low_coverage", "weak_mutation",
+]  # fmt: skip
 
 class Fixer(Protocol):
     def fix(self, sources: dict[str, str], top: str, violations: list[dict]) -> dict[str, str]:
@@ -49,6 +53,7 @@ class FixState(TypedDict, total=False):
     history: list[dict[str, Any]]  # per-attempt summary
     outcome: Outcome | None
     netlist: str
+    gates: dict[str, float]  # testbench gate measurements: coverage_pct, mutation_score
 
 
 def _digest(sources: dict[str, str]) -> str:
