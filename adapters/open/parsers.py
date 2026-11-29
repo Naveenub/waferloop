@@ -7,17 +7,22 @@ and never pass free text through as instructions.
 import re
 
 _MAGIC_ERR = re.compile(r"^(?P<rule>\S.*?)\s*$")
-_WNS = re.compile(r"wns\s+(?P<v>-?\d+(?:\.\d+)?)", re.I)
-_TNS = re.compile(r"tns\s+(?P<v>-?\d+(?:\.\d+)?)", re.I)
+_NUM = r"-?\d+(?:\.\d+)?"
+# Line-anchored so echoed commands (`report_wns`) and design text cannot supply a value.
+_WNS = re.compile(rf"^\s*wns(?:\s+max)?\s+(?P<v>{_NUM})\s*$", re.I | re.M)
+_TNS = re.compile(rf"^\s*tns(?:\s+max)?\s+(?P<v>{_NUM})\s*$", re.I | re.M)
+_WORST = re.compile(rf"^\s*worst slack\s+(?P<k>max|min)\s+(?P<v>{_NUM})\s*$", re.I | re.M)
 
 
 def parse_sta(text: str) -> dict[str, float]:
-    """Extract worst and total negative slack (ns) from OpenSTA report text."""
+    """Worst/total negative slack plus setup (`max`) and hold (`min`) worst slack, in ns."""
     out: dict[str, float] = {}
     if m := _WNS.search(text):
         out["wns_ns"] = float(m["v"])
     if m := _TNS.search(text):
         out["tns_ns"] = float(m["v"])
+    for m in _WORST.finditer(text):
+        out["setup_ws_ns" if m["k"].lower() == "max" else "hold_ws_ns"] = float(m["v"])
     return out
 
 
@@ -137,6 +142,17 @@ _LL_METRICS = {
     "klayout__drc_error__count": "klayout_drc_count",
     "design__lvs_error__count": "lvs_error_count",
     "design__xor_difference__count": "xor_difference_count",
+    # LVS error classes, antenna and electrical-rule counts (itemized for the signoff fixer).
+    "design__lvs_unmatched_device__count": "lvs_unmatched_device",
+    "design__lvs_unmatched_net__count": "lvs_unmatched_net",
+    "design__lvs_unmatched_pin__count": "lvs_unmatched_pin",
+    "design__lvs_net_difference__count": "lvs_net_difference",
+    "design__lvs_device_difference__count": "lvs_device_difference",
+    "design__lvs_property_fail__count": "lvs_property_fail",
+    "antenna__violating__nets": "antenna_nets",
+    "route__antenna_violation__count": "route_antenna_count",
+    "design__max_slew_violation__count": "max_slew_count",
+    "design__max_cap_violation__count": "max_cap_count",
 }
 
 
@@ -277,3 +293,183 @@ def signoff_flags(
         return bool(keys) and all(k in metrics and metrics[k] == 0 for k in keys)
 
     return zero(drc_keys), zero(lvs_keys)
+
+
+# ---- SymbiYosys ---------------------------------------------------------------------------------
+# The verdict is sby's own `DONE (<verdict>, rc=N)` line, never a substring of design output: engine
+# lines carry an `engine_N:` tag and cannot match. Conflicting or non-zero-rc PASS lines yield None.
+_SBY_DONE = re.compile(
+    r"^SBY(?:\s+\d{2}:\d{2}:\d{2})?(?:\s+\[[\w.\-]*\])?\s+"
+    r"DONE \((?P<v>PASS|FAIL|UNKNOWN|TIMEOUT|ERROR)(?:,\s*rc=(?P<rc>\d+))?\)"
+)
+_SBY_ENGINE = r"^SBY\b[^\n]*?\bengine_\d+:\s*(?:##\s+[\d:]+\s+)?"
+_SBY_STEP = re.compile(_SBY_ENGINE + r"Checking (?:assertions|cover statements) in step (?P<n>\d+)")
+_SBY_ASSERT = re.compile(
+    _SBY_ENGINE + r"Assert failed in (?P<mod>[^\s:]+): (?P<file>[^\s:()]+)(?::(?P<line>\d+)\S*)?"
+    r"(?: \((?P<name>[^()\s]+)\))?(?: in step (?P<step>\d+))?"
+)
+_SBY_COVER = re.compile(
+    _SBY_ENGINE + r"(?P<r>Reached|Unreached) cover statement at (?P<file>[^\s:()]+)"
+    r"(?::(?P<line>\d+)\S*?)?(?: in step (?P<step>\d+))?\.?\s*$"
+)
+_SBY_MAX_VIOLATIONS = 50
+
+
+def parse_sby_log(text: str) -> dict:
+    """verdict (PASS/FAIL/UNKNOWN/TIMEOUT/ERROR or None), violations, cex_step, reached, unreached."""
+    verdicts: set[str] = set()
+    pass_bad_rc = False
+    step: int | None = None
+    cex_step: int | None = None
+    reached = unreached = 0
+    violations: list[dict] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if m := _SBY_DONE.match(line):
+            verdicts.add(m["v"])
+            if m["v"] == "PASS" and m["rc"] not in (None, "0"):
+                pass_bad_rc = True
+        elif m := _SBY_STEP.match(line):
+            step = int(m["n"])
+        elif m := _SBY_ASSERT.match(line):
+            s = int(m["step"]) if m["step"] else step
+            if cex_step is None:
+                cex_step = s
+            if len(violations) < _SBY_MAX_VIOLATIONS:
+                violations.append(
+                    {
+                        "kind": "formal_cex",
+                        "severity": "error",
+                        "rule": _clean(m["name"] or ""),
+                        "file": _clean(m["file"]),
+                        "line": int(m["line"]) if m["line"] else 0,
+                        "step": s,
+                        "message": f"assertion failed in {_clean(m['mod'])}",
+                    }
+                )
+        elif m := _SBY_COVER.match(line):
+            if m["r"] == "Reached":
+                reached += 1
+                continue
+            unreached += 1
+            if len(violations) < _SBY_MAX_VIOLATIONS:
+                violations.append(
+                    {
+                        "kind": "cover_unreached",
+                        "severity": "error",
+                        "file": _clean(m["file"]),
+                        "line": int(m["line"]) if m["line"] else 0,
+                        "message": "cover statement unreachable",
+                    }
+                )
+    verdict = next(iter(verdicts)) if len(verdicts) == 1 and not pass_bad_rc else None
+    return {
+        "verdict": verdict,
+        "violations": violations,
+        "cex_step": cex_step,
+        "reached": reached,
+        "unreached": unreached,
+    }
+
+
+# ---- lcov (verilator_coverage --write-info) -----------------------------------------------------
+def parse_lcov(text: str, include: str = "") -> dict:
+    """Line/branch (hit, total) for files whose `SF:` path contains `include`, plus uncovered holes."""
+    lines: dict[tuple[str, int], int] = {}
+    branches: dict[tuple[str, int, str], int] = {}
+    cur: str | None = None
+    for raw in text.splitlines():
+        s = raw.strip()
+        if s.startswith("SF:"):
+            path = s[3:]
+            cur = path if include in path else None
+        elif s == "end_of_record":
+            cur = None
+        elif cur is None:
+            continue
+        elif s.startswith("DA:"):
+            f = s[3:].split(",")
+            if len(f) >= 2 and f[0].isdigit() and f[1].isdigit():
+                k = (cur, int(f[0]))
+                lines[k] = max(lines.get(k, 0), int(f[1]))
+        elif s.startswith("BRDA:"):
+            f = s[5:].split(",")
+            if len(f) == 4 and f[0].isdigit() and (f[3] == "-" or f[3].isdigit()):
+                k = (cur, int(f[0]), f"{f[1]}.{f[2]}")
+                branches[k] = max(branches.get(k, 0), 0 if f[3] == "-" else int(f[3]))
+    holes: list[dict] = [
+        {"file": f, "line": ln, "type": "line"} for (f, ln), n in lines.items() if n == 0
+    ]
+    holes += [
+        {"file": f, "line": ln, "type": "branch", "branch": b}
+        for (f, ln, b), n in branches.items()
+        if n == 0
+    ]
+    return {
+        "lines": (sum(1 for n in lines.values() if n > 0), len(lines)),
+        "branches": (sum(1 for n in branches.values() if n > 0), len(branches)),
+        "holes": holes,
+    }
+
+
+# ---- Magic DRC report ---------------------------------------------------------------------------
+_MAGIC_COORD = re.compile(rf"^\s*({_NUM})(?:um)?\s+({_NUM})(?:um)?\s+({_NUM})(?:um)?\s+({_NUM})(?:um)?\s*$")
+_MAGIC_RULE_ID = re.compile(r"\(([A-Za-z0-9_.\-]+)\)\s*$")
+_MAGIC_MAX = 1000
+
+
+def parse_magic_drc_report(text: str) -> list[dict]:
+    """Itemize Magic's `drc listall why` report: rule description line, then one box per line."""
+    out: list[dict] = []
+    desc: str | None = None
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or set(s) == {"-"} or s.startswith("[INFO]"):
+            continue
+        if m := _MAGIC_COORD.match(line):
+            if desc is not None and len(out) < _MAGIC_MAX:
+                x1, y1, x2, y2 = (float(g) for g in m.groups())
+                rid = _MAGIC_RULE_ID.search(desc)
+                out.append(
+                    {
+                        "kind": "drc",
+                        "rule": rid[1] if rid else _clean(desc),
+                        "severity": "error",
+                        "bbox": {"x1": x1, "y1": y1, "x2": x2, "y2": y2},
+                        "message": _clean(desc),
+                    }
+                )
+        else:
+            desc = s
+    return out
+
+
+# ---- Netgen LVS report --------------------------------------------------------------------------
+_LVS_CLASSES = (
+    (re.compile(r"^no matching net\b", re.I), "unmatched_net"),
+    (re.compile(r"^no matching (?:device|instance)\b", re.I), "unmatched_device"),
+    (re.compile(r"^no matching pin\b", re.I), "unmatched_pin"),
+    (re.compile(r"property errors", re.I), "property_fail"),
+)
+_LVS_COUNTS = re.compile(
+    r"^Circuit 1 contains (?P<a>\d+) (?P<what>devices|nets), "
+    r"Circuit 2 contains (?P<b>\d+) (?P=what)",
+    re.I,
+)
+_LVS_MAX = 200
+
+
+def parse_netgen_lvs_report(text: str) -> list[dict]:
+    """Classified LVS errors from a Netgen report (empty when the report shows none)."""
+    out: list[dict] = []
+    for raw in text.splitlines():
+        s = raw.strip()
+        rule: str | None = None
+        if m := _LVS_COUNTS.match(s):
+            if m["a"] != m["b"]:
+                rule = "device_difference" if m["what"].lower() == "devices" else "net_difference"
+        else:
+            rule = next((r for pat, r in _LVS_CLASSES if pat.search(s)), None)
+        if rule and len(out) < _LVS_MAX:
+            out.append({"kind": "lvs", "rule": rule, "severity": "error", "message": _clean(s)})
+    return out
