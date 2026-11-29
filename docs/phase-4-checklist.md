@@ -27,18 +27,29 @@ Block: LDO (`tools/analog/ldo/ldo.spice`): PMOS pass, NMOS-input 5T amp with PMO
 Load regulation limit 25 -> 50 mV, peaking 3 -> 5 dB, quiet current 40 -> 50 uA. With this topology
 the ss/1.62 V load case wants a bigger pass device and the ff/cold peaking case wants a smaller one.
 
+## Since last round
+- [x] `ldo.sch` authored (`tools/analog/ldo/gen_sch.py` generates it from `ldo.spice`). Real Xschem
+  netlists it and `test_schematic.py` checks device-for-device equality with `ldo.spice`.
+- [x] OpenRAM runs on the host from a git checkout (1.2.50) with the sky130 SRAM cells: a 16x16
+  macro compiles to GDS/LEF/SPICE through `AnalogBackend.openram` with a config from
+  `openram_cfg.py`. Smaller sizes fail OpenRAM's even-column check. pip's `openram` is unusable.
+- [x] Forging: duplicate conflicting measurements become NaN (fail). The nonce is still readable in
+  the deck, so the lint remains the real barrier.
+- [x] Image pins: the image's Magic and Netgen come from LibreLane 3.0.17 -> nix-eda 8f990fb:
+  Magic 8.3.623, Netgen 1.5.316. I tested with Magic 8.3.709 and Netgen 1.5.133.
+- [x] OpenRAM and its sky130 SRAM cells pinned in `images/tools.lock.env` and added to the Dockerfile.
+
 ## Open
-- [ ] **LDO layout**: none exists, so DRC/LVS on the LDO itself has not run. `hints.py` gives match and
-  guard-ring advice only. Needs a layout step (Magic PCells + routing) then DRC/LVS clean.
-- [ ] Gate through the sandboxed DockerRunner (`make analog-gate-sky130`): not run, no Docker here.
-- [ ] Tool image: ngspice and xschem apt lines are unbuilt. apt's Magic 8.3.105 segfaults on the pinned
-  tech; the image gets Magic from LibreLane and its version is unverified. Netgen from apt is 1.5.133.
-  Xschem needs `PDK_ROOT` (the adapter passes `--preinit`).
-- [ ] Xschem schematic `ldo.sch`: not authored; the SPICE netlist is the source of truth. Real xschem
-  netlists carry `expr()` params and `.end`, which the block-netlist lint rejects.
-- [ ] OpenRAM: config writer only. `pip install openram` (1.2.48) installs but has no `openram`
-  command and fails to import (`openram.globals` missing), so `AnalogBackend.openram` is an
-  unverified guess. Needs the OpenRAM git checkout plus sky130 SRAM libraries.
+- [ ] **LDO layout**: none. The blocker. Magic's gencell makes each device (w is per finger; gates and
+  drains come out as separate per-finger ports), but routing is not automated: its netlist router
+  is cursor-driven in this build. Needs a scripted placement and routing step (about 15 devices,
+  a 1200-finger pass device, 4 poly resistors), then DRC/LVS clean on the LDO.
+- [ ] **SRAM macro signoff**: stock sky130A Magic DRC reports 190,500 violations and LVS says
+  "do not match" (layout `special_nfet_01v8` vs reference `nfet_01v8`). Those are the SRAM cells'
+  known exceptions; OpenRAM's own DRC/LVS decks are not wired.
+- [ ] Gate through the sandboxed DockerRunner and the image build: not run, no Docker here. The
+  OpenRAM, ngspice and xschem Dockerfile lines are unbuilt; `ll env ... /usr/bin/python3` for OpenRAM
+  is a guess about the frozen LibreLane environment.
 - [ ] Peaking is a closed-loop proxy for phase margin; no loop-gain analysis.
-- Residual risk: the lint blocks control blocks, shell, includes and `.end`, and results carry a
-  per-run nonce, but the nonce sits in the deck in the same work dir. Not isolated beyond the lint.
+- Residual risk: lint blocks control blocks, shell, includes and `.end`, results carry a per-run
+  nonce, but the nonce sits in the deck in the same work dir.

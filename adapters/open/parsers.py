@@ -174,16 +174,21 @@ def parse_wl_meas(text: str, nonce: str) -> dict[str, float]:
     """Measurements the generated testbench echoed as `WL_MEAS_<nonce> <name> <value>`.
 
     Only lines carrying this run's nonce count, so netlist or tool chatter cannot forge a result.
-    NaN/inf come back as non-finite floats; the gate treats them as failures. First value wins.
+    NaN/inf come back non-finite, which the gate treats as failures. A metric reported twice
+    with different values becomes NaN.
     """
     out: dict[str, float] = {}
     for line in text.splitlines():
         m = _WL_MEAS.match(line.strip())
-        if m and m["nonce"] == nonce and m["k"] not in out:
-            try:
-                out[m["k"]] = float(m["v"].lower().replace("(ind)", ""))
-            except ValueError:
-                out[m["k"]] = float("nan")
+        if not (m and m["nonce"] == nonce):
+            continue
+        try:
+            v = float(m["v"].lower().replace("(ind)", ""))
+        except ValueError:
+            v = float("nan")
+        if m["k"] in out and out[m["k"]] != v:
+            v = float("nan")  # two different values for one metric: never trust either
+        out[m["k"]] = v
     return out
 
 

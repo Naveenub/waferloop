@@ -1,7 +1,8 @@
 """AnalogBackend: ngspice, Xschem netlisting, Magic DRC, Netgen LVS, OpenRAM, on the tool image.
 
-Everything goes through the sandboxed Runner. Wired and covered by fake-runner tests only: none of
-these commands has been run inside the real tool image yet (see docs/phase-4-checklist.md).
+Everything goes through the sandboxed Runner. Magic/Netgen/OpenRAM run via `ll` (the image's frozen
+LibreLane env). Commands were exercised on the host against the real tools; none has run inside the
+tool image yet (see docs/phase-4-checklist.md).
 Magic/Netgen paths and Tcl follow the open_pdks sky130A layout under /opt/pdk.
 """
 
@@ -23,6 +24,7 @@ NETGEN_SETUP = f"{PDK}/libs.tech/netgen/sky130A_setup.tcl"
 XSCHEMRC = f"{PDK}/libs.tech/xschem/xschemrc"
 _CELL = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]{0,127}$")
 MAX_BYTES = 64 * 1024 * 1024
+MAX_VIOLATIONS = 200
 
 
 class SpiceCfg(BaseModel):
@@ -161,7 +163,7 @@ class AnalogBackend(OpenBackend):
                 ]
             )
         )
-        argv = ["magic", "-dnull", "-noconsole", "-rcfile", MAGICRC, "/work/drc.tcl"]
+        argv = ["ll", "magic", "-dnull", "-noconsole", "-rcfile", MAGICRC, "/work/drc.tcl"]
         out = self.runner.run(argv, job, c.timeout_s, "drc.log")
         dlog = _read(job / "drc.log")
         count, viol = parse_wl_drc(dlog)
@@ -179,7 +181,7 @@ class AnalogBackend(OpenBackend):
         return StageResult(
             status="ok" if count == 0 and not viol else "fail",
             metrics={"drc_count": float(count)},
-            violations=viol,
+            violations=viol[:MAX_VIOLATIONS],  # count above is the true total; macros can have 1e5+
             tool_version="magic",
             **base,
         )
@@ -209,7 +211,7 @@ class AnalogBackend(OpenBackend):
                 ]
             )
         )
-        argv = ["magic", "-dnull", "-noconsole", "-rcfile", MAGICRC, "/work/extract.tcl"]
+        argv = ["ll", "magic", "-dnull", "-noconsole", "-rcfile", MAGICRC, "/work/extract.tcl"]
         ex = self.runner.run(argv, job, c.timeout_s, "extract.log")
         art = {"extract_log": (job / "extract.log").as_uri()}
         ext = job / f"{c.top}_extracted.spice"
@@ -224,7 +226,7 @@ class AnalogBackend(OpenBackend):
                 ],
             )
         art["extracted"] = ext.as_uri()
-        ng = ["netgen", "-batch", "lvs", f"/work/{c.top}_extracted.spice {c.top}",
+        ng = ["ll", "netgen", "-batch", "lvs", f"/work/{c.top}_extracted.spice {c.top}",
               f"/work/ref.spice {ref_top}", NETGEN_SETUP, "/work/lvs.rpt"]  # fmt: skip
         out = self.runner.run(ng, job, c.timeout_s, "netgen.log")
         report = _read(job / "lvs.rpt")
@@ -258,12 +260,17 @@ class AnalogBackend(OpenBackend):
         if _stage(job, config, "config.py") is None:
             return _err("config not found or too large", "bad_input")
         (job / "out").mkdir()
-        out = self.runner.run(["openram", "/work/config.py"], job, c.timeout_s, "openram.log")
+        argv = [
+            "ll", "env", "PDK_ROOT=/opt/pdk", "OPENRAM_HOME=/opt/openram/compiler",
+            "OPENRAM_TECH=/opt/openram/technology", "PYTHONPATH=/opt/openram/compiler",
+            "/usr/bin/python3", "/opt/openram/sram_compiler.py", "/work/config.py", "-n",
+        ]  # fmt: skip
+        out = self.runner.run(argv, job, c.timeout_s, "openram.log")
         art = {"log": (job / "openram.log").as_uri()}
         for kind, pat in (
             ("gds", "*.gds"),
             ("lef", "*.lef"),
-            ("netlist", "*.sp"),
+            ("netlist", "*.lvs.sp"),
             ("lib", "*.lib"),
         ):
             if found := sorted((job / "out").glob(pat)):

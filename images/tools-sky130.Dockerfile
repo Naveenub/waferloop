@@ -13,13 +13,17 @@ ARG LIBRELANE_TAG
 ARG LIBRELANE_SHA
 ARG SKY130_PDK_HASH
 ARG NGSPICE_APT_VERSION
+ARG OPENRAM_SHA
+ARG SRAM_LIB_SHA
+ARG SCHD_SHA
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
       git curl ca-certificates xz-utils sudo ngspice=${NGSPICE_APT_VERSION} xschem \
+      python3 python3-numpy python3-scipy python3-sklearn make \
     && rm -rf /var/lib/apt/lists/*
 
-RUN useradd -m -u 10001 runner && mkdir -m 0755 /nix /opt/pdk /opt/librelane \
-    && chown runner /nix /opt/pdk /opt/librelane \
+RUN useradd -m -u 10001 runner && mkdir -m 0755 /nix /opt/pdk /opt/librelane /opt/openram \
+    && chown runner /nix /opt/pdk /opt/librelane /opt/openram \
     && chmod 0755 /home/runner
 USER runner
 WORKDIR /home/runner
@@ -51,6 +55,19 @@ RUN . ~/.nix-profile/etc/profile.d/nix.sh \
        'librelane --version; yosys -V; openroad -version; magic --version; netgen -batch quit 2>&1 | head -1; klayout -v' \
        > /opt/tool-versions.txt 2>&1 \
     && cat /opt/tool-versions.txt
+
+# OpenRAM at a pinned commit plus the sky130 SRAM cells it needs (UNBUILT: verified only on the host).
+RUN git clone --quiet https://github.com/VLSIDA/OpenRAM /opt/openram \
+    && git -C /opt/openram checkout --quiet "${OPENRAM_SHA}" \
+    && git clone --quiet https://github.com/vlsida/sky130_fd_bd_sram /opt/pdk/sky130_fd_bd_sram \
+    && git -C /opt/pdk/sky130_fd_bd_sram checkout --quiet "${SRAM_LIB_SHA}" \
+    && D=/opt/pdk/skywater-pdk/libraries/sky130_fd_sc_hd/latest/cells/dlxtn && mkdir -p "$D" \
+    && for f in sky130_fd_sc_hd__dlxtn_1.gds sky130_fd_sc_hd__dlxtn_1.spice; do \
+         curl -fsSL -o "$D/$f" \
+         "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/${SCHD_SHA}/cells/dlxtn/$f"; \
+       done \
+    && PDK_ROOT=/opt/pdk OPENRAM_HOME=/opt/openram/compiler OPENRAM_TECH=/opt/openram/technology \
+       make -C /opt/openram sky130-install >/dev/null
 
 ENV PDK_ROOT=/opt/pdk PDK=sky130A
 # `ll <cmd...>` runs a command inside the frozen LibreLane environment.

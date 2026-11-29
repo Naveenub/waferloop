@@ -90,7 +90,12 @@ def test_lvs_match_mismatch_and_extract_failure(tmp_path, f):
     ok.files["lvs.rpt"] = "Circuits match uniquely.\n"
     res = b.lvs(f("t.gds"), f("r.spice"), {"top": "ldo"})
     assert res.status == "ok" and res.metrics["lvs_match"] == 1.0
-    assert ok.calls[0][0] == "magic" and ok.calls[1][:3] == ["netgen", "-batch", "lvs"]
+    assert ok.calls[0][:2] == ["ll", "magic"] and ok.calls[1][:4] == [
+        "ll",
+        "netgen",
+        "-batch",
+        "lvs",
+    ]
     bad = FakeRunner(files={**ext, "lvs.rpt": "Netlists do not match.\n"})
     r = AnalogBackend(bad, tmp_path / "b").lvs(f("t.gds"), f("r.spice"), {"top": "ldo"})
     assert r.status == "fail" and r.violations[0]["kind"] == "lvs"
@@ -106,7 +111,8 @@ def test_xschem_and_openram(tmp_path, f):
     assert AnalogBackend(x, tmp_path / "a").xschem_netlist(f("a.sch"), {}).status == "ok"
     o = FakeRunner(files={})
     res = AnalogBackend(o, tmp_path / "b").openram(f("c.py"), {})
-    assert res.status == "fail" and o.calls[0][0] == "openram"
+    assert res.status == "fail"
+    assert o.calls[0][:2] == ["ll", "env"] and "/opt/openram/sram_compiler.py" in o.calls[0]
 
 
 def test_lvs_property_errors_are_a_failure():
@@ -117,3 +123,17 @@ def test_lvs_property_errors_are_a_failure():
         "Circuits match uniquely.\nThere were property errors.\nCells had property errors: x"
     )
     assert not parse_netgen_lvs("Circuits match uniquely.\nCircuit 1 contains 2 devices mismatch")
+
+
+def test_drc_violation_list_is_capped_but_count_is_true(tmp_path, f):
+    log = "\n".join(f"WL_DRC r | {i} 0 1 1" for i in range(500)) + "\nWL_DRC_COUNT 500\n"
+    r = AnalogBackend(FakeRunner(logs={"drc.log": log}), tmp_path / "w").drc(
+        f("t.gds"), {"top": "t"}
+    )
+    assert r.metrics["drc_count"] == 500 and len(r.violations) == 200
+
+
+def test_conflicting_duplicate_measurement_is_nan_but_identical_repeat_is_fine():
+    both = f"WL_MEAS_{NONCE} a 1\nWL_MEAS_{NONCE} a 2\n"
+    assert parse_wl_meas(both, NONCE)["a"] != parse_wl_meas(both, NONCE)["a"]
+    assert parse_wl_meas(f"WL_MEAS_{NONCE} a 1\nWL_MEAS_{NONCE} a 1\n", NONCE) == {"a": 1.0}

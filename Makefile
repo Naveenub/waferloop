@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: analog-gate analog-gate-sky130 fab-demo fab-demo-hsms fab-pilot fab-eval flow-run flow-all ci install lint test eval image image-digest baseline cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
+.PHONY: analog-gate analog-gate-sky130 fab-demo fab-demo-hsms fab-eval flow-run flow-all ci install lint test eval image image-digest baseline cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
 install:
 	pip install -e ".[all]"
 lint:
@@ -17,7 +17,9 @@ image:
 		--build-arg BASE_IMAGE=$(BASE_IMAGE) --build-arg BASE_IMAGE_DIGEST=$(BASE_IMAGE_DIGEST) \
 		--build-arg NIX_VERSION=$(NIX_VERSION) --build-arg LIBRELANE_TAG=$(LIBRELANE_TAG) \
 		--build-arg LIBRELANE_SHA=$(LIBRELANE_SHA) --build-arg SKY130_PDK_HASH=$(SKY130_PDK_HASH) \
-		--build-arg NGSPICE_APT_VERSION=$(NGSPICE_APT_VERSION) .
+		--build-arg NGSPICE_APT_VERSION=$(NGSPICE_APT_VERSION) \
+		--build-arg OPENRAM_SHA=$(OPENRAM_SHA) --build-arg SRAM_LIB_SHA=$(SRAM_LIB_SHA) \
+		--build-arg SCHD_SHA=$(SCHD_SHA) .
 image-digest:
 	@docker pull -q $(BASE_IMAGE) >/dev/null
 	@echo BASE_IMAGE_DIGEST=$$(docker inspect --format '{{index .RepoDigests 0}}' $(BASE_IMAGE) | sed 's/.*@//')
@@ -29,8 +31,6 @@ fab-demo:
 	$(FABPATH) python -m tools.fab_demo.run_demo
 fab-demo-hsms:
 	$(FABPATH) python -m tools.fab_demo.run_demo --hsms
-fab-pilot:
-	$(FABPATH) python -m tools.fab_pilot.run_pilot $(ARGS)
 fab-eval:
 	$(FABPATH) python -m eval.fab_eval $(ARGS)
 flow-run:

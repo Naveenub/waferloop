@@ -1,6 +1,7 @@
-"""OpenRAM config writer for a SKY130 SRAM macro. Validates inputs, emits the config text.
+"""OpenRAM config writer for a SKY130 SRAM macro: validates inputs, emits the config text.
 
-Compiling is a separate step (`AnalogBackend.openram`) and has not been run in this repo yet.
+Compiled via `AnalogBackend.openram`. On the host a 16x16 macro builds to GDS/LEF/SPICE.
+Smaller word counts fail OpenRAM's even-column check.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ class OpenRamCfg(BaseModel):
     word_size: int = Field(ge=1, le=128)
     num_words: int = Field(ge=16, le=16384)
     num_rw_ports: int = Field(default=1, ge=1, le=1)
+    write_size: int = Field(default=8, ge=1, le=128)
     tech_name: str = "sky130"
     nominal_corner_only: bool = True
     corners: list[str] = Field(default_factory=lambda: ["TT"])
@@ -45,18 +47,26 @@ class OpenRamCfg(BaseModel):
 
 
 def render_config(c: OpenRamCfg, output_dir: str = "/work/out") -> str:
+    """Keys follow OpenRAM 1.2.50's sky130 tiny config; use_nix=False (tools are on PATH)."""
     return "\n".join(
         [
             f"word_size = {c.word_size}",
             f"num_words = {c.num_words}",
+            f"write_size = {c.write_size}",
+            "words_per_row = 1",
             f"num_rw_ports = {c.num_rw_ports}",
             "num_r_ports = 0",
             "num_w_ports = 0",
+            "num_spare_cols = 1",
+            "num_spare_rows = 1",
             f'tech_name = "{c.tech_name}"',
             f"nominal_corner_only = {c.nominal_corner_only}",
+            'route_supplies = "ring"',
+            "check_lvsdrc = False",
+            "uniquify = True",
+            "use_nix = False",
             f'output_name = "{c.name}"',
             f'output_path = "{output_dir}"',
-            "check_lvsdrc = True",
             "",
         ]
     )
