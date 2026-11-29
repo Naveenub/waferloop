@@ -38,7 +38,13 @@ human edits.
       release packages (no differences; image not built for this check)
 - [ ] Build the multi-PDK image; confirm `/opt/pdk-liberty.txt` lists exactly the three `pdk.py` liberty
       paths (i.e. `ciel enable` default libraries include the three std cell libs)
-- [ ] Yosys version inside LibreLane 3.0.17's closure (the 0.71 check above was a different build)
+- [x] Yosys version inside LibreLane 3.0.17's closure: 0.62 (flake.nix pins nix-eda 6.11.0, whose
+      yosys.nix defaults to the v0.62 release; no override). Read from upstream sources, image not
+      built; `make image` now fails if `yosys -V` differs (`YOSYS_VERSION` in `tools.lock.env`)
+- [ ] Re-run the ibex `read_slang` + `hierarchy -check; proc; flatten; check` pass on Yosys 0.62 with
+      the yosys-slang plugin (`plugin -i slang`; the closure ships it, nix-eda pins rev 446240c). The
+      0.71 pass above used built-in slang and does not carry over, including the `ibex_top.sv`
+      `source_edits` entry
 - [ ] Synthesis and P&R of every block on every PDK; `python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml` (there        is no `make eval-p1` target) baseline without an LLM, then with one; record per-PDK rates in `docs/baseline.md`
 - [ ] Dont-use cells: LibreLane excludes some cells per PDK (`SYNTH_EXCLUDED_CELL_FILE`); the
       backend's Yosys script maps against the full liberty. If routing or DRC problems trace to
