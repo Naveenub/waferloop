@@ -1,14 +1,14 @@
 """Sandboxed command execution for OpenBackend.
 
-Every EDA command runs inside the pinned tool image under the policy in docs/sandbox-policy.md.
-The policy lives in this file (`SANDBOX_FLAGS`, `validate_docker_argv`); the shell entry points
-(tools/baseline/run_baseline.sh, tools/flows/run_block.sh) must carry the same flags, and
-test_sandbox_policy.py fails if any of them drifts.
+Every EDA command runs inside the pinned tool image under the policy in docs/sandbox-policy.md. The policy lives in this 
+file (`SANDBOX_FLAGS`, `validate_docker_argv`); the shell entry points (tools/baseline/run_baseline.sh, 
+tools/flows/run_block.sh) must carry the same flags, and test_sandbox_policy.py fails if any of them drifts.
 """
 
 from __future__ import annotations
 
 import os
+import stat
 import subprocess
 import uuid
 from collections.abc import Sequence
@@ -42,15 +42,43 @@ ALLOWED_MOUNT_TARGETS = frozenset({"/work"})
 # Opt-in stronger isolation (e.g. "runsc" for gVisor). Unset means the host's default runtime.
 RUNTIME_ENV = "WAFERLOOP_SANDBOX_RUNTIME"
 ALLOWED_RUNTIMES = frozenset({"runsc", "kata", "kata-runtime", "runc"})
+# Multi-tenant deployments must not share a host kernel with tool code: the runtime has to be a user-space kernel (gVisor) 
+# or a VM (Kata, optionally on Firecracker). Plain runc, or an unset runtime (= the daemon default, usually runc), is 
+# refused. See docs/runtime-escape-review.md.
+TENANCY_ENV = "WAFERLOOP_TENANCY"
+STRONG_RUNTIMES = frozenset({"runsc", "kata", "kata-runtime"})
 
 
 class SandboxPolicyError(ValueError):
     """A docker command that would run outside the sandbox policy. Never executed."""
 
 
+def check_runtime(runtime: str | None, tenancy: str | None) -> None:
+    """Raise SandboxPolicyError unless `runtime` is allowed for the deployment's `tenancy`.
+
+    `tenancy` is the value of WAFERLOOP_TENANCY: "single" (default, dev) or "multi". Anything else
+    is rejected so a typo cannot silently fall back to the weaker single-tenant rule.
+    """
+    tenancy = tenancy or "single"
+    if tenancy not in ("single", "multi"):
+        raise SandboxPolicyError(f"{TENANCY_ENV}={tenancy!r} must be 'single' or 'multi'")
+    if runtime and runtime not in ALLOWED_RUNTIMES:
+        raise SandboxPolicyError(f"{RUNTIME_ENV}={runtime!r} is not an allowed runtime")
+    if tenancy == "multi" and runtime not in STRONG_RUNTIMES:
+        raise SandboxPolicyError(
+            f"{TENANCY_ENV}=multi requires {RUNTIME_ENV} in {sorted(STRONG_RUNTIMES)}, "
+            f"got {runtime!r}"
+        )
+
+
 def validate_docker_argv(cmd: Sequence[str]) -> None:
     """Raise SandboxPolicyError unless `cmd` (a full `docker run ...` argv) meets the policy."""
     args = list(cmd)
+    runtimes = [a.split("=", 1)[1] for a in args if a.startswith("--runtime=")]
+    runtimes += [args[i + 1] for i, a in enumerate(args[:-1]) if a == "--runtime"]
+    if len(runtimes) > 1:
+        raise SandboxPolicyError("more than one --runtime given")
+    check_runtime(runtimes[0] if runtimes else None, os.environ.get(TENANCY_ENV))    
     for flag in SANDBOX_FLAGS:
         if flag not in args:
             raise SandboxPolicyError(f"missing required flag {flag}")
@@ -77,6 +105,35 @@ def validate_docker_argv(cmd: Sequence[str]) -> None:
                 raise SandboxPolicyError(f"mount target {target!r} not allowed")
     if any(a.startswith("--mount") for a in args):
         raise SandboxPolicyError("use -v <workdir>:/work only; --mount is not allowed")
+
+
+def scrub_workdir(workdir: Path) -> list[str]:
+    """Remove what a sandboxed tool left behind that the host must never follow or open.
+
+    The work dir is the one writable path shared with the host, so everything in it is attacker controlled. Adapters later 
+    `read_text()`/`glob()` it on the host, which follows symlinks: a tool could leave `sta.log -> /etc/shadow` 
+    (or `final -> /home/u/.ssh`) and have host files read back into results and LLM prompts. After every run, and before 
+    anything is read, delete symlinks that resolve outside `workdir` (links that stay inside are kept: LibreLane makes 
+    some) and any FIFO, socket or device node (a FIFO blocks a host read forever). Returns the removed paths, relative 
+    to `workdir`, for the audit log.
+    """
+    root = Path(os.path.realpath(workdir))
+    doomed: list[str] = []
+    # Decide first, delete after: a link that points at another link is judged against the original tree, not against 
+    # whatever is left once its target has been removed.
+    for dirpath, dirnames, filenames in os.walk(workdir, followlinks=False):
+        for name in [*dirnames, *filenames]:
+            path = os.path.join(dirpath, name)
+            mode = os.lstat(path).st_mode
+            if stat.S_ISLNK(mode):
+                target = Path(os.path.realpath(path))
+                if target != root and root not in target.parents:
+                    doomed.append(path)
+            elif not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+                doomed.append(path)
+    for path in doomed:
+        os.unlink(path)
+    return [os.path.relpath(p, workdir) for p in doomed]
 
 
 @dataclass(frozen=True)
@@ -110,8 +167,7 @@ class DockerRunner:
 
     def command(self, argv: Sequence[str], workdir: Path, timeout_s: int, name: str) -> list[str]:
         runtime = os.environ.get(RUNTIME_ENV)
-        if runtime and runtime not in ALLOWED_RUNTIMES:
-            raise SandboxPolicyError(f"{RUNTIME_ENV}={runtime!r} is not an allowed runtime")
+        check_runtime(runtime, os.environ.get(TENANCY_ENV))
         cmd = [
             self.docker, "run", "--rm", "--name", name,
             "--user", f"{self.uid}:{self.gid}", "-e", "HOME=/tmp",
@@ -137,6 +193,8 @@ class DockerRunner:
                 )
             except subprocess.TimeoutExpired:
                 subprocess.run([self.docker, "kill", name], capture_output=True, check=False)
+                scrub_workdir(workdir)
                 return RunOutcome(exit_code=124, timed_out=True)
+        scrub_workdir(workdir)
         # coreutils `timeout` exits 124 when it kills the command.
         return RunOutcome(exit_code=proc.returncode, timed_out=proc.returncode == 124)
