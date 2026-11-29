@@ -11,6 +11,7 @@ ARG DEBIAN_FRONTEND=noninteractive
 ARG NIX_VERSION
 ARG LIBRELANE_TAG
 ARG LIBRELANE_SHA
+ARG YOSYS_VERSION
 ARG SKY130_PDK_HASH
 ARG GF180_PDK_HASH
 ARG IHP_PDK_HASH
@@ -64,6 +65,11 @@ RUN . ~/.nix-profile/etc/profile.d/nix.sh \
        'librelane --version; yosys -V; openroad -version; magic --version; netgen -batch quit 2>&1 | head -1; klayout -v' \
        > /opt/tool-versions.txt 2>&1 \
     && cat /opt/tool-versions.txt
+
+
+# Confirm the Yosys inside the closure is the one tools.lock.env says it is (fails the build otherwise).
+RUN grep -Eq "^Yosys ${YOSYS_VERSION}( |$)" /opt/tool-versions.txt \
+    || { echo "Yosys in the LibreLane closure is not ${YOSYS_VERSION}; fix YOSYS_VERSION in images/tools.lock.env" >&2; exit 1; }
 
 # OpenRAM at a pinned commit plus the sky130 SRAM cells it needs (UNBUILT: verified only on the host).
 RUN git clone --quiet https://github.com/VLSIDA/OpenRAM /opt/openram \
