@@ -3,8 +3,8 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: analog-gate analog-gate-sky130 fab-demo fab-demo-hsms fab-eval flow-run flow-all ci install lint test eval image image-digest baseline sandbox-smoke cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
-install:
+.PHONY: analog-gate analog-gate-sky130 fab-demo fab-demo-hsms fab-eval flow-run flow-all ci install lint test eval image image-digest baseline eval-p1 sandbox-smoke cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
+ install:
 	pip install -e ".[all]"
 lint:
 	ruff check . && ruff format --check .
@@ -45,6 +45,11 @@ flow-%: image
 	bash tools/flows/run_block.sh $*
 baseline: image
 	bash tools/baseline/run_baseline.sh
+eval-p1: image
+	@test -n "$$WL_GATEWAY_URL" || { echo "set WL_GATEWAY_URL for the with-LLM pass"; exit 2; }
+	-env -u WL_GATEWAY_URL python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --out eval_p1_nollm.json
+	-python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --out eval_p1_llm.json
+	python -m eval.p1_baseline --no-llm eval_p1_nollm.json --llm eval_p1_llm.json
 ci: lint test
 	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml --dry-run
 	$(FABPATH) python -m eval.fab_eval
