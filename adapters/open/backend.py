@@ -536,8 +536,7 @@ class OpenBackend(VerifyStages, SignoffStages):
                 }
             )
             status = "error"
-        elif out.exit_code == 0 and "gds" in artifacts and not violations:
-        elif out.exit_code == 0 and "gds" in artifacts and not violations:
+        elif out.exit_code == 0 and "gds" in artifacts and not errors:
             status = "ok"
         else:
             status = "fail"
