@@ -29,6 +29,7 @@ spec:
     metadata:
       labels: {app: prometheus}
     spec:
+      enableServiceLinks: false
       containers:
         - name: prometheus
           image: prom/prometheus:v2.55.0
@@ -83,6 +84,7 @@ spec:
     metadata:
       labels: {app: grafana}
     spec:
+      enableServiceLinks: false
       containers:
         - name: grafana
           image: grafana/grafana:11.3.0
