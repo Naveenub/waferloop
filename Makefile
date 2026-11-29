@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: analog-gate analog-gate-sky130 fab-demo fab-demo-hsms fab-eval flow-run flow-all ci install lint test eval image image-digest baseline cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
+.PHONY: analog-gate analog-gate-sky130 fab-demo fab-demo-hsms fab-eval flow-run flow-all ci install lint test eval image image-digest baseline sandbox-smoke cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
 install:
 	pip install -e ".[all]"
 lint:
@@ -24,6 +24,8 @@ image:
 image-digest:
 	@docker pull -q $(BASE_IMAGE) >/dev/null
 	@echo BASE_IMAGE_DIGEST=$$(docker inspect --format '{{index .RepoDigests 0}}' $(BASE_IMAGE) | sed 's/.*@//')
+sandbox-smoke:
+	bash tools/sandbox/smoke.sh
 analog-gate:
 	PYTHONPATH=.:services/analog python -m analog_flow.cli --spec tools/analog/ldo_surrogate.yaml
 analog-gate-sky130: image
