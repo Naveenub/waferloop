@@ -8,6 +8,7 @@ from collections.abc import Callable
 from adapters.contract import AnalogBackend, FlowBackend, StageResult
 
 TOOL_SCHEMAS: dict[str, dict] = {
+    "lint": {"rtl": "list[str]", "top": "str", "cfg": "dict"},
     "synthesize": {"rtl": "list[str]", "top": "str", "cfg": "dict"},
     "place_route": {"netlist": "str", "cfg": "dict"},
     "sta": {"db": "str", "cfg": "dict"},
