@@ -8,6 +8,11 @@ Gates (blueprint section 2, P2 exit):
   coverage_beats_baseline mean coverage of the agent > the seed testbench, and no case got worse
   formal_beats_baseline  agent decides more cases than one default run, with zero wrong verdicts
   false_proofs           a "proved" verdict on a case expected to fail (hard zero)
+  no_tool_errors         no stage ended as tool_error (a missing sby/Verilator is an infrastructure
+                         failure, not a verdict: it must not read as "formal undecided")
+A real run first checks (preflight) that the image carries sby, the solvers, g++, make and Verilator,
+that the signoff blocks were fetched (`make flow-<block>`), and that the suite can start enough dirty
+cases; it exits 2 without running anything otherwise.
 The baselines are measured in the same run (the seed testbench; one default-settings sby run), so
 the comparison needs no stored numbers. Verdicts and counts always come from the tools.
 """
@@ -115,6 +120,42 @@ def run_formal(case: dict[str, Any], backend: Any, lemmas: Any, work: Path) -> d
     }
 
 
+# ---- preflight ----------------------------------------------------------------------------------
+IMAGE_TOOLS = ("sby", "boolector", "z3", "g++", "make", "verilator", "verilator_coverage", "yosys")
+
+
+def preflight(suite: dict[str, Any], backend: Any) -> list[str]:
+    """Reasons a real run cannot produce meaningful gates (empty list = go)."""
+    problems: list[str] = []
+    need = suite["thresholds"]["min_dirty_signoff_cases"]
+    if len(suite["signoff_cases"]) < need:
+        problems.append(
+            f"suite has {len(suite['signoff_cases'])} signoff cases but needs >= {need} that start dirty"
+        )
+    for block in sorted({c["block"] for c in suite["signoff_cases"]}):
+        try:
+            rtl, _ = _block_rtl(block)
+        except StopIteration:
+            problems.append(f"signoff block {block!r} is not in {SMOKE}")
+            continue
+        if missing := [f for f in rtl if not Path(f).is_file()]:
+            problems.append(f"{block}: sources missing ({missing[0]}); run `make flow-{block}`")
+    job = Path(tempfile.mkdtemp(prefix="wl-p2-pre-"))
+    probe = "for t in " + " ".join(IMAGE_TOOLS) + '; do command -v "$t" >/dev/null || echo "MISSING:$t"; done'
+    out = backend.runner.run(["bash", "-c", probe], job, 120, "tools.log")
+    log = (job / "tools.log").read_text(errors="replace") if (job / "tools.log").is_file() else ""
+    if out.exit_code in (125, 126, 127):
+        problems.append("tool image cannot be started (run `make image`; IMAGE_TAG must exist)")
+    else:
+        problems += [
+            f"image lacks {line.split(':', 1)[1]} (set NIXPKGS_FORMAL_REV in images/tools.lock.env "
+            "and rebuild with `make image`)"
+            for line in log.splitlines()
+            if line.startswith("MISSING:")
+        ]
+    return problems
+
+
 # ---- aggregation and gates ----------------------------------------------------------------------
 def aggregate(
     sign: list[dict], cov: list[dict], formal: list[dict], thr: dict[str, Any]
@@ -139,7 +180,11 @@ def aggregate(
         for r in formal
         for k in ("baseline", "agent")
     )
+    tool_errors = sum(r.get("outcome") == "tool_error" for r in (*sign, *cov)) + sum(
+        r[k] == "tool_error" for r in formal for k in ("baseline", "agent")
+    )
     m = {
+        "tool_errors": tool_errors,
         "signoff_cases": len(sign),
         "signoff_dirty_cases": len(dirty),
         "violations_initial": initial,
@@ -166,6 +211,7 @@ def aggregate(
         and agent_dec > base_dec
         and m["formal_wrong_verdicts"] == 0,
         "false_proofs": false_proofs <= thr["false_proofs"],
+        "no_tool_errors": tool_errors == 0,
     }
     return {"metrics": m, "gates": gates, "passed": all(gates.values())}
 
@@ -244,6 +290,11 @@ def main(argv: list[str] | None = None) -> int:
         from adapters.open.backend import OpenBackend
 
         backend = OpenBackend()
+        if problems := preflight(suite, backend):
+            print("p2 preflight failed, nothing was run:", file=sys.stderr)
+            for pr in problems:
+                print(f"  - {pr}", file=sys.stderr)
+            return 2
         if a.llm:  # coverage and formal can only improve on the baseline with a model behind them
             from rtl_fix.gateway import gateway_complete
             from wl_verify.llm import LLMLemmaWriter, LLMProposer, LLMTestbenchWriter
