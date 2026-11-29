@@ -17,6 +17,7 @@ spec:
     metadata:
       labels: {app: seaweedfs}
     spec:
+      enableServiceLinks: false
       containers:
         - name: weed
           image: chrislusf/seaweedfs:3.80
@@ -49,6 +50,7 @@ spec:
   backoffLimit: 20
   template:
     spec:
+      enableServiceLinks: false
       restartPolicy: OnFailure
       containers:
         - name: mb
