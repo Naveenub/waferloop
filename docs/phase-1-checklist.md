@@ -34,7 +34,10 @@ human edits.
       `ibex_top.sv`). It is exact-match, applied once, and counted in each result
 
 ## Still unverified (needs `make image` and hours of compute)
-- [ ] Build the multi-PDK image; diff `/opt/pdk-liberty.txt` against `adapters/open/pdk.py`
+- [x] Liberty paths, tie cells and buffers in `adapters/open/pdk.py` checked against the pinned ciel
+      release packages (no differences; image not built for this check)
+- [ ] Build the multi-PDK image; confirm `/opt/pdk-liberty.txt` lists exactly the three `pdk.py` liberty
+      paths (i.e. `ciel enable` default libraries include the three std cell libs)
 - [ ] Yosys version inside LibreLane 3.0.17's closure (the 0.71 check above was a different build)
 - [ ] Synthesis and P&R of every block on every PDK; `python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml` (there        is no `make eval-p1` target) baseline without an LLM, then with one; record per-PDK rates in `docs/baseline.md`
 - [ ] Dont-use cells: LibreLane excludes some cells per PDK (`SYNTH_EXCLUDED_CELL_FILE`); the
