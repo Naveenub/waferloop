@@ -1,15 +1,20 @@
 """The sandbox policy (docs/sandbox-policy.md) is enforced here, not just described."""
 
+import os
 import re
 import shlex
+import subprocess
 from pathlib import Path
 
 import pytest
 
 from adapters.open.runner import (
     RUNTIME_ENV,
+    TENANCY_ENV,
     DockerRunner,
     SandboxPolicyError,
+    check_runtime,
+    scrub_workdir,
     validate_docker_argv,
 )
 
@@ -58,6 +63,103 @@ def test_runtime_env_is_allowlisted(tmp_path, monkeypatch):
     monkeypatch.setenv(RUNTIME_ENV, "nvidia")
     with pytest.raises(SandboxPolicyError):
         r.command(["yosys"], tmp_path, 60, "n")
+
+
+def test_multi_tenant_requires_a_strong_runtime(tmp_path, monkeypatch):
+    r = DockerRunner(image="img", uid=1000, gid=1000)
+    monkeypatch.setenv(TENANCY_ENV, "multi")
+    monkeypatch.delenv(RUNTIME_ENV, raising=False)
+    with pytest.raises(SandboxPolicyError, match="multi"):
+        r.command(["yosys"], tmp_path, 60, "n")  # unset runtime = daemon default = runc
+    monkeypatch.setenv(RUNTIME_ENV, "runc")
+    with pytest.raises(SandboxPolicyError, match="multi"):
+        r.command(["yosys"], tmp_path, 60, "n")
+    for strong in ("runsc", "kata", "kata-runtime"):
+        monkeypatch.setenv(RUNTIME_ENV, strong)
+        assert f"--runtime={strong}" in r.command(["yosys"], tmp_path, 60, "n")
+
+
+def test_tenancy_value_is_validated(tmp_path, monkeypatch):
+    monkeypatch.setenv(TENANCY_ENV, "Multi")  # a typo must not fall back to the weaker rule
+    with pytest.raises(SandboxPolicyError, match="single"):
+        DockerRunner(image="img", uid=1000, gid=1000).command(["yosys"], tmp_path, 60, "n")
+
+
+def test_validate_rejects_weak_or_duplicate_runtime_flags(tmp_path, monkeypatch):
+    good = _good(tmp_path)
+    monkeypatch.setenv(TENANCY_ENV, "multi")
+    with pytest.raises(SandboxPolicyError):
+        validate_docker_argv(good)  # no --runtime at all
+    with pytest.raises(SandboxPolicyError):
+        validate_docker_argv([*good[:2], "--runtime=runc", *good[2:]])
+    validate_docker_argv([*good[:2], "--runtime=runsc", *good[2:]])
+    with pytest.raises(SandboxPolicyError, match="more than one"):
+        validate_docker_argv([*good[:2], "--runtime=runsc", "--runtime", "runc", *good[2:]])
+
+
+@pytest.mark.parametrize("tenancy", [None, "single", "multi", "bogus"])
+@pytest.mark.parametrize("runtime", [None, "runc", "runsc", "kata", "kata-runtime", "nvidia"])
+def test_shell_runtime_guard_agrees_with_python(tenancy, runtime):
+    """tools/sandbox/runtime.sh (used by run_baseline.sh, run_block.sh) must accept and refuse
+    exactly what runner.check_runtime does."""
+    env = {"PATH": "/usr/bin:/bin"}
+    if tenancy:
+        env[TENANCY_ENV] = tenancy
+    if runtime:
+        env[RUNTIME_ENV] = runtime
+    sh = subprocess.run(
+        ["bash", "-c", "source tools/sandbox/runtime.sh && printf %s \"$RUNTIME_FLAG\""],
+        cwd=ROOT, env=env, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    try:
+        check_runtime(runtime, tenancy)
+        py_ok = True
+    except SandboxPolicyError:
+        py_ok = False
+    assert (sh.returncode == 0) == py_ok, (tenancy, runtime, sh.stderr)
+    if py_ok:
+        assert sh.stdout == (f"--runtime={runtime}" if runtime else "")
+
+
+def test_scrub_removes_links_that_leave_the_workdir(tmp_path):
+    secret = tmp_path / "host_secret.txt"
+    secret.write_text("shadow")
+    work = tmp_path / "work"
+    (work / "runs/t/final").mkdir(parents=True)
+    (work / "runs/t/final/metrics.json").write_text("{}")
+    (work / "sta.log").symlink_to(secret)  # file link out of the work dir
+    (work / "runs/t/evil").symlink_to(tmp_path)  # dir link out of the work dir
+    (work / "runs/t/chain").symlink_to(work / "sta.log")  # inside, but resolves outside
+    (work / "runs/t/ok.json").symlink_to("final/metrics.json")  # stays inside: kept
+    (work / "runs/t/dangling").symlink_to("/work/nowhere")  # absolute container path: dangling
+    os.mkfifo(work / "pipe")
+    removed = scrub_workdir(work)
+    assert sorted(removed) == sorted(
+        ["sta.log", "runs/t/evil", "runs/t/chain", "runs/t/dangling", "pipe"]
+    )
+    assert (work / "runs/t/ok.json").read_text() == "{}"
+    assert (work / "runs/t/final/metrics.json").exists() and secret.read_text() == "shadow"
+    assert scrub_workdir(work) == []  # idempotent
+
+
+def test_run_scrubs_before_returning(tmp_path, monkeypatch):
+    secret = tmp_path / "secret"
+    secret.write_text("x")
+    work = tmp_path / "w"
+    work.mkdir()
+
+    def fake_run(cmd, stdout, **_):  # stands in for `docker run`: the "tool" plants a link
+        (work / "out.rpt").symlink_to(secret)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    out = DockerRunner(image="img", uid=1000, gid=1000).run(["yosys"], work, 5, "log")
+    assert out.exit_code == 0 and not (work / "out.rpt").is_symlink()
+
+
+def test_smoke_test_is_wired_up():
+    assert "sandbox-smoke" in (ROOT / "Makefile").read_text()
+    assert (ROOT / "docs/runtime-escape-review.md").exists()
 
 
 def _flow_invocations(script: Path) -> list[list[str]]:
