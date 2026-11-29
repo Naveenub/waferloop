@@ -20,9 +20,19 @@ ALLOWED_TOOLS: dict[str, frozenset[str]] = {
     "testbench": frozenset({"simulate"}),
     "mutation": frozenset({"simulate"}),  # own call cap, so a mutant sweep cannot starve the loop
     "flow_tuner": frozenset({"place_route"}),
+    # P2 verify plane. Each agent gets exactly the tools its loop calls, nothing broader.
+    "signoff_fixer": frozenset({"place_route"}),  # search runs and the confirming run
+    "formal": frozenset({"formal"}),  # prove runs and the cover (vacuity) runs
+    "ppa_sweep": frozenset({"synthesize", "place_route"}),  # bounded by its own Budget as well
     "reviewer": frozenset(),
 }
-DEFAULT_CAPS: dict[str, int] = {"place_route": 8, "synthesize": 12, "simulate": 12, "lint": 12}
+DEFAULT_CAPS: dict[str, int] = {
+    "place_route": 8,
+    "synthesize": 12,
+    "simulate": 12,
+    "lint": 12,
+    "formal": 16,
+} 
 
 
 class Policy:
