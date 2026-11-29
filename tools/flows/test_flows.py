@@ -70,3 +70,9 @@ def test_makefile_image_uses_lock_pins():
     assert "image-digest:" in mk
     for arg in ("NIX_VERSION", "LIBRELANE_TAG", "LIBRELANE_SHA", "SKY130_PDK_HASH"):
         assert f"--build-arg {arg}=" in mk
+
+
+def test_makefile_dockerfile_exists():
+    mk = (ROOT / "Makefile").read_text()
+    m = re.search(r"-f (images/\S+\.Dockerfile)", mk)
+    assert m and (ROOT / m.group(1)).is_file()
