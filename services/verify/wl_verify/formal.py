@@ -39,8 +39,12 @@ Outcome = Literal[
     "proved", "counterexample", "vacuous", "inconclusive", "bad_input", "bad_patch", "tool_error"
 ]
 MAX_PROPS_BYTES = 256 * 1024
-_FORBIDDEN = re.compile(r"\bassume\b|\$assume|\brestrict\b|\$system|\bimport\s+\"DPI", re.I)
-_COVER = re.compile(r"\bcover\s*\(")
+# A backtick (macro, `define token pasting, `include) could assemble `assume` out of pieces the
+# filter cannot see, so lemma text may not use the preprocessor at all.
+_FORBIDDEN = re.compile(
+    r"\bassume\b|\$assume|\brestrict\b|\$system|\bimport\s+\"DPI|`", re.I
+)
+_COVER = re.compile(r"\bcover\s*(?:property\s*|sequence\s*)?\(")  # also `cover property (...)`
 # Escalation ladder applied on "unknown"/"timeout": (engine, depth multiplier).
 LADDER: list[tuple[str, int]] = [("abc_pdr", 1), ("smtbmc_boolector", 2), ("smtbmc_z3", 2)]
 
