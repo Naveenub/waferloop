@@ -23,6 +23,11 @@ class BlockRunner(Protocol):
     def run(self, block: dict, pdk: str) -> BlockResult: ...
 
 
+class Meter(Protocol):
+    usd: float
+    unpriced_calls: int
+
+
 class NullFixer:
     """Baseline: no model. A rejected design stays rejected (outcome no_progress)."""
 
@@ -44,7 +49,9 @@ class PipelineRunner:
         cache: Path | None = None,
         max_synth_attempts: int = 4,
         max_tune_runs: int = 6,
+        meter: Meter | None = None,
     ) -> None:
+        self.meter = meter
         self.backend = backend
         self.fixer = fixer or NullFixer()
         self.proposer = proposer
@@ -54,6 +61,13 @@ class PipelineRunner:
         self.cache.mkdir(parents=True, exist_ok=True)
 
     def run(self, block: dict, pdk: str) -> BlockResult:
+        spent = self.meter.usd if self.meter else 0.0
+        res = self._run(block, pdk)
+        if self.meter:
+            res.cost_usd = self.meter.usd - spent
+        return res
+
+    def _run(self, block: dict, pdk: str) -> BlockResult:        
         res = BlockResult(name=block["name"], pdk=pdk)
         try:
             root = fetch(block, self.cache)
