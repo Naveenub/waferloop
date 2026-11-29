@@ -132,3 +132,21 @@ def test_validate_rejects_malformed_or_misdirected_edits():
         {"file": "a.v"},
     ):
         assert validate_suite({**base, "blocks": [{**good, "source_edits": [bad]}]})
+
+
+def test_runner_reports_per_block_cost_from_meter(tree, tmp_path):
+    class M:
+        usd, unpriced_calls = 1.0, 0
+
+    class Spending(Fake):
+        def synthesize(self, rtl, top, cfg):
+            M.usd += 0.25  # one gateway call's spend during this block
+            return super().synthesize(rtl, top, cfg)
+
+    r = PipelineRunner(Spending(), meter=M, work_root=tmp_path / "w", cache=tmp_path / "c").run(
+        BLOCK, "sky130"
+    )
+    assert r.cost_usd == pytest.approx(0.25)
+    # no meter: still 0.0
+    r0 = PipelineRunner(Fake(), work_root=tmp_path / "w0", cache=tmp_path).run(BLOCK, "sky130")
+    assert r0.cost_usd == 0.0
