@@ -34,6 +34,7 @@ spec:
     metadata:
       labels: {app: litellm}
     spec:
+      enableServiceLinks: false
       containers:
         - name: litellm
           image: ghcr.io/berriai/litellm:main-v1.55.3
