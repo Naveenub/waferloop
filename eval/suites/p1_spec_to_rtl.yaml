@@ -1,0 +1,104 @@
+suite: p1_spec_to_rtl
+# Spec -> RTL generation benchmark. Each case is a human-approved spec; the RTL agent writes the
+# RTL (lint gate included) and it is scored by running it against a reference testbench the agent
+# never sees. Pass = lint clean AND the reference testbench prints TEST PASSED.
+# `python -m eval.spec_bench --suite eval/suites/p1_spec_to_rtl.yaml` needs the model gateway;
+# `--golden` swaps in each case's golden.v to prove the cases themselves are sound (no LLM).
+thresholds:
+  ref_pass_rate: 0.70
+cases:
+  - name: counter4
+    golden: eval/spec_cases/counter4/golden.v
+    ref_tb: eval/spec_cases/counter4/ref_tb.sv
+    spec:
+      name: counter4
+      top: counter4
+      summary: 4-bit up counter with enable and synchronous active-low reset
+      ports:
+        - {name: clk, dir: input}
+        - {name: rst_n, dir: input}
+        - {name: en, dir: input}
+        - {name: q, dir: output, width: 4}
+      clock: {port: clk, period_ns: 10}
+      reset: rst_n
+      behavior:
+        - q is 0 after a clock edge with rst_n low
+        - q increments by 1 on each clock edge while en is high and rst_n is high
+        - q holds its value while en is low
+        - q wraps from 15 to 0
+  - name: gray4
+    golden: eval/spec_cases/gray4/golden.v
+    ref_tb: eval/spec_cases/gray4/ref_tb.sv
+    spec:
+      name: gray4
+      top: gray4
+      summary: combinational 4-bit binary to Gray code converter
+      ports:
+        - {name: bin, dir: input, width: 4}
+        - {name: gray, dir: output, width: 4}
+      behavior:
+        - gray equals bin XOR (bin shifted right by 1)
+        - consecutive bin values give gray codes that differ in exactly one bit
+  - name: sipo8
+    golden: eval/spec_cases/sipo8/golden.v
+    ref_tb: eval/spec_cases/sipo8/ref_tb.sv
+    spec:
+      name: sipo8
+      top: sipo8
+      summary: 8-bit serial-in parallel-out shift register shifting left
+      ports:
+        - {name: clk, dir: input}
+        - {name: rst_n, dir: input}
+        - {name: en, dir: input}
+        - {name: sin, dir: input}
+        - {name: q, dir: output, width: 8}
+      clock: {port: clk, period_ns: 10}
+      reset: rst_n
+      behavior:
+        - q is 0 after a clock edge with rst_n low
+        - while en is high, each clock edge shifts q left by one and puts sin in bit 0
+        - q holds its value while en is low
+  - name: prienc8
+    golden: eval/spec_cases/prienc8/golden.v
+    ref_tb: eval/spec_cases/prienc8/ref_tb.sv
+    spec:
+      name: prienc8
+      top: prienc8
+      summary: combinational 8-input priority encoder, highest request index wins
+      ports:
+        - {name: req, dir: input, width: 8}
+        - {name: idx, dir: output, width: 3}
+        - {name: valid, dir: output}
+      behavior:
+        - valid is high when any bit of req is set
+        - idx is the index of the highest set bit of req when valid is high
+  - name: edge_rise
+    golden: eval/spec_cases/edge_rise/golden.v
+    ref_tb: eval/spec_cases/edge_rise/ref_tb.sv
+    spec:
+      name: edge_rise
+      top: edge_rise
+      summary: rising-edge detector producing a one-cycle pulse
+      ports:
+        - {name: clk, dir: input}
+        - {name: rst_n, dir: input}
+        - {name: d, dir: input}
+        - {name: pulse, dir: output}
+      clock: {port: clk, period_ns: 10}
+      reset: rst_n
+      behavior:
+        - pulse is high while d is high and d was low on the previous clock edge
+        - pulse is high for one cycle only when d stays high
+        - the previous value of d is taken as 0 after reset
+  - name: popcount8
+    golden: eval/spec_cases/popcount8/golden.v
+    ref_tb: eval/spec_cases/popcount8/ref_tb.sv
+    spec:
+      name: popcount8
+      top: popcount8
+      summary: combinational population count of an 8-bit input
+      ports:
+        - {name: x, dir: input, width: 8}
+        - {name: count, dir: output, width: 4}
+      behavior:
+        - count is the number of set bits in x
