@@ -16,3 +16,12 @@ Then tick the P0 item in `docs/phase-0-checklist.md`.
 <!-- baseline:begin -->
 Not recorded yet.
 <!-- baseline:end -->
+
+## P1 suite: per-PDK clean rate
+
+Status: **not yet run.** `make eval-p1` runs every block x PDK without an LLM, then with one
+(`WL_GATEWAY_URL` set), and rewrites the block below from the two reports.
+
+<!-- p1-baseline:begin -->
+Not recorded yet.
+<!-- p1-baseline:end -->
