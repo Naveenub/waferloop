@@ -21,6 +21,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from adapters.open.pdk_excluded_cells import (
+    GF180_EXCLUDED_CELLS,
+    IHP_SG13G2_EXCLUDED_CELLS,
+    SKY130_EXCLUDED_CELLS,
+)
+
 PDK_ROOT = "/opt/pdk"
 
 
@@ -36,6 +42,8 @@ class Pdk:
     # LVS-clean. Absent means "not checked", which is never clean.
     drc_metrics: tuple[str, ...]
     lvs_metrics: tuple[str, ...] = ("lvs_error_count",)
+    # Dont-use cells LibreLane drops from the liberty (SYNTH_/PNR_EXCLUDED_CELL_FILE).
+    excluded_cells: tuple[str, ...] = ()  
     default_core_util: int = 40
     default_density_pct: int = 50
 
@@ -49,6 +57,7 @@ PDKS: dict[str, Pdk] = {
         tielo="sky130_fd_sc_hd__conb_1 LO",
         buf="sky130_fd_sc_hd__buf_2 A X",
         drc_metrics=("drc_count", "klayout_drc_count"),
+        excluded_cells=SKY130_EXCLUDED_CELLS,
     ),
     "gf180": Pdk(
         key="gf180",
@@ -61,6 +70,7 @@ PDKS: dict[str, Pdk] = {
         tielo="gf180mcu_fd_sc_mcu7t5v0__tiel ZN",
         buf="gf180mcu_fd_sc_mcu7t5v0__buf_1 I Z",
         drc_metrics=("drc_count", "klayout_drc_count"),
+        excluded_cells=GF180_EXCLUDED_CELLS,
         default_core_util=35,
         default_density_pct=45,
     ),
@@ -73,6 +83,7 @@ PDKS: dict[str, Pdk] = {
         buf="sg13g2_buf_1 A X",
         # IHP ships a Magic tech file, so Magic.DRC runs by default (it is not KLayout-only).
         drc_metrics=("drc_count", "klayout_drc_count"),
+        excluded_cells=IHP_SG13G2_EXCLUDED_CELLS,
         default_core_util=35,
         default_density_pct=45,
     ),
