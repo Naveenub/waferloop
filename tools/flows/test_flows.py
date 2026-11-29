@@ -68,7 +68,7 @@ def test_makefile_image_uses_lock_pins():
     mk = (ROOT / "Makefile").read_text()
     assert "include images/tools.lock.env" in mk and "$(IMAGE_TAG)" in mk
     assert "image-digest:" in mk
-    for arg in ("NIX_VERSION", "LIBRELANE_TAG", "LIBRELANE_SHA", "SKY130_PDK_HASH"):
+    for arg in ("NIX_VERSION", "LIBRELANE_TAG", "LIBRELANE_SHA", "YOSYS_VERSION", "SKY130_PDK_HASH"):
         assert f"--build-arg {arg}=" in mk
 
 
