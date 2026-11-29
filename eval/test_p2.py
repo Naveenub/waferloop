@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from eval.p2 import aggregate, load_suite, main
+from eval.p2 import aggregate, load_suite, main, preflight
 
 SUITE = Path(__file__).parent / "suites" / "p2_verify_signoff.yaml"
 THR = {
@@ -98,3 +98,50 @@ def test_dry_run_exercises_every_loop(tmp_path, capsys):
     assert r["cases"]["formal"][2]["baseline"] == "inconclusive"
     assert r["cases"]["formal"][2]["agent"] == "proved"
     assert r["metrics"]["false_proofs"] == 0
+
+
+def test_tool_error_is_a_failed_gate_not_an_undecided_verdict():
+    bad = formal(("proved", "tool_error", "tool_error"), ("counterexample", "inconclusive", "counterexample"))
+    r = aggregate(sign((10, 9), (10, 9)), cov((50, 80)), bad, THR)
+    assert r["metrics"]["tool_errors"] == 2 and not r["gates"]["no_tool_errors"] and not r["passed"]
+    assert aggregate(sign((10, 9), (10, 9)), cov((50, 80)), GOOD_F, THR)["gates"]["no_tool_errors"]
+
+
+class _Runner:
+    def __init__(self, log, code=0):
+        self.log, self.code = log, code
+
+    def run(self, argv, workdir, timeout_s, log_name):
+        (workdir / log_name).write_text(self.log)
+        from adapters.open.runner import RunOutcome
+
+        return RunOutcome(exit_code=self.code)
+
+
+class _Backend:
+    def __init__(self, log="", code=0):
+        self.runner = _Runner(log, code)
+
+
+def test_preflight_reports_missing_sby_sources_and_unstartable_image(tmp_path, monkeypatch):
+    import eval.p2 as p2
+
+    suite = load_suite(SUITE)
+    monkeypatch.setattr(p2, "BLOCK_SRC", str(tmp_path / "{block}/src"))  # nothing fetched yet
+    probs = preflight(suite, _Backend("MISSING:sby\nMISSING:verilator\n"))
+    text = "\n".join(probs)
+    assert "make flow-uart_tx" in text and "image lacks sby" in text and "image lacks verilator" in text
+    assert any("cannot be started" in x for x in preflight(suite, _Backend("", 127)))
+
+
+def test_preflight_clean_when_tools_and_sources_exist(tmp_path, monkeypatch):
+    import eval.p2 as p2
+
+    suite = load_suite(SUITE)
+    monkeypatch.setattr(p2, "BLOCK_SRC", str(tmp_path / "{block}/src"))
+    for case in suite["signoff_cases"]:
+        rtl, _ = p2._block_rtl(case["block"])
+        for f in rtl:
+            Path(f).parent.mkdir(parents=True, exist_ok=True)
+            Path(f).write_text("module m; endmodule")
+    assert preflight(suite, _Backend("")) == []
