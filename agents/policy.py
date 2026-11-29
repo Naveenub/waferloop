@@ -18,6 +18,7 @@ ALLOWED_TOOLS: dict[str, frozenset[str]] = {
     "rtl": frozenset({"lint"}),
     "rtl_fix": frozenset({"synthesize"}),
     "testbench": frozenset({"simulate"}),
+    "mutation": frozenset({"simulate"}),  # own call cap, so a mutant sweep cannot starve the loop
     "flow_tuner": frozenset({"place_route"}),
     "reviewer": frozenset(),
 }
