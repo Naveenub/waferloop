@@ -1,8 +1,8 @@
 # Pinned tool image: LibreLane (OpenROAD, Yosys, Magic, KLayout, Netgen, OpenSTA) + SKY130, GF180MCU and IHP SG13G2.
 # Pins live in images/tools.lock.env; build with `make image` (passes them as build args).
 # Tool binaries come from LibreLane's own flake.lock closure, so every tool version is fixed by
-# LIBRELANE_SHA. Verilator ships in that closure (LibreLane's linter step); SymbiYosys is NOT in this
-# image yet (not needed for the P0 baseline).
+# LIBRELANE_SHA. Verilator ships in that closure (LibreLane's linter step). SymbiYosys, its solvers and the
+# C++ toolchain Verilator --binary needs come from nixpkgs at NIXPKGS_FORMAL_REV (see the P2 layer below).
 ARG BASE_IMAGE=ubuntu:24.04
 ARG BASE_IMAGE_DIGEST=
 FROM ${BASE_IMAGE}${BASE_IMAGE_DIGEST:+@}${BASE_IMAGE_DIGEST}
@@ -19,6 +19,7 @@ ARG NGSPICE_APT_VERSION
 ARG OPENRAM_SHA
 ARG SRAM_LIB_SHA
 ARG SCHD_SHA
+ARG NIXPKGS_FORMAL_REV
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
       git curl ca-certificates xz-utils sudo ngspice=${NGSPICE_APT_VERSION} xschem \
@@ -70,6 +71,25 @@ RUN . ~/.nix-profile/etc/profile.d/nix.sh \
 # Confirm the Yosys inside the closure is the one tools.lock.env says it is (fails the build otherwise).
 RUN grep -Eq "^Yosys ${YOSYS_VERSION}( |$)" /opt/tool-versions.txt \
     || { echo "Yosys in the LibreLane closure is not ${YOSYS_VERSION}; fix YOSYS_VERSION in images/tools.lock.env" >&2; exit 1; }
+
+# P2 verification tools: sby + solvers (formal) and g++/make (Verilator --binary). They go at the END of PATH so
+# LibreLane's own tools (Yosys 0.62 etc.) still win; nixpkgs' sby calls its own wrapped Yosys by absolute path.
+# The build fails if any tool is missing from /opt/tool-versions.txt, which is what the P2 checklist asks to check.
+RUN test -n "${NIXPKGS_FORMAL_REV}" \
+      || { echo "NIXPKGS_FORMAL_REV is empty: set it in images/tools.lock.env (no sby means formal returns tool_error)" >&2; exit 1; }; \
+    . ~/.nix-profile/etc/profile.d/nix.sh \
+    && for p in sby boolector z3 yices gcc gnumake; do \
+         nix build --no-link --print-out-paths "github:NixOS/nixpkgs/${NIXPKGS_FORMAL_REV}#$p" || exit 1; \
+       done > /opt/formal-paths.txt \
+    && P="$(for d in $(cat /opt/formal-paths.txt); do if [ -d "$d/bin" ]; then printf ':%s/bin' "$d"; fi; done)" \
+    && printf 'export PATH="$PATH%s"\n' "$P" >> /opt/ll-env.sh \
+    && { echo "sby: $(grep -E -- '-sby-' /opt/formal-paths.txt | head -1 | xargs basename)"; \
+         bash -c '. /opt/ll-env.sh; g++ --version | head -1; make --version | head -1; verilator --version; command -v sby boolector z3 yices-smt2 || true'; \
+       } >> /opt/tool-versions.txt 2>&1 \
+    && cat /opt/tool-versions.txt \
+    && for t in '^sby: .*sby-' 'g\+\+' '^GNU Make' '^Verilator ' '/sby$' '/boolector$' '/z3$'; do \
+         grep -Eq "$t" /opt/tool-versions.txt || { echo "P2 tool missing from /opt/tool-versions.txt: $t" >&2; exit 1; }; \
+       done
 
 # OpenRAM at a pinned commit plus the sky130 SRAM cells it needs (UNBUILT: verified only on the host).
 RUN git clone --quiet https://github.com/VLSIDA/OpenRAM /opt/openram \
