@@ -296,8 +296,24 @@ def test_pnr_itemized_drc_and_lvs_classes(tmp_path, f):
 
 
 def test_pnr_warning_classes_alone_do_not_fail_the_flow(tmp_path, f):
+    signoff = {  # an absent signoff metric is never clean, so the fixture must report them
+        "magic__drc_error__count": 0,
+        "klayout__drc_error__count": 0,
+        "design__lvs_error__count": 0,
+    }
     _, r = _pnr(
-        tmp_path, f, {}, {"antenna__violating__nets": 2, "design__max_slew_violation__count": 1}
-    )
+        tmp_path, f, {},
+        {**signoff, "antenna__violating__nets": 2, "design__max_slew_violation__count": 1},
+    )  # fmt: skip
     assert r.status == "ok"
     assert {v["severity"] for v in r.violations} == {"warning"}
+
+
+def test_sby_verdict_cannot_be_forged_or_contradicted():
+    for log in (
+        "DONE (PASS, rc=0)",  # not an sby line
+        "SBY [p] engine_0: DONE (PASS, rc=0)",  # engine/design output
+        "SBY [p] DONE (PASS, rc=0)\nSBY [p] DONE (FAIL, rc=2)",  # conflicting verdicts
+        "SBY [p] DONE (PASS, rc=2)",  # PASS with a failing return code
+    ):
+        assert parse_sby_log(log)["verdict"] is None, log
