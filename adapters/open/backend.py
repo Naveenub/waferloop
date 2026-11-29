@@ -1,10 +1,9 @@
 """OpenBackend: Yosys, LibreLane/OpenROAD, Verilator (lint + simulation); PDK-aware.
 
-Wired: `lint` and `simulate` (Verilator), `synthesize` (Yosys), `place_route` (LibreLane Classic
-flow from floorplan to GDS, which includes the Magic/KLayout DRC and Netgen LVS signoff steps).
-`adapters.open.flow.run_flow` chains synthesize and place_route.
-Still raising NotImplementedError: sta, drc, lvs, formal (signoff runs inside place_route today;
-standalone re-checks and SymbiYosys arrive in P2).
+Wired: `lint` (Verilator), `synthesize` (Yosys), `place_route` (LibreLane Classic flow from
+floorplan to GDS, which includes the Magic/KLayout DRC and Netgen LVS signoff steps). The P2 stages
+come from mixins: `simulate` and `formal` (`verify.VerifyStages`), `sta`, `drc` and `lvs`
+(`signoff.SignoffStages`). `adapters.open.flow.run_flow` chains synthesize and place_route.
 
 All commands run through a `Runner` (default: DockerRunner on the pinned image, sandboxed).
 Artifact URIs are `file://` paths under `work_root` until the S3 store exists; the StageResult
@@ -30,6 +29,7 @@ from adapters.contract import StageResult
 from adapters.open.parsers import (
     parse_librelane_log,
     parse_librelane_metrics,
+    parse_magic_drc_report,
     parse_sim_log,
     parse_verilator_log,
     parse_yosys_log,
@@ -38,6 +38,8 @@ from adapters.open.parsers import (
 )
 from adapters.open.pdk import get_pdk
 from adapters.open.runner import DockerRunner, Runner, RunOutcome
+from adapters.open.signoff import SignoffStages
+from adapters.open.verify import VerifyStages
 
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]{0,127}$")
 _DEFINE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}(=[A-Za-z0-9_.]{0,64})?$")
@@ -45,6 +47,32 @@ _UNSAFE = re.compile(r"[^A-Za-z0-9_.-]")
 _INFRA_EXITS = {125, 126, 127}  # docker could not start / run the command
 MAX_RTL_BYTES = 8 * 1024 * 1024
 MAX_INCLUDE_BYTES = 64 * 1024 * 1024
+_OVERRIDE_KEY = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
+_OVERRIDE_STR = re.compile(r"^[A-Za-z0-9_.,+\- ]{0,128}$")  # no paths, no `dir::` references
+_MAX_OVERRIDES = 64
+_CORE_KEYS = frozenset(
+    {"DESIGN_NAME", "VERILOG_FILES", "CLOCK_PORT", "CLOCK_PERIOD", "FP_CORE_UTIL",
+     "PL_TARGET_DENSITY_PCT"}
+)  # fmt: skip
+# Checker switches that make LibreLane stop at the first DRC/LVS error; only `report_only` clears them.
+_REPORT_ONLY_FLAGS = (
+    "ERROR_ON_TR_DRC", "ERROR_ON_MAGIC_DRC", "ERROR_ON_KLAYOUT_DRC", "ERROR_ON_LVS_ERROR",
+)  # fmt: skip
+_MAX_DRC_ITEMS = 200
+# (metric, kind, rule, severity): LVS classes are errors; antenna and electrical rules only warn.
+_ITEMIZED = (
+    *(
+        (f"lvs_{c}", "lvs", c, "error")
+        for c in (
+            "unmatched_device", "unmatched_net", "unmatched_pin",
+            "net_difference", "device_difference", "property_fail",
+        )
+    ),
+    ("antenna_nets", "antenna", "nets", "warning"),
+    ("route_antenna_count", "antenna", "route", "warning"),
+    ("max_slew_count", "electrical", "max_slew", "warning"),
+    ("max_cap_count", "electrical", "max_cap", "warning"),
+)  # fmt: skip
 
 
 class _Common(BaseModel):
@@ -92,11 +120,39 @@ class PnrCfg(BaseModel):
     core_util: int | None = Field(default=None, ge=5, le=90)  # None: the PDK default
     target_density_pct: int | None = Field(default=None, ge=5, le=95)
     timeout_s: int = Field(default=7200, ge=60, le=14400)
+    # report_only: keep going past DRC/LVS errors so the counts and itemized violations are
+    # measurable. Only the signoff fixer's search runs use it; its confirming run does not.
+    report_only: bool = False
+    overrides: dict[str, Any] = Field(default_factory=dict)  # extra LibreLane variables
 
     @field_validator("pdk")
     @classmethod
     def _pdk_ok(cls, v: str) -> str:
         get_pdk(v)
+        return v
+
+    @field_validator("overrides")
+    @classmethod
+    def _overrides_ok(cls, v: dict[str, Any]) -> dict[str, Any]:
+        if len(v) > _MAX_OVERRIDES:
+            raise ValueError("too many overrides")
+        for k, val in v.items():
+            if not _OVERRIDE_KEY.match(k):
+                raise ValueError(f"invalid override key {k!r}")
+            if k in _CORE_KEYS:
+                raise ValueError(f"override of core key {k}")
+            if k.startswith("ERROR_ON_"):
+                raise ValueError(f"override of checker switch {k}")
+            if isinstance(val, bool):
+                continue
+            if isinstance(val, int):
+                continue
+            if isinstance(val, float):
+                if val != val or val in (float("inf"), float("-inf")):
+                    raise ValueError(f"non-finite override value for {k}")
+                continue
+            if not (isinstance(val, str) and _OVERRIDE_STR.match(val) and ".." not in val):
+                raise ValueError(f"invalid override value for {k}")
         return v
 
 
@@ -127,7 +183,7 @@ def _tool_status(out: RunOutcome, violations: list[dict]) -> str:
     return "fail" if has_diag and out.exit_code not in _INFRA_EXITS else "error"
 
 
-class OpenBackend:
+class OpenBackend(VerifyStages, SignoffStages):
     def __init__(self, runner: Runner | None = None, work_root: Path | str | None = None) -> None:
         self.runner: Runner = runner or DockerRunner()
         self.work_root = Path(
@@ -221,7 +277,7 @@ class OpenBackend:
         return StageResult(status=status, violations=violations, **base)  # type: ignore[arg-type]
 
     # ---- simulation ------------------------------------------------------------------------
-    def simulate(self, rtl: list[str], tb: str, cfg: dict) -> StageResult:
+    def _simulate_basic(self, rtl: list[str], tb: str, cfg: dict) -> StageResult:
         """Self-checking SystemVerilog testbench under Verilator (--binary --timing).
 
         Testbench contract: print `FAIL: <why>` per mismatch and `TEST PASSED` once at the end,
@@ -269,6 +325,13 @@ class OpenBackend:
             violations.append({"kind": "sim_fail", "severity": "error", "message": msg})
         return StageResult(status="fail", violations=violations, **base)
 
+    def simulate(self, rtl: list[str], tb: str, cfg: dict) -> StageResult:
+        """A cfg naming the DUT (`top`) is the P2 coverage run (`WL_TEST_PASS`, lcov holes); any
+        other cfg is the P1 pass/fail run (`TEST PASSED`)."""
+        if "top" in cfg:
+            return VerifyStages.simulate(self, rtl, tb, cfg)
+        return self._simulate_basic(rtl, tb, cfg)
+    
     # ---- synthesis -------------------------------------------------------------------------
     def synthesize(self, rtl: list[str], top: str, cfg: dict) -> StageResult:
         try:
@@ -383,6 +446,7 @@ class OpenBackend:
         # LibreLane accepts JSON configs (YAML superset). Start from the synthesized netlist:
         # skip Yosys.Synthesis and resume at floorplan with an initial state that carries `nl`.
         config: dict[str, Any] = {
+            **c.overrides,  # validated: cannot name a core key or an ERROR_ON_* switch
             "DESIGN_NAME": c.design_name,
             "VERILOG_FILES": [f"dir::src/{name}"],
             "CLOCK_PORT": c.clock_port,
@@ -390,6 +454,8 @@ class OpenBackend:
             "FP_CORE_UTIL": c.core_util or pdk.default_core_util,
             "PL_TARGET_DENSITY_PCT": c.target_density_pct or pdk.default_density_pct,
         }
+        if c.report_only:
+           config |= dict.fromkeys(_REPORT_ONLY_FLAGS, False) 
         (job / "config.json").write_text(json.dumps(config, indent=2))
         (job / "state_in.json").write_text(json.dumps({"nl": f"/work/src/{name}", "metrics": {}}))
 
@@ -432,6 +498,15 @@ class OpenBackend:
                 violations.append(
                     {"kind": kind, "severity": "error", "message": f"{key}={int(metrics[key])}"}
                 )
+        for key, kind, rule, sev in _ITEMIZED:
+            if metrics.get(key, 0) > 0:
+                violations.append(
+                    {"kind": kind, "rule": rule, "severity": sev,
+                     "message": f"{key}={int(metrics[key])}"}
+                )  # fmt: skip
+        reports = sorted((job / "runs" / "pnr").glob("*magic-drc/reports/drc.magic.rpt"))
+        if reports:
+            violations += parse_magic_drc_report(_read(reports[-1]))[:_MAX_DRC_ITEMS]                
         if metrics.get("wns_ns", 0.0) < 0:
             violations.append(
                 {"kind": "timing", "severity": "error", "message": f"wns_ns={metrics['wns_ns']}"}
@@ -451,6 +526,7 @@ class OpenBackend:
                     }
                 )
 
+        errors = [v for v in violations if v["severity"] == "error"]
         if out.exit_code in _INFRA_EXITS or ("gds" not in artifacts and not violations):
             violations.append(
                 {
@@ -460,6 +536,7 @@ class OpenBackend:
                 }
             )
             status = "error"
+        elif out.exit_code == 0 and "gds" in artifacts and not violations:
         elif out.exit_code == 0 and "gds" in artifacts and not violations:
             status = "ok"
         else:
@@ -471,19 +548,3 @@ class OpenBackend:
             tool_version="librelane",
             **base,
         )
-
-    # ---- not yet wired -------------------------------------------------------------------
-    def _todo(self, stage: str) -> StageResult:
-        raise NotImplementedError(f"OpenBackend.{stage} not wired to tool image yet")
-
-    def sta(self, db: str, cfg: dict) -> StageResult:
-        return self._todo("sta")
-
-    def drc(self, gds: str, cfg: dict) -> StageResult:
-        return self._todo("drc")
-
-    def lvs(self, gds: str, netlist: str, cfg: dict) -> StageResult:
-        return self._todo("lvs")
-
-    def formal(self, rtl: list[str], props: str, cfg: dict) -> StageResult:
-        return self._todo("formal")
