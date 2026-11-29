@@ -293,7 +293,8 @@ class OpenBackend:
             # -DNAME / -I<dir> attached, as LibreLane's own ys_common.py passes them.
             script = [f"read_verilog -sv {' '.join(flags)} {' '.join(files)}"]
         # Same dont-use set LibreLane applies, so synthesis cannot pick cells that P&R/DRC reject.
-        dont_use = "".join(f" -dont_use {cell}" for cell in pdk.excluded_cells)script += [
+        dont_use = "".join(f" -dont_use {cell}" for cell in pdk.excluded_cells)
+        script += [            
             f"hierarchy -check -top {top}",
             f"synth -top {top} -flatten",
             "opt -purge",
