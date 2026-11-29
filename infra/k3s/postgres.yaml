@@ -6,10 +6,8 @@ data:
     #!/bin/bash
     set -euo pipefail
     for db in temporal temporal_visibility langfuse; do
-      psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
-        -tc "select 1 from pg_database where datname='$db'" | grep -q 1 \
-        || psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -c "create database $db"
-    done
+      echo "select 'create database $db' where not exists (select from pg_database where datname='$db')\\gexec" \
+        | psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres    done
 ---
 apiVersion: v1
 kind: Service
@@ -31,6 +29,7 @@ spec:
     metadata:
       labels: {app: postgres}
     spec:
+      enableServiceLinks: false
       containers:
         - name: postgres
           image: postgres:16.4
@@ -41,10 +40,10 @@ spec:
             - secretRef: {name: pg-credentials}
           ports: [{name: pg, containerPort: 5432}]
           readinessProbe:
-            exec: {command: [pg_isready, -U, waferloop, -d, waferloop]}
+            exec: {command: [pg_isready, -h, 127.0.0.1, -U, waferloop, -d, waferloop]}
             periodSeconds: 5
           livenessProbe:
-            exec: {command: [pg_isready, -U, waferloop, -d, waferloop]}
+            exec: {command: [pg_isready, -h, 127.0.0.1, -U, waferloop, -d, waferloop]}
             initialDelaySeconds: 30
             periodSeconds: 10
           resources:
@@ -55,7 +54,7 @@ spec:
             - {name: init, mountPath: /docker-entrypoint-initdb.d}
       volumes:
         - name: init
-          configMap: {name: pg-init, defaultMode: 0755}
+          configMap: {name: pg-init, defaultMode: 493}  # 0755; decimal survives YAML 1.1/1.2 parsers
   volumeClaimTemplates:
     - metadata: {name: data}
       spec:
