@@ -67,3 +67,36 @@ def test_classify_needs_model_and_unknown_table_rejected():
     svc = FabServices(wafer_classifier=clf)
     m = wafermap.synth_wafer_map("Center", rng).tolist()
     assert dispatch(svc, "a", "classify_wafer_map", {"wafer_map": m}, **ALLOW)["label"] == "Center"
+
+
+def test_server_authorizer_is_default_deny_and_pinned():
+    from mcp_fab.policy import POLICY, pinned_agent, pinned_authorizer
+
+    auth = pinned_authorizer("sop_copilot")
+    svc = _svc()
+    spc_args = dict.fromkeys(TOOL_SCHEMAS["spc_evaluate"])
+    ok = dispatch(svc, "sop_copilot", "sop_search", {"question": "etch chamber wet clean"}, auth)
+    assert not ok["refused"]
+    # tool outside this agent's list
+    with pytest.raises(PermissionError):
+        dispatch(svc, "sop_copilot", "spc_evaluate", spc_args, auth)
+    # request body claims a different (more privileged) agent: refused, identity is pinned
+    with pytest.raises(PermissionError):
+        dispatch(svc, "fab_analyst", "spc_evaluate", spc_args, auth)
+    # unlisted tool is denied for every agent
+    for agent in POLICY:
+        assert not pinned_authorizer(agent)(agent, "classify_wafer_map", {})
+    # server refuses to start without a valid identity
+    with pytest.raises(RuntimeError):
+        pinned_agent({})
+    with pytest.raises(RuntimeError):
+        pinned_agent({"WL_MCP_AGENT": "root"})
+    assert pinned_agent({"WL_MCP_AGENT": "yield_copilot"}) == "yield_copilot"
+
+
+def test_server_module_has_no_allow_all_hook():
+    import inspect
+
+    from mcp_fab import server
+
+    assert "lambda *_: True" not in inspect.getsource(server)
