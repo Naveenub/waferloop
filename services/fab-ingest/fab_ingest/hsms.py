@@ -1,16 +1,31 @@
 """Real SECS/GEM over HSMS (TCP) using `secsgem` (extra: `secs`; LGPL-2.1, imported as a library).
 
-Wire conventions (a fab maps its own CEIDs/RPTIDs/TRIDs the same way, via these tables):
+Licence: secsgem is only ever *imported* here, never vendored, copied or patched; see
+docs/legal/secsgem-lgpl.md and `make licence-check`. Do not add `import secsgem` anywhere else.
+
+Wire layout comes from a per-tool `DataDictionary` (fab_ingest.dictionary), not from constants.
+The default dictionary is the demo convention:
   S6F11 CEID 1001 ProcessStart  RPT 1001: [clock, lot_id, wafer_id, step, recipe_id, chamber]
   S6F11 CEID 1002 ProcessEnd    RPT 1002: [clock, wafer_id, chamber]
-  S6F1  trace data   TRID -> param (TRACE_PARAMS), STIME = sample time, SV = [chamber, value]
+  S6F1  trace data   TRID -> param, STIME = sample time, SV = [chamber, value]
 `clock` is an ISO-8601 timestamp with offset, carried in the report because S6F11 has no time of its
-own. Events with no timestamp or an unknown CEID/TRID are rejected (dead-lettered), not guessed.
+own. Events with no timestamp or an unknown CEID/RPTID/TRID are rejected (dead-lettered), not
+guessed.
+
+Report setup: with `setup_reports=True` the host configures each tool itself (S2F33 define report,
+S2F35 link event report, S2F37 enable event) from the dictionary and requires a zero ACK for each,
+so the tool, not a convention, decides what it sends. Report decoding is by RPTID, in dictionary
+order. VIDs/CEIDs/RPTIDs are sent as secsgem's smallest unsigned integer type; a tool that demands a
+fixed width (U4) is not covered yet.
+
+Transport: plain HSMS is accepted only on loopback. For anything else pass a `TlsConfig` (mutual
+TLS, see fab_ingest.tls) or explicitly set `allow_insecure=True`.
 
 `HsmsEquipment` is a simulator that speaks these messages over a real socket; `HsmsCollector` is the
 host side (active connect, one session per tool) feeding `Ingestor`.
 """
 
+import socket
 import threading
 import time
 from collections.abc import Iterable
@@ -22,62 +37,167 @@ import secsgem.gem
 import secsgem.hsms
 import secsgem.secs
 
-from fab_ingest.gem import CEID_PROCESS_END, CEID_PROCESS_START, SecsMessage
+from fab_ingest.dictionary import CLOCK, DataDictionary
+from fab_ingest.gem import SecsMessage
 from fab_ingest.pipeline import Ingestor, Sink
+from fab_ingest.tls import LOOPBACK, TlsConfig, TlsEgress, TlsIngress, is_loopback
 
-TRACE_PARAMS = {1: "rf_power_W", 2: "pressure_mTorr"}
-_TRID = {v: k for k, v in TRACE_PARAMS.items()}
-_START_KEYS = ("lot_id", "wafer_id", "step", "recipe_id", "chamber")
-_END_KEYS = ("wafer_id", "chamber")
-_KEYS = {CEID_PROCESS_START: _START_KEYS, CEID_PROCESS_END: _END_KEYS}
+DRACK_OK = LRACK_OK = ERACK_OK = 0
 
 
 def _settings(host: str, port: int, active: bool, device) -> secsgem.hsms.HsmsSettings:
     mode = secsgem.hsms.HsmsConnectMode.ACTIVE if active else secsgem.hsms.HsmsConnectMode.PASSIVE
     return secsgem.hsms.HsmsSettings(address=host, port=port, connect_mode=mode, device_type=device)
 
+def _free_loopback_port() -> int:
+  with socket.socket() as s:
+    s.bind((LOOPBACK, 0))
+    return s.getsockname()[1]
+
 
 # ---- equipment side (simulator) -------------------------------------------------------------
 class HsmsEquipment:
-    def __init__(self, name: str, host: str = "127.0.0.1", port: int = 5000):
+    """Simulated tool. With `strict_reports=True` it behaves like a real tool: an event is sent only
+    if the host defined its report (S2F33), linked it (S2F35) and enabled it (S2F37)."""
+
+    def __init__(
+        self,
+        name: str,
+        host: str = "127.0.0.1",
+        port: int = 5000,
+        *,
+        dictionary: DataDictionary | None = None,
+        tls: TlsConfig | None = None,
+        strict_reports: bool = False,
+    ):
         self.name = name
+        self.dictionary = dictionary or DataDictionary.default()
+        self.strict_reports = strict_reports
+        self._reports: dict[int, tuple[int, ...]] = {}  # RPTID -> VIDs
+        self._links: dict[int, list[int]] = {}  # CEID -> RPTIDs
+        self._enabled: set[int] = set()
+        self._ingress: TlsIngress | None = None
+        inner_host, inner_port = host, port
+        if tls is not None:  # secsgem listens on loopback; the TLS front door takes host:port
+          inner_host, inner_port = LOOPBACK, _free_loopback_port()
+          self._ingress = TlsIngress((host, port), inner_port, tls)
         self._h = secsgem.gem.GemHandler(
-            _settings(host, port, False, secsgem.common.DeviceType.EQUIPMENT)
+            _settings(inner_host, inner_port, False, secsgem.common.DeviceType.EQUIPMENT)
         )
+        for f, fn in ((33, self._on_s2f33), (35, self._on_s2f35), (37, self._on_s2f37)):
+            self._h.register_stream_function(2, f, fn)
 
     def start(self, timeout: float = 10.0) -> None:
+        if self._ingress:
+            self._ingress.start()
         self._h.enable()
 
     def wait_connected(self, timeout: float = 10.0) -> bool:
         return self._h.waitfor_communicating(timeout)
 
-    def stop(self) -> None:
+    def stop(self, timeout: float = 5.0) -> None:
         """Stop the simulated tool BEFORE its host. secsgem 0.3.0's passive-side disable() hangs
-        forever if the peer already disconnected (its listener thread dies without clearing a flag).
+        forever if the peer already disconnected *or never connected* (its listener thread dies
+        without clearing a flag), so it runs in a daemon thread and is abandoned after `timeout`.
         Real tools are passive on their own side, so production code never calls this."""
-        self._h.disable()
+        t = threading.Thread(target=self._h.disable, daemon=True)
+        t.start()
+        t.join(timeout)
+        if self._ingress:
+            self._ingress.stop()
 
+    # -- host-driven report setup (what a real tool answers) ------------------------------------
+    def _on_s2f33(self, handler, message):
+        f = handler.settings.streams_functions.decode(message)
+        data = [(int(r.RPTID.get()), tuple(int(v) for v in r.VID.get())) for r in f.DATA]
+        ack = DRACK_OK
+        for rptid, vids in data:
+            if rptid in self._reports and vids:
+                ack = int(secsgem.secs.data_items.DRACK.RPTID_REDEFINED)
+            elif any(v not in self.dictionary.variables for v in vids):
+                ack = int(secsgem.secs.data_items.DRACK.VID_UNKNOWN)
+        if ack == DRACK_OK:
+            if not data:  # empty list deletes every report and link
+                self._reports.clear()
+                self._links.clear()
+                self._enabled.clear()
+            for rptid, vids in data:
+                if vids:
+                    self._reports[rptid] = vids
+                else:
+                    self._reports.pop(rptid, None)
+                    for rl in self._links.values():
+                        if rptid in rl:
+                            rl.remove(rptid)
+        return handler.stream_function(2, 34)(ack)
+
+    def _on_s2f35(self, handler, message):
+        f = handler.settings.streams_functions.decode(message)
+        links = [(int(e.CEID.get()), [int(r) for r in e.RPTID.get()]) for e in f.DATA]
+        ack = LRACK_OK
+        for ceid, rptids in links:
+            if ceid not in self.dictionary.events:
+                ack = int(secsgem.secs.data_items.LRACK.CEID_UNKNOWN)
+            elif any(r not in self._reports for r in rptids):
+                ack = int(secsgem.secs.data_items.LRACK.RPTID_UNKNOWN)
+            elif any(r in self._links.get(ceid, []) for r in rptids):
+                ack = int(secsgem.secs.data_items.LRACK.CEID_LINKED)
+        if ack == LRACK_OK:
+            for ceid, rptids in links:
+                if rptids:
+                    self._links.setdefault(ceid, []).extend(rptids)
+                else:
+                    self._links.pop(ceid, None)
+        return handler.stream_function(2, 36)(ack)
+
+    def _on_s2f37(self, handler, message):
+        f = handler.settings.streams_functions.decode(message)
+        ceids = [int(c) for c in f.CEID.get()] or list(self.dictionary.events)
+        if any(c not in self.dictionary.events for c in ceids):
+            return handler.stream_function(2, 38)(int(secsgem.secs.data_items.ERACK.CEID_UNKNOWN))
+        if f.CEED.get():
+            self._enabled.update(ceids)
+        else:
+            self._enabled.difference_update(ceids)
+        return handler.stream_function(2, 38)(ERACK_OK)
+
+    # -- data -----------------------------------------------------------------------------------
+    def _value(self, vid: int, m: SecsMessage) -> str:
+        name = self.dictionary.variables[vid]
+        return m.ts.isoformat() if name == CLOCK else str(m.body[name])
+
+    def _rpts(self, ceid: int, m: SecsMessage) -> list[dict]:
+        ev = self.dictionary.events[ceid]
+        if not self.strict_reports:
+            return [{"RPTID": ev.rptid, "V": [self._value(v, m) for v in ev.vids]}]
+        if ceid not in self._enabled:
+            raise RuntimeError(f"CEID {ceid} not enabled by the host (S2F37)")
+        return [
+            {"RPTID": r, "V": [self._value(v, m) for v in self._reports[r]]}
+            for r in self._links.get(ceid, [])
+        ]
+  
     def send(self, m: SecsMessage) -> None:
         h, sf = self._h, self._h.stream_function
         if (m.stream, m.function) == (6, 11):
             ceid = int(m.body["ceid"])
-            if ceid not in _KEYS:
+            if ceid not in self.dictionary.events:
                 raise ValueError(f"unsupported CEID {ceid}")
-            keys = _KEYS[ceid]
-            v = [m.ts.isoformat(), *[str(m.body[k]) for k in keys]]
             reply = h.send_and_waitfor_response(
-                sf(6, 11)({"DATAID": 1, "CEID": ceid, "RPT": [{"RPTID": ceid, "V": v}]})
+                sf(6, 11)({"DATAID": 1, "CEID": ceid, "RPT": self._rpts(ceid, m)})
             )
             if reply is None or reply.header.function != 12:
                 raise ConnectionError("no S6F12 acknowledge from host")
         elif (m.stream, m.function) == (6, 1):
             b = m.body
-            if b["param"] not in _TRID:
-                raise ValueError(f"no TRID for param {b['param']}")
+            try:
+                trid = self.dictionary.trid(b["param"])
+            except KeyError:
+                raise ValueError(f"no TRID for param {b['param']}") from None
             h.send_stream_function(
                 sf(6, 1)(
                     {
-                        "TRID": _TRID[b["param"]],
+                        "TRID": trid,
                         "SMPLN": 1,
                         "STIME": m.ts.isoformat(),
                         "SV": [b["chamber"], secsgem.secs.variables.F8(float(b["value"]))],
@@ -96,31 +216,89 @@ class HsmsCollector:
         tenant_id: UUID,
         equipment_ids: dict[str, UUID],
         sink: Sink,
+        *,
+        dictionaries: dict[str, DataDictionary] | None = None,
+        default_dictionary: DataDictionary | None = None,
+        tls: TlsConfig | None = None,
+        allow_insecure: bool = False,
+        setup_reports: bool = False,      
     ):
+        if tls is None and not allow_insecure:
+            remote = [n for n, (host, _) in endpoints.items() if not is_loopback(host)]
+            if remote:
+                raise ValueError(
+                    f"plaintext HSMS to non-loopback tool(s) {remote}: pass tls=TlsConfig(...) "
+                    "or allow_insecure=True (not for production)"
+                )      
         self.ingestor = Ingestor(tenant_id, equipment_ids, sink)
+        self._dicts = dictionaries or {}
+        self._default = default_dictionary or DataDictionary.default()
+        self._setup_reports = setup_reports
+        self._endpoints, self._tls = dict(endpoints), tls      
         self._handlers: dict[str, secsgem.gem.GemHandler] = {}
+        self._tunnels: dict[str, TlsEgress] = {}
         self._count = 0
         self._count_lock = threading.Lock()
-        for name, (host, port) in endpoints.items():
-            h = secsgem.gem.GemHandler(_settings(host, port, True, secsgem.common.DeviceType.HOST))
-            h.register_stream_function(6, 11, self._cb(name, self._on_s6f11))
-            h.register_stream_function(6, 1, self._cb(name, self._on_s6f1))
-            self._handlers[name] = h
+    
+    def dictionary(self, name: str) -> DataDictionary:
+        return self._dicts.get(name, self._default)
 
     @property
     def received(self) -> int:
         return self._count
 
     def start(self, timeout: float = 15.0) -> None:
+        for name, (host, port) in self._endpoints.items():
+            if self._tls is not None:  # secsgem dials a loopback tunnel; the tunnel dials the tool
+                tun = self._tunnels[name] = TlsEgress((host, port), self._tls)
+                host, port = LOOPBACK, tun.start()
+            h = secsgem.gem.GemHandler(_settings(host, port, True, secsgem.common.DeviceType.HOST))
+            h.register_stream_function(6, 11, self._cb(name, self._on_s6f11))
+            h.register_stream_function(6, 1, self._cb(name, self._on_s6f1))
+            self._handlers[name] = h
         for h in self._handlers.values():
             h.enable()
         for name, h in self._handlers.items():
             if not h.waitfor_communicating(timeout):
-                raise ConnectionError(f"HSMS session to {name} did not reach COMMUNICATING")
+                why = self._tunnels[name].last_error if name in self._tunnels else None
+                raise ConnectionError(
+                    f"HSMS session to {name} did not reach COMMUNICATING"
+                    + (f" ({why})" if why else "")
+                )
+            if self._setup_reports:
+                self._configure_reports(name, h)
 
     def stop(self) -> None:
         for h in self._handlers.values():
             h.disable()
+        for t in self._tunnels.values():
+            t.stop()
+
+    def _configure_reports(self, name: str, h) -> None:
+        """S2F33 (clear, then define) -> S2F35 link -> S2F37 enable; any non-zero ACK is fatal."""
+        d, sf = self.dictionary(name), h.stream_function
+        evs = list(d.events.values())
+
+        def call(label: str, fn, want: int = 0) -> None:
+            reply = h.send_and_waitfor_response(fn)
+            if reply is None:
+                raise ConnectionError(f"{name}: no reply to {label}")
+            ack = int(h.settings.streams_functions.decode(reply).get())
+            if ack != want:
+                raise ConnectionError(f"{name}: {label} refused, ACK={ack}")
+
+        call("S2F33 clear", sf(2, 33)({"DATAID": 1, "DATA": []}))
+        call(
+            "S2F33 define",
+            sf(2, 33)(
+                {"DATAID": 1, "DATA": [{"RPTID": e.rptid, "VID": list(e.vids)} for e in evs]}
+            ),
+        )
+        call(
+            "S2F35 link",
+            sf(2, 35)({"DATAID": 1, "DATA": [{"CEID": e.ceid, "RPTID": [e.rptid]} for e in evs]}),
+        )
+        call("S2F37 enable", sf(2, 37)({"CEED": True, "CEID": [e.ceid for e in evs]}))          
 
     def wait_for(self, n: int, timeout: float = 15.0) -> bool:
         end = time.monotonic() + timeout
@@ -144,31 +322,37 @@ class HsmsCollector:
 
     def _on_s6f11(self, name, handler, message):
         reply = handler.stream_function(6, 12)(0)
+        d = self.dictionary(name)
         try:
             f = handler.settings.streams_functions.decode(message)
             ceid = int(f.CEID.get())
-            rpt = f.RPT[0]
+            ev = d.events[ceid]
+            rpt = next((r for r in f.RPT if int(r.RPTID.get()) == ev.rptid), None)
+            if rpt is None:
+                raise ValueError(f"CEID {ceid} carries no report {ev.rptid}")
             vals = [str(x) for x in rpt.V.get()]
-            keys = _KEYS[ceid]
-            if len(vals) != len(keys) + 1:
-                raise ValueError(f"report has {len(vals)} values, expected {len(keys) + 1}")
-            body = {"ceid": ceid, **dict(zip(keys, vals[1:], strict=True))}
-            ts = datetime.fromisoformat(vals[0])
+            names = d.fields(ceid)
+            if len(vals) != len(names):
+                raise ValueError(f"report has {len(vals)} values, expected {len(names)}")
+            fields = dict(zip(names, vals, strict=True))
+            ts = datetime.fromisoformat(fields.pop(CLOCK))
+            body = {"ceid": ceid, "role": ev.role, "event_name": ev.name, **fields}
         except (KeyError, ValueError, IndexError, TypeError) as e:
-            self._reject(name, "S6F11", f"bad event report: {e}")
+            self._reject(name, "S6F11", f"bad event report: {e!r}"[:200])
             return reply
         self.ingestor.feed(SecsMessage(6, 11, name, ts, body))
         return reply
 
     def _on_s6f1(self, name, handler, message):
+        d = self.dictionary(name)
         try:
             f = handler.settings.streams_functions.decode(message)
-            param = TRACE_PARAMS[int(f.TRID.get())]
+            param = d.trace[int(f.TRID.get())]
             chamber, value = f.SV.get()
             ts = datetime.fromisoformat(f.STIME.get())
             body = {"chamber": str(chamber), "param": param, "value": float(value)}
         except (KeyError, ValueError, TypeError) as e:
-            self._reject(name, "S6F1", f"bad trace data: {e}")
+            self._reject(name, "S6F1", f"bad trace data: {e!r}"[:200])
             return None
         self.ingestor.feed(SecsMessage(6, 1, name, ts, body))
         return None
