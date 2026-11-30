@@ -9,13 +9,18 @@ Blueprint guardrail: "proof results are never overridden by the LLM". Concretely
   - a counterexample (or elaboration error) while lemmas are present discards all lemmas (a lemma
     may be the false part) and continues from the seed properties;
   - a proof counts as `proved` only if properties that declare `cover` statements can also reach
-    them (vacuity check); otherwise `vacuous`.
+    them (vacuity check); otherwise `vacuous`;
+  - when the ladder ends without a verdict, a last bounded-model-check (BMC) run on the *seed*
+    properties searches deeper: a counterexample there is as final as any other (`counterexample`),
+    a clean bounded run is only `bounded`, never `proved`.
 
 Outcomes:
   proved           prove-mode PASS (and, if covers are declared, they are reachable)
   counterexample   sby found a failing assertion on the seed properties
   vacuous          prove-mode PASS but a declared cover is unreachable
-  inconclusive     attempts exhausted, tool said unknown/timeout throughout
+  bounded          no proof, but the BMC fallback found no counterexample on the seed properties
+                   up to `bounded_depth` steps; evidence, not a proof, and never counted as decided
+  inconclusive     attempts exhausted, tool said unknown/timeout throughout (BMC fallback too)
   bad_input        the seed properties do not elaborate
   bad_patch        the lemma writer returned something not allowed
   tool_error       infrastructure error
@@ -36,9 +41,17 @@ from adapters.contract import FlowBackend, StageResult
 from adapters.manifest import config_hash
 
 Outcome = Literal[
-    "proved", "counterexample", "vacuous", "inconclusive", "bad_input", "bad_patch", "tool_error"
+    "proved",
+    "counterexample",
+    "vacuous",
+    "bounded",
+    "inconclusive",
+    "bad_input",
+    "bad_patch",
+    "tool_error",
 ]
 MAX_PROPS_BYTES = 256 * 1024
+BMC_DEPTH_MULT = 2  # fallback BMC searches this many times deeper than the last prove attempt
 # A backtick (macro, `define token pasting, `include) could assemble `assume` out of pieces the
 # filter cannot see, so lemma text may not use the preprocessor at all.
 _FORBIDDEN = re.compile(
@@ -81,6 +94,7 @@ class FormalState(TypedDict, total=False):
     history: list[dict[str, Any]]
     last: dict[str, Any]
     lemma_added: bool
+    bounded_depth: int
     outcome: Outcome | None
 
 
@@ -95,6 +109,7 @@ def build_graph(
     agent: str = "formal",
     authorize: Authorizer = deny_all,
     check_vacuity: bool = True,
+    bmc_fallback: bool = True,
 ) -> Any:
     def call(
         state: FormalState, props_path: Path, rtl: list[str], cfg: dict[str, Any]
@@ -160,7 +175,7 @@ def build_graph(
         if state.get("outcome"):
             return "done"
         if state["attempt"] >= state["max_attempts"]:
-            return "inconclusive"
+            return "bmc"
         return "strengthen"
 
     def strengthen(state: FormalState) -> FormalState:
@@ -190,23 +205,61 @@ def build_graph(
             return {"outcome": "inconclusive"}
         return {"cfg": cfg, "props": props, "lemma_added": added}
 
+    def bmc(state: FormalState) -> FormalState:
+        """No verdict from the ladder: one deeper BMC run on the seed properties (no lemmas)."""
+        if not bmc_fallback:
+            return {"outcome": "inconclusive"}
+        depth = min(500, state["cfg"]["depth"] * BMC_DEPTH_MULT)
+        d = work_dir / "bmc"
+        d.mkdir(parents=True, exist_ok=True)
+        rtl = []
+        for name, text in state["sources"].items():
+            (d / Path(name).name).write_text(text)
+            rtl.append(str(d / Path(name).name))
+        props_path = d / "props.sv"
+        props_path.write_text(state["seed_props"])
+        # abc_pdr has no BMC mode; the solver engines do.
+        cfg = {"engine": "smtbmc_boolector", "depth": depth, "top": state["top"], "mode": "bmc"}
+        res = call(state, props_path, rtl, cfg)
+        kinds = {v.get("kind") for v in res.violations}
+        entry: dict[str, Any] = {
+            "bmc": res.status,
+            "engine": cfg["engine"],
+            "depth": depth,
+            "kinds": sorted(k or "" for k in kinds),
+        }
+        out: FormalState = {"history": [*state["history"], entry], "last": res.model_dump()}
+        if res.status == "error":
+            out["outcome"] = "tool_error"
+        elif res.status == "ok":
+            out |= {"outcome": "bounded", "bounded_depth": depth}
+        elif "formal_cex" in kinds:
+            out["outcome"] = "counterexample"
+        else:  # unknown, timeout or an elaboration problem: still no verdict
+            out["outcome"] = "inconclusive"
+        return out
+
+    def after_strengthen(state: FormalState) -> str:
+        out = state.get("outcome")
+        return "bmc" if out == "inconclusive" else "done" if out else "prove"
+  
     g = StateGraph(FormalState)
     g.add_node("prove", prove)
     g.add_node("strengthen", strengthen)
-    g.add_node("inconclusive", lambda s: {"outcome": "inconclusive"})
+    g.add_node("bmc", bmc)
     g.add_node("done", lambda s: {})
     g.add_edge(START, "prove")
     g.add_conditional_edges(
         "prove",
         after_prove,
-        {"done": "done", "inconclusive": "inconclusive", "strengthen": "strengthen"},
+        {"done": "done", "bmc": "bmc", "strengthen": "strengthen"},
     )
     g.add_conditional_edges(
         "strengthen",
-        lambda s: "done" if s.get("outcome") else "prove",
-        {"done": "done", "prove": "prove"},
+        after_strengthen,
+        {"done": "done", "bmc": "bmc", "prove": "prove"},
     )
-    g.add_edge("inconclusive", "done")
+    g.add_edge("bmc", "done")
     g.add_edge("done", END)
     return g.compile()
 
@@ -225,9 +278,10 @@ def run_formal_loop(
     authorize: Authorizer = deny_all,
     check_vacuity: bool = True,
     on_event: Callable[[dict], None] | None = None,
+    bmc_fallback: bool = True,
 ) -> dict[str, Any]:
-    """`max_attempts=1` with `lemmas=None` is the no-agent baseline: one default-settings run."""
-    graph = build_graph(backend, lemmas, work_dir, agent, authorize, check_vacuity)
+    """`max_attempts=1`, `lemmas=None`, `bmc_fallback=False` is the no-agent baseline: one run."""
+    graph = build_graph(backend, lemmas, work_dir, agent, authorize, check_vacuity, bmc_fallback)
     init: FormalState = {
         "sources": dict(sources),
         "seed_props": props,
@@ -253,6 +307,7 @@ def run_formal_loop(
         "decided": out in ("proved", "counterexample"),
         "attempts": final.get("attempt", 0),
         "final_props": final.get("best_props", props),
+        "bounded_depth": final.get("bounded_depth") if out == "bounded" else None,
         "history": final.get("history", []),
         "violations": final.get("last", {}).get("violations", [])
         if out == "counterexample"
