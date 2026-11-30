@@ -138,7 +138,7 @@ plumbing and the gate arithmetic, not performance.
 | P0 Foundation | In progress: image build, PicoRV32 baseline and a real k3s cluster run are pending | `docs/phase-0-checklist.md`, `docs/baseline.md` |
 | P1 Design MVP | Code and tests in; the 20-block x 3-PDK eval has not run (needs the image) | `docs/phase-1-checklist.md` |
 | P2 Verify and signoff | Code, tests and eval gates in; exit criteria not met, nothing run on the real image | `docs/phase-2-checklist.md` |
-| P3 Fab plane | Implemented against simulated data; SECOM and WM-811K runs, live ClickHouse test and SOP threshold calibration still open | `docs/phase-3-checklist.md` |
+| P3 Fab plane | Implemented against simulated data; SECOM and WM-811K runs and SOP threshold calibration still open; live ClickHouse test passed | `docs/phase-3-checklist.md` |
 | P4 Analog | LDO passes the 45-corner gate on real SKY130 (host run); the LDO has no layout, so exit not met | `docs/phase-4-checklist.md` |
 | P5 Hardening and GA | No checklist yet | `docs/threat-model.md`, `docs/sandbox-policy.md` |
 | P6 Fab pilot | Path built and tested on simulator-generated partner-shaped CSVs; no real partner, exit not met | `docs/phase-6-checklist.md` |
