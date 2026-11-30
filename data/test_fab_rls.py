@@ -29,6 +29,9 @@ def _load(name: str):
 
 
 M3 = _load("0003_fab_child_rls.py")
+M4 = _load("0004_force_rls_app_role.py")
+
+HERE_DATA = str(HERE)
 FAB_TABLES = ("equipment", "process_step", "lot", "wafer", "track_event", "measurement")
 ALL_FAB = {
     "fab",
@@ -134,10 +137,10 @@ def pg():
     for t, (fk, parent) in M3.CHILDREN.items():  # 0003
         sql(f"alter table {t} enable row level security")
         assert not sql(M3.policy_sql(t, fk, parent)).startswith("ERR")
-    sql("create role app login")
-    sql("grant usage on schema public to app")
-    sql("grant select, insert, update, delete on all tables in schema public to app")
-    sql("grant usage on all sequences in schema public to app")
+    for stmt in M4.upgrade_sql():  # 0004: FORCE RLS + the non-owner wl_app role and its grants
+        assert not sql(stmt).startswith("ERR"), stmt
+    sql("alter role wl_app login")  # the deployment does this out of band
+    sql.url = url
     yield sql
     if stop:
         stop()
@@ -167,15 +170,15 @@ def _seed(sql) -> tuple[str, str]:
 def test_tenant_sees_only_own_rows(pg):
     ta, tb = _seed(pg)
     for t in FAB_TABLES:
-        mine = pg(f"select count(*) from {t}", "app", ta)
+        mine = pg(f"select count(*) from {t}", "wl_app", ta)
         assert mine == "1", (t, mine)  # exactly this tenant's one seeded row
     # exactly one tenant-a lot visible, and none of tenant b's
-    a_lots = pg("select count(*) from lot", "app", ta)
+    a_lots = pg("select count(*) from lot", "wl_app", ta)
     all_lots = pg("select count(*) from lot")
     assert int(a_lots) < int(all_lots)
     leak = pg(
         f"select count(*) from lot l join fab f on f.id=l.fab_id where f.tenant_id='{tb}'",
-        "app",
+        "wl_app",
         ta,
     )
     assert leak == "0"
@@ -184,14 +187,83 @@ def test_tenant_sees_only_own_rows(pg):
 def test_cross_tenant_insert_is_rejected(pg):
     ta, tb = _seed(pg)
     b_fab = pg(f"select id from fab where tenant_id='{tb}'")
-    out = pg(f"insert into lot(id,fab_id) values(gen_random_uuid(),'{b_fab}')", "app", ta)
+    out = pg(f"insert into lot(id,fab_id) values(gen_random_uuid(),'{b_fab}')", "wl_app", ta)
     assert out.startswith("ERR") and "row-level security" in out
     b_wafer = pg(f"select w.id from wafer w join lot l on l.id=w.lot_id where l.fab_id='{b_fab}'")
-    out = pg(f"insert into measurement(wafer_id,param,value) values('{b_wafer}','cd',2)", "app", ta)
+    out = pg(
+        f"insert into measurement(wafer_id,param,value) values('{b_wafer}','cd',2)", "wl_app", ta
+    )  
     assert out.startswith("ERR") and "row-level security" in out
 
 
 def test_no_tenant_set_fails_closed(pg):
     _seed(pg)
-    out = pg("select count(*) from measurement", "app")
+    out = pg("select count(*) from measurement", "wl_app")
     assert out.startswith("ERR")  # current_setting('app.tenant_id') unset -> error, not rows
+
+
+# ---------------------------------------------------------------- 0004: owner bypass closed
+
+
+def test_migration_covers_exactly_the_rls_tables_and_guard_agrees():
+    import sys
+
+    sys.path.insert(0, HERE_DATA)
+    import rls_guard
+
+    assert set(M4.RLS_TABLES) == (set(M3.CHILDREN) | {"fab", "project", "agent_run"})
+    assert tuple(M4.RLS_TABLES) == rls_guard.RLS_TABLES or set(M4.RLS_TABLES) == set(
+        rls_guard.RLS_TABLES
+    )
+    assert "password" not in " ".join(M4.upgrade_sql()).lower()  # no credential in a migration
+
+
+def _conn(pg, user):
+    psycopg = pytest.importorskip("psycopg")
+    return psycopg.connect(pg.url.replace("postgres@", f"{user}@", 1), autocommit=True)
+
+
+def test_guard_accepts_the_app_role_and_rejects_superuser(pg):
+    import sys
+
+    sys.path.insert(0, HERE_DATA)
+    import rls_guard
+
+    with _conn(pg, "wl_app") as c:
+        rls_guard.assert_rls_enforced(c)
+        rls_guard.bind_tenant(c, uuid.uuid4())
+    with _conn(pg, "postgres") as c, pytest.raises(rls_guard.RlsNotEnforced, match="superuser"):
+        rls_guard.assert_rls_enforced(c)
+    with pytest.raises(ValueError):
+        rls_guard.bind_tenant(object(), "x'; drop table fab; --")
+
+
+def test_owner_is_subject_to_rls_once_forced_and_guard_flags_unforced_owner(pg):
+    import sys
+
+    sys.path.insert(0, HERE_DATA)
+    import rls_guard
+
+    ta, _ = _seed(pg)
+    pg("create role mig login")
+    pg("grant usage on schema public to mig")
+    tables = rls_guard.RLS_TABLES
+    try:
+        for t in tables:
+            assert not pg(f"alter table {t} owner to mig").startswith("ERR")
+        # owner, FORCE on: policies apply, a tenant sees its own row and no tenant fails closed
+        assert pg("select count(*) from lot", "mig", ta) == "1"
+        assert pg("select count(*) from lot", "mig").startswith("ERR")
+        with _conn(pg, "mig") as c:
+            rls_guard.assert_rls_enforced(c)
+        # owner with FORCE removed is exactly the bypass the migration closes: guard must object
+        pg("alter table lot no force row level security")
+        assert int(pg("select count(*) from lot", "mig")) > 1  # sees every tenant
+        with _conn(pg, "mig") as c, pytest.raises(rls_guard.RlsNotEnforced, match="lot"):
+            rls_guard.assert_rls_enforced(c)
+    finally:
+        pg("alter table lot force row level security")
+        for t in tables:
+            pg(f"alter table {t} owner to postgres")
+        pg("revoke usage on schema public from mig")
+        pg("drop role mig")
