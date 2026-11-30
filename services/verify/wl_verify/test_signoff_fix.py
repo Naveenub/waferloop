@@ -3,8 +3,10 @@ import pytest
 from adapters.contract import StageResult
 from wl_verify.knobs import validate_proposal
 from wl_verify.signoff_fix import (
+    LVS_RUNGS,
     PlaybookProposer,
     Proposal,
+    _ladder,
     run_signoff_fix,
     signoff_total,
     summarize,
@@ -193,3 +195,61 @@ def test_summary_sanitizes_untrusted_rule_text():
 def test_signoff_total_none_when_unreported():
     assert signoff_total({"wns_ns": 1.0}) is None
     assert signoff_total({"drc_count": 3, "klayout_drc_count": 2, "lvs_error_count": 1}) == 6
+
+
+def _summary(**lvs_classes):
+    return {
+        "total": sum(lvs_classes.values()), "drc": 0, "klayout_drc": 0,
+        "lvs": sum(lvs_classes.values()), "drc_rules": {}, "lvs_classes": lvs_classes,
+        "antenna": 0, "wns_ns": 0.1, "hold_ws_ns": None, "max_slew": 0, "max_cap": 0,
+    }  # fmt: skip
+
+
+def test_lvs_playbook_is_class_aware():
+    net = _ladder(_summary(unmatched_net=2), CFG, 0)
+    dev = _ladder(_summary(unmatched_device=2), CFG, 0)
+    assert net.overrides["GRT_ADJUSTMENT"] == 0.2 and "FP_TAPCELL_DIST" not in net.overrides
+    assert dev.overrides == {"DRT_OPT_ITERS": 64, "FP_TAPCELL_DIST": 12}  # shared rung + tap rung
+    assert _ladder(_summary(unmatched_net=1, unmatched_pin=1), CFG, 1).overrides.keys() >= {
+        "GRT_OVERFLOW_ITERS", "FP_TAPCELL_DIST",
+    }  # fmt: skip
+
+
+def test_property_fail_gets_only_the_shared_routing_ladder():
+    p = _ladder(_summary(property_fail=3), CFG, 0)
+    assert p.overrides == {"DRT_OPT_ITERS": 64} and "FP_TAPCELL_DIST" not in p.overrides
+
+
+@pytest.mark.parametrize("cls", sorted(LVS_RUNGS))
+def test_every_lvs_rung_passes_the_fixer_allowlist(cls):
+    for k in range(3):
+        p = _ladder(_summary(**{cls: 1}), CFG, k)
+        _, _, rejected = validate_proposal(p.base, p.overrides)
+        assert rejected == {}
+
+
+class LvsFlow:
+    """LVS-only failure: device mismatches vanish once tap spacing is tight enough."""
+
+    def __init__(self):
+        self.calls: list[dict] = []
+
+    def place_route(self, netlist, cfg):
+        self.calls.append(cfg)
+        if not cfg["report_only"]:
+            return StageResult(status="ok", exit_code=0, metrics={"drc_count": 0})
+        bad = 0 if cfg["overrides"].get("FP_TAPCELL_DIST", 13) <= 9 else 4
+        return StageResult(
+            status="fail" if bad else "ok",
+            exit_code=0,
+            metrics={
+                "drc_count": 0.0, "lvs_error_count": float(bad),
+                "lvs_unmatched_device": float(bad), "wns_ns": 0.1,
+            },
+        )  # fmt: skip
+
+
+def test_lvs_only_failure_is_closed_by_the_class_rung():
+    r = go(LvsFlow(), max_iters=4)
+    assert r["outcome"] == "closed" and r["best_total"] == 0 and r["initial_total"] == 4
+    assert r["best_cfg"]["overrides"]["FP_TAPCELL_DIST"] == 9
