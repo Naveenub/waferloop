@@ -29,8 +29,11 @@ use fakes, so they prove the plumbing and the gate arithmetic, not performance.
   Out-of-range or unknown keys are rejected and recorded.
 - A clean fixer result needs a confirming run with the flow's own signoff checkers enabled.
 - Formal: the LLM may only append `assert`/`cover` lemmas, never `assume`/`restrict`, never edit the seed. Counterexample
-  on the seed is final. Cover statements must be reachable (vacuity check).
+  on the seed is final. Cover statements must be reachable (vacuity check). When the ladder ends without a verdict,
+  one deeper BMC run on the seed properties (no lemmas) decides only a counterexample; a clean bounded run is
+  `bounded`, never `proved`, and never counts as decided in the eval.
 - Coverage: credit only from passing runs; a failing seed is escalated, never "fixed"; coverage can not go down.
+  `--mutants N` on the eval also scores the seed and the final testbench (a drop means checks were weakened).
 - Sweeps are bounded by runs, wall clock and patience.
 
 ## Before the gates mean anything
@@ -54,11 +57,19 @@ use fakes, so they prove the plumbing and the gate arithmetic, not performance.
 
 ## Known limits
 
-- LVS has no config-level fix in the playbook beyond routing effort; expect low LVS closure.
-- Mutation score exists (`agents/testbench/mutation.py`, opt-in gate on `TestbenchAgent`), but its operator set is small
+- The LVS playbook is class-aware (`signoff_fix.LVS_RUNGS`): net mismatches (shorts/opens) get stronger global-route
+  margin and detailed-route effort, device/pin mismatches get tighter tap spacing, `property_fail` (device sizing) gets
+  nothing and escalates. These are heuristics inside the fixer allowlist; no closure rate has been measured, and LVS
+  masking knobs stay forbidden.
+- Mutation score (`agents/testbench/mutation.py`) gates `TestbenchAgent` (opt-in) and is reported by the P2 eval with
+  `--mutants N` (off by default: one simulation per mutant). It is reported, not a P2 gate. Its operator set is small
   (operators, shifts, negation, 1-bit constants) and equivalent mutants count as survivors. Use it to compare testbenches,
   not as proof of verification.
-- Formal has no BMC fallback: an undecided property ends as `inconclusive`.
-- Only 1 coverage case and 3 formal cases ship, all tiny. Add real blocks before trusting the gate.
+- Formal has a BMC fallback, but BMC only bounds the search: an undecided property ends as `bounded` (no counterexample
+  up to `bounded_depth`) or `inconclusive`, never `proved`. The one-run baseline in the eval runs without it.
+- 4 coverage cases and 7 formal cases ship (FIFO, arbiter and CRC blocks added to the original ALU and counters), all
+  still small. The coverage seeds and formal verdicts were checked offline with Verilator 5.48 and SymbiYosys + z3; the
+  PDR engine (`yosys-abc`) was not available there, and none of it has run on the project tool image. Add real blocks
+  before trusting the gate.
 - The EDA MCP server enforces `agents.policy` (default deny). `wl_verify.policy` now reads the same table, so eval and the
   server cannot disagree. The fab MCP server (`mcp/fab/mcp_fab/server.py`) still authorizes everything; that is outside P2.
