@@ -68,3 +68,16 @@ def test_wm811k_pickle_to_npz_to_eval(tmp_path):
     assert len(maps) == 160 and len({m.shape for m in maps}) > 1
     out = wm811k_eval(npz, max_per_class=40)
     assert out["wm811k_macro_f1"] > 0.8 and "wm811k_recall_Scratch" in out
+
+
+def test_calibrate_sets_floors_and_gates_real_metrics(tmp_path):
+    from eval.fab_eval import REAL_MARGIN, calibrate, real_gates_for
+
+    path = tmp_path / "real_gates.json"
+    assert real_gates_for("rf", path) == {}  # no file -> real data reported, not gated
+    m = {"secom_auc_q": 0.70, "secom_auc_t2": 0.60, "wm811k_acc": 0.90, "wm811k_macro_f1": 0.80}
+    calibrate(m, "rf", path)
+    g = real_gates_for("rf", path)
+    assert g["secom_auc_q"] == round(0.70 - REAL_MARGIN, 2)
+    assert g["wm811k_macro_f1"] == round(0.80 - REAL_MARGIN, 2)
+    assert real_gates_for("cnn", path) == {k: v for k, v in g.items() if k.startswith("secom")}
