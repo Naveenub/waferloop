@@ -15,7 +15,8 @@ Exit: public datasets (SECOM, WM-811K) plus a simulated SECS/GEM line demo.
   `make licence-check REQUIRE_SIGNOFF=1` in the release pipeline
 - [x] SPC: limits, Western Electric 1-4, Nelson 5-6, CUSUM shift start (`fab_analytics/spc.py`)
 - [x] FDC: PCA T2/Q with variable contributions (`fab_analytics/fdc.py`)
-- [x] Wafer-map classifier: spatial features + RandomForest (`fab_analytics/wafermap.py`) and a timm CNN behind the same       interface (`wafermap_cnn.py`, extra `cnn`; `wafermap.make_classifier("rf" | "cnn")`, `make fab-eval ARGS="--wm811k-npz       wm811k.npz --wm811k-model cnn"`). Both score 100% on the synthetic maps, so synthetic data cannot tell them apart; the CNN   has not been run on real WM-811K
+- [x] Wafer-map classifier: spatial features + RandomForest (`fab_analytics/wafermap.py`) and a timm CNN behind the same       interface (`wafermap_cnn.py`, extra `cnn`; `wafermap.make_classifier("rf" | "cnn")`,
+  `make fab-eval ARGS="--wm811k-npz wm811k.npz --wm811k-model cnn"`). Both score 100% on the synthetic maps, so synthetic      data cannot tell them apart; the CNN   has not been run on real WM-811K
 - [x] Digital twin: SimPy line model, FIFO vs priority dispatch what-if (`fab_analytics/twin.py`)
 - [x] Copilots (tool layers): excursion commonality RCA + human confirmation gate, yield-loss attribution with bootstrap CI,   SOP retrieval that refuses without a source
 - [x] MCP fab server, read-only (`mcp/fab`): `dispatch` is default-deny, but the server entrypoint (`mcp_fab/server.py`)       currently passes `authorize=lambda *_: True`, so it authorizes every call until OPA is wired in
@@ -24,7 +25,8 @@ Exit: public datasets (SECOM, WM-811K) plus a simulated SECS/GEM line demo.
 - [x] Extras: `secs`, `cnn`, `orch`, `clickhouse` are declared in `pyproject.toml` and included in `all`, so CI no longer      silently skips the HSMS, CNN, Dagster, Qdrant and embedded-ClickHouse tests
 - [x] Migration 0002: `track_event.chamber`
 - [x] Real-data paths built and tested on files in the real formats (SECOM-shaped text files; WM-811K-shaped pickle -> npz -   > eval). No result on the real datasets yet: UCI, Kaggle, OpenML and Hugging Face are unreachable from the CI/dev sandbox
-- [ ] **Run SECOM** (download `secom.zip` from UCI dataset 179, unzip): `make fab-eval ARGS="--secom-data secom.data           --secom-labels secom_labels.data"`. Reports AUC for Q and T2 (train: earliest 60% of passing wafers; score: latest 40%)
+- [ ] **Run SECOM** (download `secom.zip` from UCI dataset 179, unzip):
+  `make fab-eval ARGS="--secom-data secom.data --secom-labels secom_labels.data"`. Reports AUC for Q and T2 (train: earliest   60% of passing wafers; score: latest 40%)
 - [ ] **Run WM-811K** (Kaggle `LSWMD.pkl`): `python -m fab_ingest.loaders_cli LSWMD.pkl wm811k.npz --trusted` once in a        throwaway sandbox (the only step that unpickles), then `make fab-eval ARGS="--wm811k-npz wm811k.npz"`. Reports accuracy,     macro-F1, per-class recall. Run both together with `--calibrate` appended to ARGS: it writes `eval/real_gates.json` (floor   = measured - 0.05, per WM-811K model); commit it and `fab-eval` gates real runs from then on. Paste both results here
 - [x] LangGraph graphs for fab_analyst / yield_copilot / sop_copilot calling `mcp/fab` (`agents/fab_agents`): per-agent tool   policy, read-only, LLM text verified against tool evidence (unknown citation, missing citation or unsupported number ->      deterministic template). Not yet run against a real model through the gateway: tests use fake LLMs
 - [x] Qdrant retriever behind the `SopRetriever` protocol (`sop_qdrant.py`, per-tenant collections, idempotent re-ingest,      refusal gate, optional bge-reranker). Tested on in-memory Qdrant with the hash embedder; `Bgem3Embedder` is untested here    (model download blocked)
