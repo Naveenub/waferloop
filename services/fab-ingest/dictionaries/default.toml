@@ -1,0 +1,27 @@
+# Demo/simulator layout. A real tool gets its own file mapped from its data dictionary
+# (S1F21/S1F23/S2F29 will tell you the VIDs, or read the tool manual / vendor simulator).
+[variables]
+1 = "clock"
+2 = "lot_id"
+3 = "wafer_id"
+4 = "step"
+5 = "recipe_id"
+6 = "chamber"
+
+[[events]]
+ceid = 1001
+name = "ProcessStart"
+role = "process_start"
+rptid = 1001
+vids = [1, 2, 3, 4, 5, 6]
+
+[[events]]
+ceid = 1002
+name = "ProcessEnd"
+role = "process_end"
+rptid = 1002
+vids = [1, 3, 6]
+
+[trace]
+1 = "rf_power_W"
+2 = "pressure_mTorr"
