@@ -2,9 +2,14 @@
 injection, optional SECOM FDC. Regression below threshold exits non-zero so CI blocks the merge.
 
 Real-data runs (SECOM, WM-811K) happen only when their files are passed (not bundled, and not
-downloadable from the CI sandbox); they are reported, never gated, because no threshold has been
-measured on real data yet. Convert LSWMD.pkl once with:
+downloadable from the CI sandbox). They are gated only against floors in eval/real_gates.json,
+which exist only after `--calibrate` was run on a host with the datasets; until then they are
+reported, never gated. Convert LSWMD.pkl once with:
     python -m fab_ingest.loaders_cli LSWMD.pkl wm811k.npz --trusted
+Then, on that host:
+    make fab-eval ARGS="--secom-data secom.data --secom-labels secom_labels.data
+        --wm811k-npz wm811k.npz --calibrate"   (one line)
+and commit eval/real_gates.json (floor = measured - REAL_MARGIN, per model for WM-811K).
 """
 
 import argparse
@@ -19,6 +24,10 @@ from fab_ingest import MemorySink, ingest
 from fab_ingest.sim import TENANT_ID, Fault, equipment_ids, simulate_line
 
 GATES = {"wafermap_synth_acc": 0.85, "excursion_detect_rate": 0.9, "excursion_top1_rate": 0.8}
+REAL_GATES_PATH = Path(__file__).with_name("real_gates.json")
+REAL_MARGIN = 0.05  # floor = measured - margin; absorbs split/seed noise, still catches regressions
+SECOM_GATED = ("secom_auc_q", "secom_auc_t2")
+WM811K_GATED = ("wm811k_acc", "wm811k_macro_f1")
 ETCH_TOOLS = [("ETCH-01", "A"), ("ETCH-01", "B"), ("ETCH-02", "A"), ("ETCH-02", "B")]
 FAULT_START, BASELINE_N = 60, 50
 
@@ -113,15 +122,45 @@ def wm811k_eval(
     return out
 
 
+def load_real_gates(path: Path = REAL_GATES_PATH) -> dict:
+    return json.loads(path.read_text()) if path.is_file() else {}
+
+
+def real_gates_for(wm811k_model: str, path: Path = REAL_GATES_PATH) -> dict[str, float]:
+    g = load_real_gates(path)
+    return {**g.get("secom", {}), **g.get("wm811k", {}).get(wm811k_model, {})}
+
+
+def calibrate(m: dict[str, float], wm811k_model: str, path: Path = REAL_GATES_PATH) -> dict:
+    """Set floors from measured real-data metrics; merges into the existing file."""
+    g = load_real_gates(path)
+    floor = lambda v: round(max(0.0, v - REAL_MARGIN), 2)  # noqa: E731
+    if all(k in m for k in SECOM_GATED):
+        g["secom"] = {k: floor(m[k]) for k in SECOM_GATED}
+    if all(k in m for k in WM811K_GATED):
+        g.setdefault("wm811k", {})[wm811k_model] = {k: floor(m[k]) for k in WM811K_GATED}
+    path.write_text(json.dumps(g, indent=2, sort_keys=True) + "\n")
+    return g
+
+
 def run(
-    secom: tuple[Path, Path] | None = None, wm811k: Path | None = None, wm811k_model: str = "rf"
+    secom: tuple[Path, Path] | None = None,
+    wm811k: Path | None = None,
+    wm811k_model: str = "rf",
+    do_calibrate: bool = False,
+    real_gates_path: Path = REAL_GATES_PATH,
 ) -> tuple[dict, bool]:
     m: dict[str, float] = {"wafermap_synth_acc": wafermap_synth_acc(), **excursion_injection()}
     if secom:
         m.update(secom_auc(*secom))
     if wm811k:
         m.update(wm811k_eval(wm811k, model=wm811k_model))
-    ok = all(m[k] >= v for k, v in GATES.items())
+    if do_calibrate:
+        if not (secom or wm811k):
+            raise SystemExit("--calibrate needs --secom-* and/or --wm811k-npz")
+        calibrate(m, wm811k_model, real_gates_path)
+    real = {k: v for k, v in real_gates_for(wm811k_model, real_gates_path).items() if k in m}
+    ok = all(m[k] >= v for k, v in {**GATES, **real}.items())
     return m, ok
 
 
@@ -131,12 +170,18 @@ if __name__ == "__main__":
     ap.add_argument("--secom-labels", type=Path)
     ap.add_argument("--wm811k-npz", type=Path)
     ap.add_argument("--wm811k-model", choices=["rf", "cnn"], default="rf")
+    ap.add_argument("--calibrate", action="store_true", help="write eval/real_gates.json")
     a = ap.parse_args()
     secom_args = (a.secom_data, a.secom_labels) if a.secom_data and a.secom_labels else None
-    metrics, passed = run(secom_args, a.wm811k_npz, a.wm811k_model)
+    metrics, passed = run(secom_args, a.wm811k_npz, a.wm811k_model, a.calibrate)
     print(
         json.dumps(
-            {"wm811k_model": a.wm811k_model, "metrics": metrics, "gates": GATES, "pass": passed},
+            {
+                "wm811k_model": a.wm811k_model,
+                "metrics": metrics,
+                "gates": {**GATES, **real_gates_for(a.wm811k_model)},
+                "pass": passed,
+            },
             indent=2,
         )
     )
