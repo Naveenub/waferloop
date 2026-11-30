@@ -141,3 +141,52 @@ def test_vacuity_check_also_sees_cover_property(tmp_path):
     seed = SEED + "\nalways @* cover property (1);"
     s = FakeSby(res("ok"), res("fail", "cover_unreached"))
     assert go(s, tmp_path=tmp_path, props=seed)["outcome"] == "vacuous"
+
+
+def test_bmc_fallback_counterexample_is_final_and_runs_on_seed_props(tmp_path):
+    lemma = SEED + "\nalways @* assert(1 == 1);"
+    s = FakeSby(*[res("fail", "formal_inconclusive")] * 3, res("fail", "formal_cex"))
+    r = go(s, Lemmas(lemma), tmp_path, max_attempts=3, depth=10)
+    cfg, props = s.calls[-1]
+    assert cfg["mode"] == "bmc" and cfg["engine"] == "smtbmc_boolector"
+    assert cfg["depth"] == 2 * s.calls[-2][0]["depth"] and props == SEED  # lemmas never reach BMC
+    assert r["outcome"] == "counterexample" and r["decided"] and r["attempts"] == 3
+    assert r["violations"][0]["kind"] == "formal_cex"
+    assert r["history"][-1]["bmc"] == "fail"
+
+
+def test_bmc_clean_run_is_bounded_never_proved(tmp_path):
+    s = FakeSby(res("fail", "formal_inconclusive"), res("ok"))
+    r = go(s, tmp_path=tmp_path, max_attempts=1, depth=20)
+    assert r["outcome"] == "bounded" and not r["decided"] and r["bounded_depth"] == 40
+    assert s.calls[-1][0]["mode"] == "bmc" and len(s.calls) == 2
+
+
+def test_bmc_depth_is_capped(tmp_path):
+    s = FakeSby(res("fail", "formal_inconclusive"), res("ok"))
+    r = go(s, tmp_path=tmp_path, max_attempts=1, depth=400)
+    assert r["bounded_depth"] == 500
+
+
+def test_bmc_fallback_off_is_the_one_run_baseline(tmp_path):
+    s = FakeSby(res("fail", "formal_inconclusive"), res("fail", "formal_cex"))
+    r = go(s, tmp_path=tmp_path, max_attempts=1, bmc_fallback=False)
+    assert r["outcome"] == "inconclusive" and len(s.calls) == 1 and r["bounded_depth"] is None
+
+
+def test_bmc_without_verdict_stays_inconclusive(tmp_path):
+    r = go(FakeSby(), tmp_path=tmp_path, max_attempts=2)
+    assert r["outcome"] == "inconclusive" and r["history"][-1]["kinds"] == ["formal_inconclusive"]
+
+
+def test_bmc_tool_error_is_tool_error(tmp_path):
+    s = FakeSby(res("fail", "formal_inconclusive"), res("error", "tool_error"))
+    assert go(s, tmp_path=tmp_path, max_attempts=1)["outcome"] == "tool_error"
+
+
+def test_no_progress_on_the_ladder_also_falls_back_to_bmc(tmp_path):
+    # At the depth cap, rung 2 repeats the first configuration: strengthen stops without a 3rd run.
+    s = FakeSby(*[res("fail", "formal_inconclusive")] * 2, res("ok"))
+    r = go(s, tmp_path=tmp_path, depth=500, max_attempts=4)
+    assert r["attempts"] == 2 and r["outcome"] == "bounded" and r["bounded_depth"] == 500
+    assert [c[0]["mode"] for c in s.calls] == ["prove", "prove", "bmc"]
