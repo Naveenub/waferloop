@@ -23,8 +23,34 @@ coverage_cases:
     tb: eval/p2_cases/coverage/alu_small_tb.sv
     tb_top: tb
     target_pct: 95
+  # Seeds pass but leave holes (checked under Verilator: seed ~67% / ~32% / ~78% line+branch, a fuller
+  # testbench reaches 91-100%), so the writer has real work to do.
+  - name: fifo4
+    rtl: [eval/p2_cases/coverage/fifo4.v]
+    top: fifo4
+    tb: eval/p2_cases/coverage/fifo4_tb.sv
+    tb_top: tb
+    target_pct: 90
+  - name: arb4
+    rtl: [eval/p2_cases/coverage/arb4.v]
+    top: arb4
+    tb: eval/p2_cases/coverage/arb4_tb.sv
+    tb_top: tb
+    target_pct: 85
+  - name: crc8
+    rtl: [eval/p2_cases/coverage/crc8.v]
+    top: crc8
+    tb: eval/p2_cases/coverage/crc8_tb.sv
+    tb_top: tb
+    target_pct: 95
 formal_cases:
   - {name: counter_le9, rtl: [eval/p2_cases/formal/counter_good.v], props: eval/p2_cases/formal/props_le9.v, top: counter_formal, expect: proved}
   - {name: counter_bug, rtl: [eval/p2_cases/formal/counter_bug.v], props: eval/p2_cases/formal/props_le9.v, top: counter_formal, expect: counterexample}
   # not 2-inductive: the one-shot baseline at depth 2 answers "unknown"; the agent escalates the engine
   - {name: counter_ne12_shallow, rtl: [eval/p2_cases/formal/counter_good.v], props: eval/p2_cases/formal/props_ne12.v, top: counter_formal, depth: 2, expect: proved}
+  # FIFO and arbiter blocks (verdicts checked with SymbiYosys + z3). A counterexample case must ship
+  # its RTL as `*_bug.v`: the dry-run fake in eval/p2.py keys on that suffix.
+  - {name: fifo4_count, rtl: [eval/p2_cases/coverage/fifo4.v], props: eval/p2_cases/formal/props_fifo4.v, top: fifo4_formal, expect: proved}
+  - {name: fifo4_overflow_bug, rtl: [eval/p2_cases/formal/fifo4_bug.v], props: eval/p2_cases/formal/props_fifo4.v, top: fifo4_formal, expect: counterexample}
+  - {name: arb4_grant_safety, rtl: [eval/p2_cases/coverage/arb4.v], props: eval/p2_cases/formal/props_arb4.v, top: arb4_formal, expect: proved}
+  - {name: arb4_double_grant_bug, rtl: [eval/p2_cases/formal/arb4_bug.v], props: eval/p2_cases/formal/props_arb4.v, top: arb4_formal, expect: counterexample}
