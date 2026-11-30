@@ -4,7 +4,9 @@ injection, optional SECOM FDC. Regression below threshold exits non-zero so CI b
 Real-data runs (SECOM, WM-811K) happen only when their files are passed (not bundled, and not
 downloadable from the CI sandbox). They are gated only against floors in eval/real_gates.json,
 which exist only after `--calibrate` was run on a host with the datasets; until then they are
-reported, never gated. Convert LSWMD.pkl once with:
+reported, never gated. The easy synthetic set is solved perfectly by every classifier, so it
+cannot rank them; the hard synthetic benchmark (`--hard-models rf,cnn`) can, with a paired
+bootstrap CI on the accuracy gap. It is still synthetic. Convert LSWMD.pkl once with:
     python -m fab_ingest.loaders_cli LSWMD.pkl wm811k.npz --trusted
 Then, on that host:
     make fab-eval ARGS="--secom-data secom.data --secom-labels secom_labels.data
@@ -23,7 +25,13 @@ from fab_analytics.tables import build_wafer_table
 from fab_ingest import MemorySink, ingest
 from fab_ingest.sim import TENANT_ID, Fault, equipment_ids, simulate_line
 
-GATES = {"wafermap_synth_acc": 0.85, "excursion_detect_rate": 0.9, "excursion_top1_rate": 0.8}
+GATES = {
+     "wafermap_synth_acc": 0.85,
+     "wafermap_hard_acc_rf": 0.80,  # hard synthetic maps: the easy set scores 100% for every model
+     "excursion_detect_rate": 0.9,
+     "excursion_top1_rate": 0.8,
+}
+HARD = 1.0  # synth_wafer_map difficulty for the discriminating benchmark
 REAL_GATES_PATH = Path(__file__).with_name("real_gates.json")
 REAL_MARGIN = 0.05  # floor = measured - margin; absorbs split/seed noise, still catches regressions
 SECOM_GATED = ("secom_auc_q", "secom_auc_t2")
@@ -42,6 +50,55 @@ def wafermap_synth_acc(seed: int = 1, n_train: int = 40, n_test: int = 20) -> fl
         tel += [cls] * n_test
     pred = wafermap.WaferMapClassifier().fit(tr, trl).predict(te)
     return float(np.mean([p == t for p, t in zip(pred, tel, strict=True)]))
+
+
+def wafermap_hard(
+    models: tuple[str, ...] = ("rf",),
+    seed: int = 1,
+    n_train: int = 60,
+    n_test: int = 40,
+    hard: float = HARD,
+    boot: int = 2000,
+) -> dict[str, float]:
+    """Same hard synthetic split for every model, so models can actually be ranked.
+
+    The easy synthetic set is solved perfectly by both the RF and the CNN, which says nothing about
+    which is better. Here every model trains on identical weakened-signal, distractor-laden,
+    rotated maps; accuracy and macro-F1 are reported per model, and for every non-rf model the
+    paired bootstrap 95% CI of (acc_model - acc_rf) over the shared test maps. `distinguishable`
+    is 1.0 only when that CI excludes zero. This is still synthetic: real WM-811K stays the
+    deciding number.
+    """
+    from sklearn.metrics import f1_score
+
+    rng = np.random.default_rng(seed)
+    tr, trl, te, tel = [], [], [], []
+    for cls in wafermap.CLASSES:
+        tr += [wafermap.synth_wafer_map(cls, rng, hard=hard) for _ in range(n_train)]
+        trl += [cls] * n_train
+        te += [wafermap.synth_wafer_map(cls, rng, hard=hard) for _ in range(n_test)]
+        tel += [cls] * n_test
+    out: dict[str, float] = {}
+    hits: dict[str, np.ndarray] = {}
+    for m in models:
+        pred = wafermap.make_classifier(m, seed=seed).fit(tr, trl).predict(te)
+        hits[m] = np.array([p == t for p, t in zip(pred, tel, strict=True)], dtype=float)
+        out[f"wafermap_hard_acc_{m}"] = float(hits[m].mean())
+        out[f"wafermap_hard_f1_{m}"] = float(f1_score(tel, pred, average="macro"))
+    if "rf" in hits:
+        brng = np.random.default_rng(seed)
+        idx = brng.integers(0, len(tel), size=(boot, len(tel)))
+        for m in models:
+            if m == "rf":
+                continue
+            d = hits[m] - hits["rf"]
+            diffs = d[idx].mean(axis=1)
+            lo, hi = (float(v) for v in np.percentile(diffs, [2.5, 97.5]))
+            out[f"wafermap_hard_acc_diff_{m}_minus_rf"] = float(d.mean())
+            out[f"wafermap_hard_diff_ci_lo_{m}"] = lo
+            out[f"wafermap_hard_diff_ci_hi_{m}"] = hi
+            out[f"wafermap_hard_distinguishable_{m}"] = float(lo > 0 or hi < 0)
+    return out
 
 
 def excursion_injection(n: int = 12) -> dict[str, float]:
@@ -149,8 +206,12 @@ def run(
     wm811k_model: str = "rf",
     do_calibrate: bool = False,
     real_gates_path: Path = REAL_GATES_PATH,
+    hard_models: tuple[str, ...] = ("rf",),
 ) -> tuple[dict, bool]:
-    m: dict[str, float] = {"wafermap_synth_acc": wafermap_synth_acc(), **excursion_injection()}
+    m: dict[str, float] = {
+        "wafermap_synth_acc": wafermap_synth_acc(),
+        **wafermap_hard(hard_models),
+        **excursion_injection(),
     if secom:
         m.update(secom_auc(*secom))
     if wm811k:
@@ -171,9 +232,19 @@ if __name__ == "__main__":
     ap.add_argument("--wm811k-npz", type=Path)
     ap.add_argument("--wm811k-model", choices=["rf", "cnn"], default="rf")
     ap.add_argument("--calibrate", action="store_true", help="write eval/real_gates.json")
+    ap.add_argument(
+        "--hard-models",
+        default="rf",
+        help="comma list for the hard synthetic benchmark, e.g. rf,cnn (cnn needs the cnn extra)",
+    )    
     a = ap.parse_args()
+    hard_models = tuple(x for x in a.hard_models.split(",") if x)
+    if hard_models and "rf" not in hard_models:
+        ap.error("--hard-models must include rf (the CI-gated baseline)")
     secom_args = (a.secom_data, a.secom_labels) if a.secom_data and a.secom_labels else None
-    metrics, passed = run(secom_args, a.wm811k_npz, a.wm811k_model, a.calibrate)
+    metrics, passed = run(
+        secom_args, a.wm811k_npz, a.wm811k_model, a.calibrate, hard_models=hard_models
+    )
     print(
         json.dumps(
             {
