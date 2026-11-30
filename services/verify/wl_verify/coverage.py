@@ -8,8 +8,10 @@ guardrails are:
     human or the RTL agent (`seed_failed`), otherwise a bug could be tested away;
   - the testbench writer sees only structured holes, and its output is validated before use.
 
-Not covered yet (blueprint also names it): a mutation score. Coverage shows what ran, not that the
-checks would catch a bug; keep that in mind before reading `met` as "verified".
+Coverage shows what ran, not that the checks would catch a bug, so `met` is not "verified". With
+`mutation_max > 0` the result also carries a mutation score (`agents/testbench/mutation.py`) for the
+seed and for the best testbench: a drop means the writer weakened the checks. Off by default, since
+every mutant is one more simulation.
 
 Outcomes:
   met          best coverage reached the target
@@ -203,6 +205,38 @@ def build_graph(
     return g.compile()
 
 
+def _mutation(
+    backend: FlowBackend,
+    sources: dict[str, str],
+    seed_tb: str,
+    best_tb: str,
+    top: str,
+    tb_top: str,
+    work_dir: Path,
+    authorize: Authorizer,
+    max_mutants: int,
+) -> dict[str, Any]:
+    """Mutation score of the seed and of the best testbench (both passed on the unmutated RTL)."""
+    from agents.testbench.mutation import mutation_score  # lazy: only the opt-in path needs it
+
+    out: dict[str, Any] = {}
+    for label, text in (("seed", seed_tb), ("final", best_tb)):
+        if label == "final" and text == seed_tb:
+            out["final"] = out["seed"]
+            continue
+        d = work_dir / f"mutation_{label}"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "tb.sv").write_text(text)
+        r = mutation_score(
+            backend, sources, str(d / "tb.sv"), d, {"top": top, "tb_top": tb_top},
+            authorize, max_mutants=max_mutants,
+        )  # fmt: skip
+        out[label] = {
+            "score": r.score, "killed": r.killed, "survived": r.survived, "invalid": r.invalid,
+        }  # fmt: skip
+    return out
+
+
 def run_coverage_loop(
     backend: FlowBackend,
     writer: TbWriter,
@@ -217,6 +251,7 @@ def run_coverage_loop(
     agent: str = "testbench",
     authorize: Authorizer = deny_all,
     on_event: Callable[[dict], None] | None = None,
+    mutation_max: int = 0,
 ) -> dict[str, Any]:
     graph = build_graph(backend, writer, work_dir, agent, authorize)
     init: CovState = {
@@ -241,6 +276,12 @@ def run_coverage_loop(
         if on_event:
             on_event(ev)
     base, best = final.get("baseline_cov"), final.get("best_cov")
+    mutation = None
+    if mutation_max > 0 and best is not None:  # best is set only by a passing run
+      mutation = _mutation(
+        backend, sources, tb, final.get("best_tb", tb), top, tb_top, work_dir, authorize,
+        mutation_max,
+      )  # fmt: skip
     return {
         "outcome": final.get("outcome"),
         "baseline_cov": base,
@@ -248,5 +289,6 @@ def run_coverage_loop(
         "gain": (best - base) if base is not None and best is not None else None,
         "attempts": final.get("attempt", 0),
         "best_tb": final.get("best_tb", tb),
+        "mutation": mutation,
         "history": final.get("history", []),
     }
