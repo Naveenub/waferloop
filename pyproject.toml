@@ -43,7 +43,7 @@ testpaths = [
 ]
 pythonpath = [
   ".", "mcp/eda", "mcp/fab", "services/design", "services/fab-ingest", "services/fab-analytics",
-  "agents", "services/analog",
+  "agents", "services/analog", "data",
 ]
 
 [tool.mypy]
