@@ -71,5 +71,5 @@ use fakes, so they prove the plumbing and the gate arithmetic, not performance.
   still small. The coverage seeds and formal verdicts were checked offline with Verilator 5.48 and SymbiYosys + z3; the
   PDR engine (`yosys-abc`) was not available there, and none of it has run on the project tool image. Add real blocks
   before trusting the gate.
-- The EDA MCP server enforces `agents.policy` (default deny). `wl_verify.policy` now reads the same table, so eval and the
-  server cannot disagree. The fab MCP server (`mcp/fab/mcp_fab/server.py`) still authorizes everything; that is outside P2.
+- The EDA MCP server enforces `agents.policy` (default deny; pinned `WL_MCP_AGENT`, the request's `agent` field is not         trusted). `wl_verify.policy` now reads the same table, so eval and the
+  server cannot disagree. The fab MCP server now enforces `mcp_fab.policy` too (pinned `WL_MCP_AGENT`, default deny).
