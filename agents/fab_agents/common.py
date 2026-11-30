@@ -13,21 +13,13 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from mcp_fab.policy import POLICY, policy  # noqa: F401
 from mcp_fab.tools import Authorizer, FabServices, dispatch
 
 Llm = Callable[[str], str]
 
-# Stand-in for the OPA policy: which agent may call which fab tool. All are read-only tools.
-POLICY: dict[str, frozenset[str]] = {
-    "fab_analyst": frozenset({"spc_evaluate", "rank_root_causes"}),
-    "yield_copilot": frozenset({"yield_attribution"}),
-    "sop_copilot": frozenset({"sop_search"}),
-}
-
-
-def policy(agent: str, tool: str, args: dict) -> bool:
-    return tool in POLICY.get(agent, frozenset())
-
+# The fab tool policy (POLICY, policy) lives in mcp_fab.policy, next to the server that enforces it,
+so the agents and the server cannot disagree. Re-exported here for the graphs and tests.
 
 TOOL_ERRORS = (KeyError, ValueError, RuntimeError, IndexError)  # PermissionError is not caught
 
