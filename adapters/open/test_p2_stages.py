@@ -60,6 +60,8 @@ def test_sby_verdicts():
     assert p["violations"][0]["rule"] == "a_le9" and p["violations"][0]["step"] == 3
     assert parse_sby_log("SBY [x] DONE (PASS, rc=0)")["verdict"] == "PASS"
     assert parse_sby_log("SBY [x] DONE (UNKNOWN, rc=4)")["verdict"] == "UNKNOWN"
+    # sby pads the hour to width 2, so before 10:00 the clock has a single digit: "SBY  3:42:23".
+    assert parse_sby_log("SBY  3:42:23 [prop] DONE (UNKNOWN, rc=4)")["verdict"] == "UNKNOWN"
     assert parse_sby_log("SBY [x] Starting\nSegmentation fault")["verdict"] is None
 
 
