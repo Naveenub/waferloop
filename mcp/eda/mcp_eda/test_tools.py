@@ -31,3 +31,19 @@ def test_analog_tools_are_dispatchable():
 
     r = dispatch(A(), "analog", "spice", {"netlist": "d.cir", "cfg": {}}, authorize=lambda *_: True)
     assert r.status == "ok"
+
+
+def test_server_authorizer_pins_agent_and_enforces_policy():
+    import inspect
+
+    import pytest
+
+    from mcp_eda import server
+
+    assert "lambda *_: True" not in inspect.getsource(server)
+    auth = server.make_authorizer("rtl")
+    assert auth("rtl", "lint", {})
+    assert not auth("rtl", "synthesize", {})  # not in rtl's list
+    assert not auth("rtl_fix", "synthesize", {})  # claimed identity differs from the pinned one
+    with pytest.raises(RuntimeError):
+        server.make_authorizer("nobody")
