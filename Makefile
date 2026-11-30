@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: analog-gate analog-gate-sky130 fab-demo fab-demo-hsms fab-eval flow-run flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
+.PHONY: licence-check analog-gate analog-gate-sky130 fab-demo fab-demo-hsms fab-eval flow-run flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
 install:
 	pip install -e ".[all]"
 lint:
@@ -58,7 +58,9 @@ eval-p1: image
 	-env -u WL_GATEWAY_URL python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --out eval_p1_nollm.json
 	-python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --out eval_p1_llm.json
 	python -m eval.p1_baseline --no-llm eval_p1_nollm.json --llm eval_p1_llm.json
-ci: lint test
+licence-check:
+	python -m tools.licence_gate $(if $(REQUIRE_SIGNOFF),--require-signoff)
+ci: lint test licence-check
 	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml --dry-run
 	$(FABPATH) python -m eval.fab_eval
 	PYTHONPATH=.:services/analog python -m analog_flow.cli --spec tools/analog/ldo_surrogate.yaml
