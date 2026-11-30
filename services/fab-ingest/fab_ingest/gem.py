@@ -2,7 +2,11 @@
 
 Transport-independent: the decoder works on (stream, function, body). `fab_ingest.hsms` feeds it
 from real HSMS connections (secsgem); `fab_ingest.sim` feeds it directly. Supported messages:
-  S6F11  event report  -> EqpEvent (+ TrackEvent on CEID 1002 ProcessEnd)
+  S6F11  event report  -> EqpEvent (+ TrackEvent on the process_end event)
+
+A message body may carry `role` (process_start / process_end) and `event_name`, set by the HSMS
+collector from the tool's data dictionary so real CEIDs need not equal the demo 1001/1002. Without
+them the demo CEIDs 1001/1002 are used.
   S6F1   trace data    -> SensorSample
 """
 
@@ -16,6 +20,10 @@ from fab_ingest.events import EqpEvent, SensorSample, TrackEvent
 CEID_PROCESS_START = 1001
 CEID_PROCESS_END = 1002
 CEID_NAMES = {CEID_PROCESS_START: "ProcessStart", CEID_PROCESS_END: "ProcessEnd"}
+ROLE_PROCESS_START = "process_start"
+ROLE_PROCESS_END = "process_end"
+_DEFAULT_ROLES = {CEID_PROCESS_START: ROLE_PROCESS_START, CEID_PROCESS_END: ROLE_PROCESS_END}
+_META_KEYS = ("ceid", "role", "event_name")  # transport/dictionary metadata, not event data
 
 
 @dataclass(frozen=True)
@@ -54,21 +62,23 @@ class Decoder:
             ]
         if kind == (6, 11):
             ceid = int(msg.body["ceid"])
-            data = {k: v for k, v in msg.body.items() if k != "ceid"}
+            role = msg.body.get("role") or _DEFAULT_ROLES.get(ceid)
+            name = msg.body.get("event_name") or CEID_NAMES.get(ceid, f"CEID{ceid}")
+            data = {k: v for k, v in msg.body.items() if k not in _META_KEYS}
             out: list[EqpEvent | SensorSample | TrackEvent] = [
                 EqpEvent(
                     tenant_id=self.tenant_id,
                     equipment_id=eid,
                     ts=msg.ts,
                     ceid=ceid,
-                    name=CEID_NAMES.get(ceid, f"CEID{ceid}"),
+                    name=name,
                     data=data,
                 )
             ]
             key = (msg.equipment, str(msg.body.get("wafer_id", "")))
-            if ceid == CEID_PROCESS_START:
+            if role == ROLE_PROCESS_START:
                 self._open[key] = msg
-            elif ceid == CEID_PROCESS_END:
+            elif role == ROLE_PROCESS_END:
                 start = self._open.pop(key, None)
                 if start is None:
                     raise ValueError(f"ProcessEnd without ProcessStart for {key}")
