@@ -127,3 +127,57 @@ def test_validate_tb_rejects(tb):
 
 def test_validate_tb_accepts_good():
     assert validate_tb(GOOD, "tb") is None
+
+
+ORIG = "module a(input x, input y, output z); assign z = x & y; endmodule"
+
+
+class MutSim:
+    """Coverage as in FakeSim; a mutated RTL fails the run only for a testbench marked `strong`."""
+
+    def __init__(self):
+        self.runs = 0
+
+    def simulate(self, rtl, tb, cfg):
+        self.runs += 1
+        text = open(tb).read()
+        if open(rtl[0]).read() != ORIG and "strong" in text:
+            return StageResult(
+                status="fail",
+                exit_code=1,
+                violations=[{"kind": "test_failed", "severity": "error", "message": "caught"}],
+            )
+        n = int(re.search(r"cases=(\d+)", text)[1])
+        return StageResult(status="ok", exit_code=0, metrics={"coverage_pct": min(100.0, 10.0 * n)})
+
+
+def go_mut(sim, writer, tmp_path, seed=None, **kw):
+    return run_coverage_loop(
+        sim, writer, {"a.v": ORIG}, seed or tb_with(3), "a", tmp_path, authorize=ALLOW,
+        target_pct=80.0, **kw,
+    )  # fmt: skip
+
+
+def test_mutation_is_off_by_default(tmp_path):
+    sim = MutSim()
+    r = go_mut(sim, Writer(tb_with(8, " strong")), tmp_path)
+    assert r["mutation"] is None and sim.runs == 2
+
+
+def test_mutation_scores_seed_and_final_testbench(tmp_path):
+    r = go_mut(MutSim(), Writer(tb_with(8, " strong")), tmp_path, mutation_max=3)
+    assert r["outcome"] == "met"
+    assert r["mutation"]["seed"] == {"score": 0.0, "killed": 0, "survived": 1, "invalid": 0}
+    assert r["mutation"]["final"] == {"score": 1.0, "killed": 1, "survived": 0, "invalid": 0}
+
+
+def test_mutation_of_an_unchanged_testbench_is_scored_once(tmp_path):
+    sim = MutSim()
+    r = go_mut(sim, Writer(), tmp_path, seed=tb_with(9), mutation_max=3)
+    assert r["outcome"] == "met" and r["mutation"]["final"] == r["mutation"]["seed"]
+    assert sim.runs == 2  # the coverage run plus one mutant
+
+
+def test_no_mutation_score_without_a_passing_seed(tmp_path):
+    r = go_mut(FakeSim(seed_fails=True), Writer(), tmp_path, mutation_max=3)
++    assert r["outcome"] == "seed_failed" and r["mutation"] is None
