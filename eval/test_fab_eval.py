@@ -81,3 +81,50 @@ def test_calibrate_sets_floors_and_gates_real_metrics(tmp_path):
     assert g["secom_auc_q"] == round(0.70 - REAL_MARGIN, 2)
     assert g["wm811k_macro_f1"] == round(0.80 - REAL_MARGIN, 2)
     assert real_gates_for("cnn", path) == {k: v for k, v in g.items() if k.startswith("secom")}
+
+
+def test_hard_benchmark_is_not_saturated_and_is_deterministic():
+    from eval.fab_eval import wafermap_hard
+
+    a = wafermap_hard(boot=200)
+    assert a == wafermap_hard(boot=200)
+    # Hard enough to leave headroom (the easy set is 100%), easy enough to stay well above chance.
+    assert 0.8 <= a["wafermap_hard_acc_rf"] < 0.97
+    assert 0.0 <= a["wafermap_hard_f1_rf"] <= 1.0
+
+
+def test_hard_benchmark_reports_a_paired_ci_when_two_models_are_compared(monkeypatch):
+    from fab_analytics import wafermap
+
+    from eval import fab_eval
+
+    class Worse:  # stand-in second model: always predicts "none", so the gap is large and clear
+        def __init__(self, **kw):
+            pass
+
+        def fit(self, maps, labels):
+            return self
+
+        def predict(self, maps):
+            return ["none"] * len(maps)
+
+    real = wafermap.make_classifier
+
+    def make(kind, **kw):
+        return Worse() if kind == "worse" else real(kind, **kw)
+
+    monkeypatch.setattr(wafermap, "make_classifier", make)
+    out = fab_eval.wafermap_hard(("rf", "worse"), n_train=20, n_test=15, boot=200)
+    assert out["wafermap_hard_acc_diff_worse_minus_rf"] < -0.3
+    assert out["wafermap_hard_diff_ci_hi_worse"] < 0
+    assert out["wafermap_hard_distinguishable_worse"] == 1.0
+
+
+def test_hard_maps_leave_default_maps_unchanged():
+    import numpy as np
+    from fab_analytics import wafermap
+
+    easy = wafermap.synth_wafer_map("Donut", np.random.default_rng(3))
+    assert (easy == wafermap.synth_wafer_map("Donut", np.random.default_rng(3), hard=0.0)).all()
+    hard = wafermap.synth_wafer_map("Donut", np.random.default_rng(3), hard=1.0)
+    assert hard.shape == easy.shape and set(np.unique(hard)) <= {0, 1, 2}
