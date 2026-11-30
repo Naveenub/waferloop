@@ -145,3 +145,47 @@ def test_preflight_clean_when_tools_and_sources_exist(tmp_path, monkeypatch):
             Path(f).parent.mkdir(parents=True, exist_ok=True)
             Path(f).write_text("module m; endmodule")
     assert preflight(suite, _Backend("")) == []
+
+
+def test_suite_is_not_toy_sized_and_bug_cases_follow_the_dry_run_naming():
+    s = load_suite(SUITE)
+    assert len(s["coverage_cases"]) >= 4 and len(s["formal_cases"]) >= 7
+    cex = [c for c in s["formal_cases"] if c["expect"] == "counterexample"]
+    assert len(cex) >= 3 and all(c["rtl"][0].endswith("_bug.v") for c in cex)
+    assert all(not c["rtl"][0].endswith("_bug.v") for c in s["formal_cases"] if c not in cex)
+
+
+def test_dry_run_decides_every_formal_case_correctly(tmp_path):
+    out = tmp_path / "r.json"
+    assert main(["--suite", str(SUITE), "--dry-run", "--out", str(out)]) == 0
+    r = json.loads(out.read_text())
+    assert all(c["agent"] == c["expect"] for c in r["cases"]["formal"])
+    assert r["metrics"]["formal_wrong_verdicts"] == 0 and r["metrics"]["formal_agent_bounded"] == 0
+    assert all(c["outcome"] == "met" for c in r["cases"]["coverage"])
+    assert all(c["mutation"] is None for c in r["cases"]["coverage"])  # off unless --mutants
+
+
+def test_dry_run_with_mutants_reports_scores_without_gating(tmp_path):
+    out = tmp_path / "r.json"
+    assert main(["--suite", str(SUITE), "--dry-run", "--mutants", "2", "--out", str(out)]) == 0
+    r = json.loads(out.read_text())
+    m = r["cases"]["coverage"][0]["mutation"]
+    assert m["seed"]["survived"] + m["seed"]["killed"] + m["seed"]["invalid"] == 2
+    assert r["metrics"]["mutation_seed_mean"] == 0.0  # the dry-run simulator never fails a mutant
+    assert r["passed"] is True
+
+
+def test_mutation_means_need_both_scores_and_bounded_is_counted_not_decided():
+    mut = {"seed": {"score": 0.25}, "final": {"score": 0.75}}
+    unscored = {"seed": {"score": None}, "final": {"score": None}}
+    rows = cov((50, 80), (50, 80))
+    rows[0]["mutation"], rows[1]["mutation"] = mut, unscored
+    f = formal(("proved", "inconclusive", "proved"), ("counterexample", "inconclusive", "bounded"))
+    r = aggregate(sign((10, 9), (10, 9)), rows, f, THR)
+    m = r["metrics"]
+    assert m["mutation_seed_mean"] == 0.25 and m["mutation_agent_mean"] == 0.75
+    assert m["formal_agent_bounded"] == 1 and m["formal_agent_decided"] == 1
+    assert m["formal_wrong_verdicts"] == 0 and m["false_proofs"] == 0
+    assert aggregate(sign((10, 9), (10, 9)), cov((50, 80)), f, THR)["metrics"][
+        "mutation_agent_mean"
+    ] is None
