@@ -6,6 +6,7 @@
 Gates (blueprint section 2, P2 exit):
   fixer_closure_rate     sum(closed) / sum(initial) DRC+LVS violations over cases that start dirty
   coverage_beats_baseline mean coverage of the agent > the seed testbench, and no case got worse
+                         (`--mutants N` also reports mutation means; reported, not gated)
   formal_beats_baseline  agent decides more cases than one default run, with zero wrong verdicts
   false_proofs           a "proved" verdict on a case expected to fail (hard zero)
   no_tool_errors         no stage ended as tool_error (a missing sby/Verilator is an infrastructure
@@ -83,7 +84,9 @@ def run_signoff(case: dict[str, Any], backend: Any, proposer: Any, max_iters: in
     return {"name": case["name"], **{k: r[k] for k in keys}}
 
 
-def run_coverage(case: dict[str, Any], backend: Any, writer: Any, work: Path) -> dict:
+def run_coverage(
+    case: dict[str, Any], backend: Any, writer: Any, work: Path, mutants: int = 0
+) -> dict:
     from wl_verify.coverage import run_coverage_loop
     from wl_verify.policy import authorize
 
@@ -91,8 +94,9 @@ def run_coverage(case: dict[str, Any], backend: Any, writer: Any, work: Path) ->
     r = run_coverage_loop(
         backend, writer, sources, _read(case["tb"]), case["top"], work / case["name"],
         tb_top=case.get("tb_top", "tb"), target_pct=case["target_pct"], authorize=authorize,
+        mutation_max=mutants,
     )  # fmt: skip
-    keys = ("outcome", "baseline_cov", "final_cov", "gain", "attempts")
+    keys = ("outcome", "baseline_cov", "final_cov", "gain", "attempts", "mutation")
     return {"name": case["name"], **{k: r[k] for k in keys}}
 
 
@@ -109,7 +113,9 @@ def run_formal(case: dict[str, Any], backend: Any, lemmas: Any, work: Path) -> d
         "authorize": authorize,
     }
     d = work / case["name"]
-    base = run_formal_loop(lemmas=None, work_dir=d / "base", max_attempts=1, **common)
+    base = run_formal_loop(
+        lemmas=None, work_dir=d / "base", max_attempts=1, bmc_fallback=False, **common
+    )
     agent = run_formal_loop(lemmas=lemmas, work_dir=d / "agent", **common)
     return {
         "name": case["name"],
@@ -157,6 +163,14 @@ def preflight(suite: dict[str, Any], backend: Any) -> list[str]:
 
 
 # ---- aggregation and gates ----------------------------------------------------------------------
+def _mean(mutations: list[dict[str, Any]], which: str) -> float | None:
+    """Mean mutation score over cases where both scores exist; reported, not gated."""
+    both = [
+        m for m in mutations if m["seed"]["score"] is not None and m["final"]["score"] is not None
+    ]
+    return sum(m[which]["score"] for m in both) / len(both) if both else None
+
+
 def aggregate(
     sign: list[dict], cov: list[dict], formal: list[dict], thr: dict[str, Any]
 ) -> dict[str, Any]:
@@ -165,6 +179,7 @@ def aggregate(
     closed = sum(r["closed"] for r in dirty)
     measured = [r for r in cov if r.get("final_cov") is not None]
     base_mean = sum(r["baseline_cov"] for r in measured) / len(measured) if measured else None
+    mut = [r["mutation"] for r in cov if r.get("mutation")]
     agent_mean = sum(r["final_cov"] for r in measured) / len(measured) if measured else None
 
     def decided(o: str | None) -> bool:
@@ -193,9 +208,12 @@ def aggregate(
         "coverage_baseline_mean": base_mean,
         "coverage_agent_mean": agent_mean,
         "coverage_regressions": sum(1 for r in measured if r["final_cov"] < r["baseline_cov"]),
+        "mutation_seed_mean": _mean(mut, "seed"),
+        "mutation_agent_mean": _mean(mut, "final"),
         "formal_cases": len(formal),
         "formal_baseline_decided": base_dec,
         "formal_agent_decided": agent_dec,
+        "formal_agent_bounded": sum(r["agent"] == "bounded" for r in formal),
         "formal_wrong_verdicts": sum(wrong(r, k) for r in formal for k in ("baseline", "agent")),
         "false_proofs": false_proofs,
     }
@@ -244,7 +262,7 @@ class DryBackend:
         )
 
     def formal(self, rtl, props, cfg):
-        buggy = "counter_bug" in "".join(rtl)
+        buggy = any(p.endswith("_bug.v") for p in rtl)
         kind = (
             "formal_cex"
             if buggy
@@ -273,6 +291,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--llm", action="store_true", help="use the model gateway for all proposers")
     ap.add_argument("--max-iters", type=int, default=4)
+    ap.add_argument(
+        "--mutants", type=int, default=0, help="mutants per testbench to score (0 = off; slow)"
+    )
     ap.add_argument("--out", type=Path, default=None, help="default: eval/reports/p2_report.json")
     a = ap.parse_args(argv)
     suite = load_suite(a.suite)
@@ -305,7 +326,9 @@ def main(argv: list[str] | None = None) -> int:
 
     sign = [run_signoff(c, backend, proposer, a.max_iters) for c in suite["signoff_cases"]]
     cov = (
-        [run_coverage(c, backend, writer, work) for c in suite["coverage_cases"]] if writer else []
+        [run_coverage(c, backend, writer, work, a.mutants) for c in suite["coverage_cases"]]
+        if writer
+        else []
     )
     formal = [run_formal(c, backend, lemmas, work) for c in suite["formal_cases"]]
     report: dict[str, Any] = {"suite": suite["suite"], "mode": "dry-run" if a.dry_run else "real"}
