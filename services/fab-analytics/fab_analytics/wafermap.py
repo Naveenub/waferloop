@@ -85,8 +85,16 @@ def features(wm: np.ndarray) -> np.ndarray:
     )  # fmt: skip
 
 
-def synth_wafer_map(pattern: str, rng: np.random.Generator, size: int = 40) -> np.ndarray:
-    """Synthetic maps for tests and the eval gate. Real WM-811K accuracy is a separate number."""
+def synth_wafer_map(
+    pattern: str, rng: np.random.Generator, size: int = 40, hard: float = 0.0
+) -> np.ndarray:
+    """Synthetic maps for tests and the eval gate. Real WM-811K accuracy is a separate number.
+
+    `hard` in [0, 1] makes the problem harder than the default, which both classifiers solve
+    perfectly (so it cannot rank them): the defect signal is weakened toward the background, the
+    background fail rate rises, and every map gets a few unrelated distractor blobs plus a random
+    rotation/flip. hard=0 reproduces the original maps bit for bit (same RNG draws).
+    """
     yy, xx = np.indices((size, size))
     c = (size - 1) / 2
     r = np.hypot(yy - c, xx - c) / c
@@ -118,8 +126,18 @@ def synth_wafer_map(pattern: str, rng: np.random.Generator, size: int = 40) -> n
         p[dist < 0.9] = 0.9
     elif pattern != "none":
         raise ValueError(pattern)
+    if hard > 0:
+        bg = 0.02 + 0.05 * hard
+        p = bg + (p - 0.02) * (1.0 - 0.55 * hard)  # weaker signal over a noisier background
+        for _ in range(int(rng.integers(0, 1 + int(3 * hard)))):  # distractor blobs, any class
+            y0, x0 = rng.uniform(0, size, 2)
+            p[np.hypot(yy - y0, xx - x0) < rng.uniform(1.5, 3.5)] = rng.uniform(0.4, 0.7)
     fail = rng.random((size, size)) < p
     wm = np.where(die, np.where(fail, 2, 1), 0).astype(np.int8)
+    if hard > 0:
+        wm = np.rot90(wm, int(rng.integers(0, 4)))
+        wm = np.fliplr(wm) if rng.random() < 0.5 else wm
+        wm = np.ascontiguousarray(wm)    
     return wm
 
 
