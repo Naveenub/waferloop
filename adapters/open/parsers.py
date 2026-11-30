@@ -299,7 +299,7 @@ def signoff_flags(
 # The verdict is sby's own `DONE (<verdict>, rc=N)` line, never a substring of design output: engine
 # lines carry an `engine_N:` tag and cannot match. Conflicting or non-zero-rc PASS lines yield None.
 _SBY_DONE = re.compile(
-    r"^SBY(?:\s+\d{2}:\d{2}:\d{2})?(?:\s+\[[\w.\-]*\])?\s+"
+    r"^SBY(?:\s+\d{1,2}:\d{2}:\d{2})?(?:\s+\[[\w.\-]*\])?\s+"
     r"DONE \((?P<v>PASS|FAIL|UNKNOWN|TIMEOUT|ERROR)(?:,\s*rc=(?P<rc>\d+))?\)"
 )
 _SBY_ENGINE = r"^SBY\b[^\n]*?\bengine_\d+:\s*(?:##\s+[\d:]+\s+)?"
