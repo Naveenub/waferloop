@@ -98,6 +98,31 @@ class Proposer(Protocol):
         ...
 
 
+# LVS class (see `summarize`) -> overrides per playbook rung, on top of the shared routing ladder.
+# Only knobs the allowlist accepts. Net mismatches (shorts/opens) follow congested routing, so they
+# get a stronger global-route margin and more detailed-route effort; device and pin mismatches are
+# well/tap-connectivity symptoms, so they tighten tap spacing. `property_fail` is a device-sizing
+# mismatch with no config-level fix: it gets nothing extra and ends in escalation. These are
+# heuristics, not measured closure rates (nothing has run against the real tool image yet).
+_NET_RUNGS: tuple[dict[str, Any], ...] = (
+    {"GRT_ADJUSTMENT": 0.2, "DRT_OPT_ITERS": 64},
+    {"GRT_ADJUSTMENT": 0.3, "GRT_OVERFLOW_ITERS": 100},
+    {"GRT_ADJUSTMENT": 0.4, "GRT_OVERFLOW_ITERS": 150, "DRT_OPT_ITERS": 128},
+)
+_TAP_RUNGS: tuple[dict[str, Any], ...] = (
+    {"FP_TAPCELL_DIST": 12},
+    {"FP_TAPCELL_DIST": 9},
+    {"FP_TAPCELL_DIST": 6},
+)
+LVS_RUNGS: dict[str, tuple[dict[str, Any], ...]] = {
+    "unmatched_net": _NET_RUNGS,
+    "net_difference": _NET_RUNGS,
+    "unmatched_device": _TAP_RUNGS,
+    "device_difference": _TAP_RUNGS,
+    "unmatched_pin": _TAP_RUNGS,
+}
+
+
 def _ladder(summary: dict[str, Any], cfg: dict[str, Any], k: int) -> Proposal | None:
     """Deterministic playbook: rung `k` for every violation class present (the no-LLM baseline)."""
     util, dens = cfg.get("core_util", 40), cfg.get("target_density_pct", 50)
@@ -119,6 +144,10 @@ def _ladder(summary: dict[str, Any], cfg: dict[str, Any], k: int) -> Proposal | 
         if k < len(rungs):
             base |= rungs[k][0]
             over |= rungs[k][1]
+    for cls in summary["lvs_classes"]:
+        lvs_rungs = LVS_RUNGS.get(cls, ())
+        if k < len(lvs_rungs):
+            over |= lvs_rungs[k]
     if summary["antenna"] > 0:
         rungs_a = [
             {
