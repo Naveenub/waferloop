@@ -1,0 +1,179 @@
+"""HSMS against tool-like peers: tool-defined layout, host-driven report setup, mutual TLS."""
+
+import socket
+from contextlib import contextmanager
+from dataclasses import replace
+from datetime import UTC, datetime
+
+import pytest
+
+pytest.importorskip("secsgem")
+pytest.importorskip("cryptography")
+
+from fab_ingest import MemorySink, ingest  # noqa: E402
+from fab_ingest.dictionary import DataDictionary  # noqa: E402
+from fab_ingest.gem import SecsMessage  # noqa: E402
+from fab_ingest.hsms import HsmsCollector, HsmsEquipment, replay  # noqa: E402
+from fab_ingest.sim import EQUIPMENT, TENANT_ID, equipment_ids, simulate_line  # noqa: E402
+from fab_ingest.testpki import make_pki  # noqa: E402
+
+TOPICS = ("mes.track", "eqp.events", "eqp.trace.raw")
+
+# a tool that is NOT the demo convention: other CEIDs/RPTIDs/VIDs/TRIDs, clock last, extra field
+VENDOR = DataDictionary.from_dict(
+    {
+        "variables": {
+            "10": "lot_id", "11": "wafer_id", "12": "step", "13": "recipe_id",
+            "14": "chamber", "15": "clock", "16": "operator",
+        },
+        "events": [
+            {"ceid": 3101, "name": "ProcessStart", "role": "process_start", "rptid": 7001,
+             "vids": [10, 11, 12, 13, 14, 15]},
+            {"ceid": 3102, "name": "ProcessEnd", "role": "process_end", "rptid": 7002,
+             "vids": [11, 14, 15]},
+        ],
+        "trace": {"501": "rf_power_W", "502": "pressure_mTorr"},
+    }
+)  # fmt: skip
+_VENDOR_CEID = {1001: 3101, 1002: 3102}
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _to_vendor(m: SecsMessage) -> SecsMessage:
+    if (m.stream, m.function) != (6, 11):
+        return m
+    return replace(m, body={**m.body, "ceid": _VENDOR_CEID[m.body["ceid"]]})
+
+
+@contextmanager
+def _line(
+    *,
+    eq_dict=None,
+    col_dict=None,
+    eq_tls=None,
+    col_tls=None,
+    strict=False,
+    setup=False,
+    start_timeout=8,
+):
+    ports = {n: _free_port() for n in EQUIPMENT}
+    eqs = {
+        n: HsmsEquipment(n, port=p, dictionary=eq_dict, tls=eq_tls, strict_reports=strict)
+        for n, p in ports.items()
+    }
+    for e in eqs.values():
+        e.start()
+    sink = MemorySink()
+    col = HsmsCollector(
+        {n: ("127.0.0.1", p) for n, p in ports.items()},
+        TENANT_ID,
+        equipment_ids(),
+        sink,
+        default_dictionary=col_dict,
+        tls=col_tls,
+        setup_reports=setup,
+    )
+    try:
+        col.start(timeout=start_timeout)
+        yield eqs, col, sink
+    finally:
+        for e in eqs.values():  # equipment first: see HsmsEquipment.stop
+            e.stop(timeout=1.0)
+        col.stop()
+
+
+def _same_as_direct(eqs, col, sink, *, drop_ceid=False):
+    out = simulate_line(n_lots=2, wafers_per_lot=2, seed=3)
+    n = replay([_to_vendor(m) if drop_ceid else m for m in out.messages], eqs)
+    assert col.wait_for(n), f"received {col.received}/{n}"
+    assert not col.ingestor.result.rejected
+    ref = MemorySink()
+    ingest(out.messages, [], ref, TENANT_ID, equipment_ids())
+
+    def norm(r: dict) -> list:
+        return sorted((k, str(v)) for k, v in r.items() if not (drop_ceid and k == "ceid"))
+
+    for topic in TOPICS:
+        got = sorted(map(norm, sink.topics[topic]), key=str)
+        want = sorted(map(norm, ref.topics[topic]), key=str)
+        assert got == want, topic
+
+
+def test_tool_defined_layout_decodes_like_the_demo_layout():
+    with _line(eq_dict=VENDOR, col_dict=VENDOR) as (eqs, col, sink):
+        _same_as_direct(eqs, col, sink, drop_ceid=True)
+        assert {r["ceid"] for r in sink.topics["eqp.events"]} == {3101, 3102}
+
+
+def test_demo_ceids_are_unknown_to_a_tool_with_its_own_layout():
+    with _line(eq_dict=VENDOR, col_dict=VENDOR) as (eqs, _col, _sink):
+        ts = datetime(2026, 11, 1, tzinfo=UTC)
+        with pytest.raises(ValueError, match="unsupported CEID 1001"):
+            eqs["ETCH-01"].send(SecsMessage(6, 11, "ETCH-01", ts, {"ceid": 1001}))
+
+
+def test_host_defines_links_and_enables_reports_itself():
+    with _line(strict=True, setup=True) as (eqs, col, sink):
+        _same_as_direct(eqs, col, sink)
+
+
+def test_strict_tool_stays_silent_until_the_host_sets_reports_up():
+    with _line(strict=True, setup=False) as (eqs, _col, _sink):
+        ts = datetime(2026, 11, 1, tzinfo=UTC)
+        m = SecsMessage(6, 11, "ETCH-01", ts, {"ceid": 1002, "wafer_id": "W", "chamber": "A"})
+        with pytest.raises(RuntimeError, match="not enabled"):
+            eqs["ETCH-01"].send(m)
+
+
+def test_tool_refusing_the_report_definition_fails_start_loudly():
+    narrow = DataDictionary.from_dict(
+        {
+            "variables": {k: v for k, v in VENDOR.variables.items() if k != 16},
+            "events": [
+                {"ceid": e.ceid, "name": e.name, "role": e.role, "rptid": e.rptid,
+                 "vids": list(e.vids)}
+                for e in VENDOR.events.values()
+            ],
+        }
+    )  # fmt: skip
+    # the tool knows only some VIDs; the host asks for one the tool does not have
+    host = DataDictionary.from_dict(
+        {
+            "variables": {**VENDOR.variables, 99: "extra"},
+            "events": [
+                {"ceid": 3101, "name": "ProcessStart", "role": "process_start", "rptid": 7001,
+                 "vids": [10, 11, 12, 13, 14, 15, 99]},
+                {"ceid": 3102, "name": "ProcessEnd", "role": "process_end", "rptid": 7002,
+                 "vids": [11, 14, 15]},
+            ],
+        }
+    )  # fmt: skip
+    with pytest.raises(ConnectionError, match="S2F33 define refused"):
+        with _line(eq_dict=narrow, col_dict=host, setup=True):
+            pass
+
+
+def test_mutual_tls_roundtrip(tmp_path):
+    pki = make_pki(tmp_path)
+    with _line(eq_tls=pki["tool"], col_tls=pki["host"]) as (eqs, col, sink):
+        _same_as_direct(eqs, col, sink)
+
+
+def test_tls_rejects_a_tool_from_an_untrusted_ca(tmp_path):
+    good, rogue = make_pki(tmp_path), make_pki(tmp_path, "rogue")
+    with pytest.raises(ConnectionError, match="TLS"):
+        with _line(eq_tls=rogue["tool"], col_tls=good["host"], start_timeout=3):
+            pass
+
+
+def test_plaintext_to_a_non_loopback_tool_is_refused_unless_forced(tmp_path):
+    ep = {"ETCH-01": ("10.20.30.40", 5000)}
+    with pytest.raises(ValueError, match="plaintext HSMS"):
+        HsmsCollector(ep, TENANT_ID, equipment_ids(), MemorySink())
+    HsmsCollector(ep, TENANT_ID, equipment_ids(), MemorySink(), allow_insecure=True)
+    HsmsCollector(ep, TENANT_ID, equipment_ids(), MemorySink(), tls=make_pki(tmp_path)["host"])
