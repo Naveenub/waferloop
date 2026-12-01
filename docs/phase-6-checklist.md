@@ -15,6 +15,10 @@ from the simulator, which proves the path, not the result.
   sha256s, reject samples, baseline and flag settings. Never overwrites an existing report.
 - [x] Human gate: `confirm` needs a named user and a hypothesis rank (or `--reject`); a decided
   excursion cannot be re-confirmed. The excursion stays `hypotheses_ready` until then.
+- [x] Persistence (`tools/fab_pilot/persist.py`, `--persist`): excursion inserted into the `excursion`
+  table as `wl_app` under RLS (tenant bound per transaction, non-bypass connection enforced). Insert-only;
+  `confirm --persist --tenant-id` records the human decision once, only on a `hypotheses_ready` row.
+  Tested with a fake connection; not yet run against live Postgres.
 
 ## Open (needs the partner)
 - [ ] **Map the partner export**: wide metrology (`--wide`/`--units`, site column optional), rework
@@ -28,5 +32,6 @@ from the simulator, which proves the path, not the result.
 - [ ] **Run on partner data, confirm one excursion with a partner engineer**, and paste the report
   (hypothesis, p-adjusted, who confirmed) here. That closes P6.
 - [ ] Data agreement and access: partner-side read-only export (no equipment connection, no write
-  path), tenant id for the partner, retention and air-gap terms. Not decided in this repo.
-- [ ] Persist excursions to the `excursion` table (RLS from migration 0003); the pilot writes JSON only.
+  path), tenant id for the partner, retention and air-gap terms. Not decided in this repo: terms
+  to settle are listed in `docs/legal/partner-data-agreement.md`; the signed agreement's id is
+  recorded via `--agreement-ref` and `--persist` refuses to run without it.
