@@ -147,3 +147,14 @@ def test_timestamp_format_and_dst(tmp_path):
         _ts("03/08/2026 02:30", c)
     with pytest.raises(ValueError):
         PartnerConfig(tenant_id=TENANT_ID, tz="Mars/Base")
+
+
+def test_baseline_is_screened_recorded_and_needs_a_named_human_when_it_fails(tmp_path):
+    d = _partner(tmp_path)
+    ok = analyze(d, CFG)["baseline"]
+    assert ok["status"] == "screen_passed_pending_human_vetting" and ok["vetted_by"] is None
+    # the fault starts near wafer 60; a 90-wafer "baseline" contains the excursion
+    with pytest.raises(ValueError, match="baseline"):
+        analyze(d, CFG, baseline_n=90)
+    b = analyze(d, CFG, baseline_n=90, baseline_vetted_by="j.doe")["baseline"]
+    assert b["vetted_by"] == "j.doe" and b["screen_findings"]
