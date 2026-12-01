@@ -17,9 +17,10 @@ from the simulator, which proves the path, not the result.
   excursion cannot be re-confirmed. The excursion stays `hypotheses_ready` until then.
 
 ## Open (needs the partner)
-- [ ] **Map the partner export**: real exports will differ (wide metrology, rework visits give duplicate
-  wafer/step rows and abort the run, per-site rows are averaged, timezone). Supply `--columns` and a
-  `--tz`; extend `partner.py` for anything the map cannot express.
+- [ ] **Map the partner export**: wide metrology (`--wide`/`--units`, site column optional), rework
+  visits (last visit kept, earlier ones listed under `superseded` in the report), non-ISO timestamps
+  (`--ts-format`) and DST-ambiguous local times (rejected) are handled. Still unverified on a real
+  file: per-site rows are averaged per wafer across all steps. Supply `--columns` and a `--tz`.
 - [ ] **Vet the baseline**: the first `--baseline-n` wafers are assumed in control. A partner engineer
   must confirm that window before limits are trusted.
 - [ ] **Run on partner data, confirm one excursion with a partner engineer**, and paste the report
