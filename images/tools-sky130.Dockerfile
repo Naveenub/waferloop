@@ -12,6 +12,7 @@ ARG NIX_VERSION
 ARG LIBRELANE_TAG
 ARG LIBRELANE_SHA
 ARG YOSYS_VERSION
+ARG MAGIC_VERSION
 ARG SKY130_PDK_HASH
 ARG GF180_PDK_HASH
 ARG IHP_PDK_HASH
@@ -71,6 +72,23 @@ RUN . ~/.nix-profile/etc/profile.d/nix.sh \
 # Confirm the Yosys inside the closure is the one tools.lock.env says it is (fails the build otherwise).
 RUN grep -Eq "^Yosys ${YOSYS_VERSION}( |$)" /opt/tool-versions.txt \
     || { echo "Yosys in the LibreLane closure is not ${YOSYS_VERSION}; fix YOSYS_VERSION in images/tools.lock.env" >&2; exit 1; }
+
+# Magic: the version must be the pinned one from the closure (never apt's 8.3.105, which segfaults on the sky130A
+# tech), and it must actually load sky130A, generate a device, write GDS and extract. A segfault fails the build.
+COPY --chown=runner:runner images/magic-smoke.tcl /opt/magic-smoke.tcl
+RUN test -n "${MAGIC_VERSION}" \
+      || { echo "MAGIC_VERSION is empty: set it in images/tools.lock.env" >&2; exit 1; }; \
+    ! test -e /usr/bin/magic \
+      || { echo "apt's magic is installed at /usr/bin/magic; the image must use the LibreLane closure's Magic" >&2; exit 1; }; \
+    grep -Eq "(^|[^0-9.])${MAGIC_VERSION}([^0-9.]|$)" /opt/tool-versions.txt \
+      || { echo "Magic in the LibreLane closure is not ${MAGIC_VERSION}; fix MAGIC_VERSION in images/tools.lock.env" >&2; exit 1; }; \
+    bash -c 'set -e; . /opt/ll-env.sh; \
+      case "$(command -v magic)" in /nix/store/*) ;; *) echo "magic resolves to $(command -v magic), not the Nix closure" >&2; exit 1;; esac; \
+      d="$(mktemp -d)"; cd "$d"; \
+      magic -dnull -noconsole -rcfile /opt/pdk/sky130A/libs.tech/magic/sky130A.magicrc /opt/magic-smoke.tcl > smoke.log 2>&1 \
+        || { cat smoke.log >&2; echo "Magic failed on the sky130A tech (exit $?; 139 = segfault)" >&2; exit 1; }; \
+      grep -q MAGIC_SMOKE_OK smoke.log || { cat smoke.log >&2; echo "Magic smoke did not finish" >&2; exit 1; }; \
+      test -s smoke.gds && test -s smoke.spice'
 
 # P2 verification tools: sby + solvers (formal) and g++/make (Verilator --binary). They go at the END of PATH so
 # LibreLane's own tools (Yosys 0.62 etc.) still win; nixpkgs' sby calls its own wrapped Yosys by absolute path.
