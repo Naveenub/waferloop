@@ -1,10 +1,12 @@
 """Dev check of AnalogBackend drc/lvs/xschem against REAL Magic/Netgen/Xschem on the host.
 
-Needs magic 8.3.7xx (apt 8.3.105 segfaults on the sky130A tech), netgen, xschem and the
-pinned PDK at /opt/pdk. Runs tools on the host with /work mapped: repo-owned input only.
+Needs a Magic that loads the sky130A tech (apt's 8.3.105 segfaults, so it is refused below), netgen, xschem
+and the pinned PDK at /opt/pdk. The image pins Magic 8.3.623 (MAGIC_VERSION in images/tools.lock.env); host runs
+so far used 8.3.709, so 8.3.623 is checked by the image build's smoke (images/magic-smoke.tcl), not by this script. Runs tools on the host with /work mapped: repo-owned input only.
 Run: PYTHONPATH=.:services/analog python tools/analog/dev/real_tool_check.py
 """
 
+import re
 import shutil
 import subprocess
 import sys
@@ -55,7 +57,17 @@ def magic(tcl: str, d: Path) -> None:
     )  # fmt: skip
 
 
+def magic_version() -> tuple[int, ...]:
+    out = subprocess.run(["magic", "--version"], capture_output=True, text=True, timeout=30).stdout
+    m = re.search(r"\b(\d+)\.(\d+)\.(\d+)\b", out)
+    return tuple(int(x) for x in m.groups()) if m else ()
+
+
 def main() -> int:
+    v = magic_version()
+    if not v or v < (8, 3, 600):
+        print(f"magic {'.'.join(map(str, v)) or 'not found'} cannot be used: apt's 8.3.105 segfaults on sky130A", file=sys.stderr)
+        return 2  
     d = Path(tempfile.mkdtemp())
     gds, ext = d / "top.gds", d / "ext.spice"
     magic(GEN.format(gds=gds), d)
