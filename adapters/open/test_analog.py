@@ -58,6 +58,15 @@ def test_spice_ok_and_nonce_enforced(tmp_path, f):
     assert AnalogBackend(r2, tmp_path / "w2").spice(f("d.cir"), {"nonce": NONCE}).status == "fail"
 
 
+def test_spice_tamper_is_a_fail_not_a_merge(tmp_path, f):
+    for i, extra in enumerate(
+        [f"WL_MEAS_{NONCE} vout_v 1.2", "WL_MEAS_ffffffffffffffff vout_v 1.2", "WL_MEAS_x y"]
+    ):
+        r = FakeRunner(logs={"sim.log": f"WL_MEAS_{NONCE} vout_v 1.2\n{extra}\n"})
+        res = AnalogBackend(r, tmp_path / f"w{i}").spice(f("d.cir"), {"nonce": NONCE})
+        assert res.status == "fail" and res.violations[0]["kind"] == "tamper"
+
+
 def test_spice_infra_error_and_bad_cfg(tmp_path, f):
     r = FakeRunner(outcomes=[RunOutcome(125)])
     assert AnalogBackend(r, tmp_path / "w").spice(f("d.cir"), {"nonce": NONCE}).status == "error"
