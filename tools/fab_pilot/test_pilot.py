@@ -158,3 +158,73 @@ def test_baseline_is_screened_recorded_and_needs_a_named_human_when_it_fails(tmp
         analyze(d, CFG, baseline_n=90)
     b = analyze(d, CFG, baseline_n=90, baseline_vetted_by="j.doe")["baseline"]
     assert b["vetted_by"] == "j.doe" and b["screen_findings"]
+
+
+class _Cur:
+    def __init__(self, db):
+        self.db, self.rowcount = db, 1
+
+    def execute(self, sql, params=()):
+        self.db.calls.append((sql, params))
+        self.rowcount = self.db.rowcounts.pop(0) if self.db.rowcounts else 1
+
+
+class _FakeDb:
+    def __init__(self, rowcounts=()):
+        self.calls, self.rowcounts = [], list(rowcounts)
+
+    def cursor(self):
+        return _Cur(self)
+
+    def transaction(self):
+        import contextlib
+
+        return contextlib.nullcontext()
+
+
+def _rec(tmp_path):
+    from fab_analytics.excursion import ExcursionRecord
+
+    d = _partner(tmp_path)
+    return ExcursionRecord.model_validate(analyze(d, CFG)["excursion"])
+
+
+def test_persist_binds_tenant_and_inserts_once(tmp_path):
+    from tools.fab_pilot import persist
+
+    rec, db = _rec(tmp_path), _FakeDb([1, 1])
+    persist.persist_excursion(db, TENANT_ID, rec)
+    assert "set_config('app.tenant_id'" in db.calls[0][0] and db.calls[0][1] == (str(TENANT_ID),)
+    assert "insert into excursion" in db.calls[2][0] and db.calls[2][1][4] == "hypotheses_ready"
+    with pytest.raises(ValueError, match="already stored"):
+        persist.persist_excursion(_FakeDb([1, 1, 0]), TENANT_ID, rec)
+
+
+def test_persist_decision_needs_a_human_and_a_pending_row(tmp_path):
+    from fab_analytics import excursion
+
+    from tools.fab_pilot import persist
+
+    rec = _rec(tmp_path)
+    with pytest.raises(ValueError, match="named human"):
+        persist.persist_decision(_FakeDb(), TENANT_ID, rec)
+    done = excursion.confirm(rec, "j.doe", 0)
+    db = _FakeDb()
+    persist.persist_decision(db, TENANT_ID, done)
+    assert "status = 'hypotheses_ready'" in db.calls[1][0] and db.calls[1][1][2] == "j.doe"
+    with pytest.raises(ValueError, match="already decided"):
+        persist.persist_decision(_FakeDb([1, 0]), TENANT_ID, done)
+
+
+def test_failed_db_write_leaves_file_undecided_and_persist_needs_agreement(tmp_path):
+    d = _partner(tmp_path)
+    out = tmp_path / "exc.json"
+    base = ["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out)]
+    with pytest.raises(SystemExit):
+        main([*base, "--persist"])  # no --agreement-ref
+    assert not out.exists()
+    main([*base, "--agreement-ref", "DA-001"])
+    assert json.loads(out.read_text())["provenance"]["agreement_ref"] == "DA-001"
+    with pytest.raises(ValueError, match="already decided"):
+        confirm_file(out, "j.doe", 0, _FakeDb([1, 0]), TENANT_ID)
+    assert json.loads(out.read_text())["excursion"]["confirmed_by"] is None
