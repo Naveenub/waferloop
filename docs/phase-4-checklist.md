@@ -69,6 +69,9 @@ gm. Cost: line regulation rises 3.4 -> 4.06 of 5 mV/V; going below L=0.3 um erod
   LibreLane environment). Still unchecked: that `ngspice` resolves to `/usr/bin/ngspice` after `ll` sources the real
   `/opt/ll-env.sh` (nix PATH). Checked: `ngspice=42+ds-3build1` installs from noble, and the Dockerfile's whole apt line
   resolves (`apt-get install -s`, xschem 3.4.4-1). Not run: runsc/kata.
-- [ ] Peaking is a closed-loop proxy for phase margin; no loop-gain analysis.
+- [ ] Phase margin is now measured from the loop gain (`pm_deg`, min 40 deg; T = vfb / (vref - vfb) from the AC run, no
+  loop break) and gated beside peaking, which stays as a secondary check. Not yet run: the 45-corner results above
+  predate it, so the real worst-case margin is unknown until the gate is re-run on ngspice and SKY130. Gain margin and
+  a Middlebrook/Tian break are not done.
 - Residual risk: lint blocks control blocks, shell, includes and `.end`, results carry a per-run nonce, but the nonce
   sits in the deck in the same work dir.
