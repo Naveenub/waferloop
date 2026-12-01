@@ -37,8 +37,12 @@ Changing only the pass width (m) cannot meet both load regulation and peaking: m
 gm. Cost: line regulation rises 3.4 -> 4.06 of 5 mV/V; going below L=0.3 um erodes that margin (L=0.25 um: 4.25).
 
 ## Since last round
-- [x] `ldo.sch` authored (`tools/analog/ldo/gen_sch.py` generates it from `ldo.spice`). Real Xschem netlists it and
-  `test_schematic.py` checks device-for-device equality with `ldo.spice`.
+- [x] `ldo.sch` authored: a drawn schematic, not a label dump. Devices sit in blocks (PMOS mirror load, NMOS pair, tail and
+  bias, pass device, 1:3 divider), local nets are wired (d1, vg, tail, ibias, vout, the divider chain, rails) and every net
+  is named. `tools/analog/ldo/gen_sch.py` generates it from `ldo.spice`; `test_schematic.py` checks the file equals the
+  generator output, that wire/pin/label geometry alone gives `ldo.spice`'s connectivity (runs without Xschem, and a
+  deliberate short is caught), and, when Xschem and the PDK are present, device-for-device equality of the Xschem netlist.
+  Not run here: Xschem itself (not installed), so the symbol pin offsets are taken from the sky130 symbols, not exercised.
 - [x] OpenRAM runs on the host from a git checkout (1.2.50) with the sky130 SRAM cells: a 16x16 macro compiles to
   GDS/LEF/SPICE through `AnalogBackend.openram` with a config from `openram_cfg.py`. Smaller sizes fail OpenRAM's
   even-column check. pip's `openram` is unusable.
