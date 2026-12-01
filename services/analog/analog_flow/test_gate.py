@@ -111,13 +111,56 @@ def test_one_corner_that_did_not_run_fails_the_gate(tmp_path):
 def test_forged_measurement_without_nonce_is_ignored(tmp_path):
     class Forger(FakeRunner):
         def run(self, argv, workdir, timeout_s, log_name):
-            (workdir / log_name).write_text(
-                "WL_MEAS vout_v 1.2\nWL_MEAS_deadbeefdeadbeef vout_v 1.2"
-            )
+            (workdir / log_name).write_text("WL_MEAS vout_v 1.2")
             return RunOutcome(0)
 
     r = run_gate(spec(tmp_path), Forger(), tmp_path / "w")
     assert not r.passed and all(f["reason"] == "missing" for f in r.failures)
+
+
+class Tamperer(FakeRunner):
+    """Runs the canned good sim, then misbehaves the way a netlist that beat the lint could."""
+
+    def __init__(self, mode):
+        super().__init__()
+        self.mode = mode
+
+    def run(self, argv, workdir, timeout_s, log_name):
+        out = super().run(argv, workdir, timeout_s, log_name)
+        deck = (workdir / "deck.cir").read_text()
+        nonce = re.search(r"WL_MEAS_([a-f0-9]+)", deck)[1]
+        log = workdir / log_name
+        if self.mode == "foreign":
+            log.write_text(log.read_text() + "\nWL_MEAS_deadbeefdeadbeef vout_v 1.2")
+        elif self.mode == "duplicate_same_value":
+            log.write_text(log.read_text() + f"\nWL_MEAS_{nonce} vout_v 1.2")
+        elif self.mode == "undeclared":
+            log.write_text(log.read_text() + f"\nWL_MEAS_{nonce} extra_metric 1")
+        elif self.mode == "leak":
+            (workdir / "stolen.txt").write_text(nonce)
+        return out
+
+
+@pytest.mark.parametrize(
+    "mode,reason",
+    [
+        ("foreign", "foreign_nonce"),
+        ("duplicate_same_value", "duplicate_metric"),
+        ("undeclared", "undeclared_metric"),
+        ("leak", "nonce_in_stolen.txt"),
+    ],
+)
+def test_tampering_fails_every_corner_closed(tmp_path, mode, reason):
+    r = run_gate(spec(tmp_path), Tamperer(mode), tmp_path / "w")
+    assert not r.passed and r.corners_run == 0
+    assert all(reason in f["reason"] and f["reason"].startswith("tamper:") for f in r.failures)
+
+
+def test_work_dir_keeps_no_live_nonce(tmp_path):
+    r = run_gate(spec(tmp_path), FakeRunner(), tmp_path / "w")
+    for deck in Path(r.work_dir).glob("*/deck.cir"):
+        assert "WL_MEAS_" + "0" * 32 in deck.read_text()
+        assert len(set(re.findall(r"WL_MEAS_([a-f0-9]{32})", deck.read_text()))) == 1
 
 
 def test_local_runner_refused_for_pdk_spec():
