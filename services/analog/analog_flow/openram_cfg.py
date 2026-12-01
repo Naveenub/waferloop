@@ -1,6 +1,8 @@
-"""OpenRAM config writer for a SKY130 SRAM macro: validates inputs, emits the config text.
+"""OpenRAM config for a SKY130 SRAM macro: validates inputs, emits the config text.
 
-Compiled via `AnalogBackend.openram`. On the host a 16x16 macro builds to GDS/LEF/SPICE.
+This module only writes the config. `analog_flow.sram.compile_sram` renders it and runs OpenRAM
+(a pinned git checkout under /opt/openram, via `AnalogBackend.openram`; `pip install openram` is
+broken and is not used). On the host a 16x16 macro builds to GDS/LEF/SPICE.
 Smaller word counts fail OpenRAM's even-column check.
 """
 
