@@ -215,6 +215,35 @@ _WL_DRC = re.compile(
 )
 
 
+def wl_meas_tamper(text: str, nonce: str, declared: set[str] | None = None) -> list[str]:
+    """Reasons the log looks forged or interfered with; empty means clean.
+
+    The nonce has to be readable by the simulator, so it cannot by itself stop a netlist that got
+    past the lint. This is the second, independent barrier. The generated testbench echoes each
+    metric exactly once, so any of these is a tamper signal, never a result to merge or average:
+    a `WL_MEAS_` line under another nonce or in the wrong shape, a metric echoed twice (even with
+    the same value), and, when `declared` is given, a metric the testbench never echoes.
+    """
+    why: list[str] = []
+    seen: set[str] = set()
+    for line in text.splitlines():
+        line = line.strip()
+        if not line.startswith("WL_MEAS_"):
+            continue
+        m = _WL_MEAS.match(line)
+        if not m:
+            why.append("malformed_measurement")
+        elif m["nonce"] != nonce:
+            why.append("foreign_nonce")
+        elif m["k"] in seen:
+            why.append("duplicate_metric")
+        elif declared is not None and m["k"] not in declared:
+            why.append("undeclared_metric")
+        else:
+            seen.add(m["k"])
+    return sorted(set(why))
+
+
 def parse_wl_drc(text: str) -> tuple[int | None, list[dict]]:
     """(total count or None if Magic never reported one, per-box violations)."""
     count: int | None = None
