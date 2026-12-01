@@ -148,7 +148,8 @@ def load_metrology(
                     recs.append(_meas(cfg, r, param, v, cfg.units[param]))
             else:
                 _need(r)
-                recs.append(_meas(cfg, r, r["param"], r["value"], r["unit"]))        except ValueError as e:
+                recs.append(_meas(cfg, r, r["param"], r["value"], r["unit"]))        
+        except ValueError as e:
             rej.append((f"{path.name}:{n}", str(e)[:200]))
     return recs, rej
 
