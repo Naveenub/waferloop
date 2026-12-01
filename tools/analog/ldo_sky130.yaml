@@ -1,5 +1,5 @@
-# Real SKY130 spec: 45/45 pass on the host (ngspice 42, SKY130 fd_pr models; not re-run on the pinned open_pdks build or the 
-# sandboxed image).
+# Real SKY130 spec: 45/45 pass on the host and through the sandboxed DockerRunner (ngspice 42, SKY130 fd_pr models;
+# not re-run on the pinned open_pdks build or the nix tool image).
 block: ldo_1v2
 top: ldo
 netlist: ldo/ldo.spice
