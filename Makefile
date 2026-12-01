@@ -17,7 +17,7 @@ image:
 	docker build -t $(IMAGE_TAG) -f images/tools-sky130.Dockerfile \
 		--build-arg BASE_IMAGE=$(BASE_IMAGE) --build-arg BASE_IMAGE_DIGEST=$(BASE_IMAGE_DIGEST) \
 		--build-arg NIX_VERSION=$(NIX_VERSION) --build-arg LIBRELANE_TAG=$(LIBRELANE_TAG) \
-		--build-arg LIBRELANE_SHA=$(LIBRELANE_SHA) --build-arg YOSYS_VERSION=$(YOSYS_VERSION) \
+		--build-arg LIBRELANE_SHA=$(LIBRELANE_SHA) --build-arg YOSYS_VERSION=$(YOSYS_VERSION) --build-arg MAGIC_VERSION=$(MAGIC_VERSION) \
 		--build-arg SKY130_PDK_HASH=$(SKY130_PDK_HASH) \
 		--build-arg GF180_PDK_HASH=$(GF180_PDK_HASH) --build-arg IHP_PDK_HASH=$(IHP_PDK_HASH) \
 		--build-arg NGSPICE_APT_VERSION=$(NGSPICE_APT_VERSION) \
