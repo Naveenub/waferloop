@@ -45,7 +45,8 @@ gm. Cost: line regulation rises 3.4 -> 4.06 of 5 mV/V; going below L=0.3 um erod
   Not run here: Xschem itself (not installed), so the symbol pin offsets are taken from the sky130 symbols, not exercised.
 - [x] OpenRAM runs on the host from a git checkout (1.2.50) with the sky130 SRAM cells: a 16x16 macro compiles to
   GDS/LEF/SPICE through `AnalogBackend.openram` with a config from `openram_cfg.py`. Smaller sizes fail OpenRAM's
-  even-column check. pip's `openram` is unusable.
+  even-column check. pip's `openram` is unusable. `analog_flow.sram.compile_sram` (and `make sram-sky130`) now
+  chain config rendering into the backend run, so `openram_cfg.py` is no longer a dead-end config writer.
 - [x] Forging: duplicate conflicting measurements become NaN (fail). The nonce is still readable in the deck, so the lint
   remains the real barrier.
 - [x] Image pins: the image's Magic and Netgen come from LibreLane 3.0.17 -> nix-eda 8f990fb: Magic 8.3.623, Netgen 1.5.316.
