@@ -35,10 +35,7 @@ def analyze(
     total = sum(pi.result.published.values()) + len(rejected)
     if total == 0 or len(rejected) / total > max_reject_rate:
         raise ValueError(f"{len(rejected)}/{total} rows rejected, e.g. {rejected[:3]}")
-    try:
-        t = build_wafer_table(sink.topics, param)
-    except ValueError as e:  # pivot fails on a repeated wafer/step visit
-        raise ValueError(f"cannot build wafer table (rework visits? dedupe the export): {e}") from e
+    t = build_wafer_table(sink.topics, param)
     if param not in t:
         raise ValueError(f"no metrology rows for param {param!r}")
     t = t.dropna(subset=[param]).reset_index(drop=True)
@@ -57,6 +54,8 @@ def analyze(
             "published": pi.result.published,
             "rejected": len(rejected),
             "reject_samples": rejected[:20],
+            "superseded_rework_rows": len(pi.superseded),
+            "superseded_samples": pi.superseded[:20],
             "param": param,
             "baseline_n": baseline_n,
             "sigma_k": sigma_k,
@@ -97,6 +96,9 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--tenant-id", type=UUID, required=True)
     a.add_argument("--tz")
     a.add_argument("--columns", type=Path, help="JSON {our_column: partner_header}")
+    a.add_argument("--ts-format", help="strptime format if timestamps are not ISO 8601")
+    a.add_argument("--wide", type=Path, help="JSON {param: partner_header} for wide metrology")
+    a.add_argument("--units", type=Path, help="JSON {param: unit}; required with --wide")
     a.add_argument("--param", default="CD_nm")
     a.add_argument("--baseline-n", type=int, default=50)
     a.add_argument("--out", type=Path, default=Path("excursion.json"))
@@ -110,7 +112,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "analyze":
         cols = json.loads(args.columns.read_text()) if args.columns else {}
-        cfg = PartnerConfig(tenant_id=args.tenant_id, tz=args.tz, columns=cols)
+        cfg = PartnerConfig(
+            tenant_id=args.tenant_id,
+            tz=args.tz,
+            columns=cols,
+            ts_format=args.ts_format,
+            wide_params=json.loads(args.wide.read_text()) if args.wide else {},
+            units=json.loads(args.units.read_text()) if args.units else {},
+        )
         report = analyze(args.data, cfg, args.param, args.baseline_n)
         with args.out.open("x") as f:  # never overwrite a report that may hold a human decision
             json.dump(report, f, indent=2)
