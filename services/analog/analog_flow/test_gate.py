@@ -33,6 +33,7 @@ class FakeRunner:
             "line_reg_mv_per_v": 1,
             "iq_ua": 10,
             "peaking_db": 1,
+            "pm_deg": 60,
         }
         good.update(self.values)
         lines = [f"WL_MEAS_{nonce} {k} {v}" for k, v in good.items() if k not in self.skip]
@@ -90,6 +91,15 @@ def test_out_of_spec_and_missing_and_nan_fail_closed(tmp_path):
     assert not r.passed and {f["reason"] for f in r.failures} == {"missing"}
     r = run_gate(s, FakeRunner({"vout_v": "nan"}), tmp_path / "c")
     assert not r.passed and r.failures[0]["reason"] == "nonfinite"
+
+
+def test_low_or_missing_phase_margin_fails_the_gate(tmp_path):
+    s = spec(tmp_path)
+    r = run_gate(s, FakeRunner({"pm_deg": 30}), tmp_path / "a")
+    assert not r.passed and {f["reason"] for f in r.failures} == {"out_of_spec"}
+    assert {f["metric"] for f in r.failures} == {"pm_deg"}
+    r = run_gate(s, FakeRunner(skip=["pm_deg"]), tmp_path / "b")
+    assert not r.passed and {(f["metric"], f["reason"]) for f in r.failures} == {("pm_deg", "missing")}
 
 
 def test_one_corner_that_did_not_run_fails_the_gate(tmp_path):
