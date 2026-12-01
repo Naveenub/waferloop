@@ -73,5 +73,12 @@ gm. Cost: line regulation rises 3.4 -> 4.06 of 5 mV/V; going below L=0.3 um erod
   loop break) and gated beside peaking, which stays as a secondary check. Not yet run: the 45-corner results above
   predate it, so the real worst-case margin is unknown until the gate is re-run on ngspice and SKY130. Gain margin and
   a Middlebrook/Tian break are not done.
-- Residual risk: lint blocks control blocks, shell, includes and `.end`, results carry a per-run nonce, but the nonce
-  sits in the deck in the same work dir.
+- Residual risk: lint blocks control blocks, shell, includes and `.end`, and results carry a per-run nonce. The nonce
+  still has to be readable by ngspice (it is in `deck.cir` in the work dir for the length of the run), so it is not a
+  secret from a netlist that got past the lint. Second barrier now in place (`wl_meas_tamper`, `_nonce_leak`): a foreign
+  or malformed `WL_MEAS_` line, a metric echoed twice (even with the same value), a metric the testbench does not echo,
+  or the nonce turning up in any file the sim wrote all fail the corner closed, and `deck.cir` is rewritten with the
+  nonce zeroed once the run ends, so the returned `work_dir` carries no live nonce. Still open: a bypass that prints
+  every metric with the right nonce and exits before the real echoes run is not caught; closing that needs the deck
+  fed over stdin (nonce never on the sandbox filesystem), which means a `stdin` argument on the `Runner` protocol and
+  its ten-odd implementations. Not run here: the real ngspice (not installed), only the fake-runner tests.
