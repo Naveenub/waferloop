@@ -1,5 +1,6 @@
 # Real SKY130 spec: 45/45 pass on the host and through the sandboxed DockerRunner (ngspice 42, SKY130 fd_pr models;
-# not re-run on the pinned open_pdks build or the nix tool image).
+# not re-run on the pinned open_pdks build or the nix tool image). That run predates pm_deg: re-run before
+# trusting the gate.
 block: ldo_1v2
 top: ldo
 netlist: ldo/ldo.spice
@@ -15,5 +16,6 @@ limits:
   load_reg_mv: {max: 25, unit: mV}   # 0.1 mA to 10 mA
   line_reg_mv_per_v: {max: 5, unit: mV/V}
   iq_ua: {max: 40, unit: uA}
-  peaking_db: {max: 3, unit: dB}   # closed-loop vref->vout peaking, proxy for phase margin
+  peaking_db: {max: 3, unit: dB}   # closed-loop vref->vout peaking; a secondary check, not a margin
+  pm_deg: {min: 40, unit: deg}   # phase margin from the loop gain; 40 deg is what the 3 dB peaking limit implies for a 2nd-order loop
 timeout_s: 300
