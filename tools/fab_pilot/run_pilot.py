@@ -9,6 +9,10 @@
 `--baseline-n` by time) are assumed in control. They are screened automatically; if the screen
 finds anything, `analyze` refuses unless a named human passes `--baseline-vetted-by`. A clean screen
 is still recorded as pending human vetting: confirm the window against partner knowledge.
+
+`--persist` also stores the excursion in the `excursion` table (connects as wl_app via
+WL_APP_PG_URL, RLS enforced) and needs `--agreement-ref`, the id of the signed data agreement
+(see docs/legal/partner-data-agreement.md). `confirm --persist` needs `--tenant-id`.
 """
 
 import argparse
@@ -22,6 +26,8 @@ from fab_analytics.tables import build_wafer_table
 from fab_ingest import MemorySink
 from fab_ingest.partner import PartnerConfig, ingest_partner_dir
 
+from tools.fab_pilot import persist
+
 
 def analyze(
     data_dir: Path,
@@ -31,6 +37,7 @@ def analyze(
     sigma_k: float = 2.5,
     max_reject_rate: float = 0.05,
     baseline_vetted_by: str | None = None,
+    agreement_ref: str | None = None,
 ) -> dict:
     sink = MemorySink()
     pi = ingest_partner_dir(data_dir, cfg, sink)
@@ -69,6 +76,7 @@ def analyze(
             "param": param,
             "baseline_n": baseline_n,
             "sigma_k": sigma_k,
+            "agreement_ref": (agreement_ref or "").strip() or None,
         },
         "baseline": {
             "first_wafer": str(t["wafer_id"][0]),
@@ -99,10 +107,13 @@ def analyze(
     return report
 
 
-def confirm_file(path: Path, user: str, rank: int | None) -> dict:
+def confirm_file(path: Path, user: str, rank: int | None, db=None, tenant_id: UUID | None = None):
     doc = json.loads(path.read_text())
     rec = excursion.ExcursionRecord.model_validate(doc["excursion"])
-    doc["excursion"] = json.loads(excursion.confirm(rec, user, rank).model_dump_json())
+    decided = excursion.confirm(rec, user, rank)
+    if db is not None:  # store first: a failed DB write leaves the file undecided and retryable
+        persist.persist_decision(db, tenant_id, decided)
+    doc["excursion"] = json.loads(decided.model_dump_json())
     path.write_text(json.dumps(doc, indent=2))
     return doc
 
@@ -122,13 +133,22 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--baseline-n", type=int, default=50)
     a.add_argument("--baseline-vetted-by", help="name of the human who vetted the baseline window")
     a.add_argument("--out", type=Path, default=Path("excursion.json"))
+    a.add_argument("--agreement-ref", help="id of the signed partner data agreement")
+    a.add_argument("--persist", action="store_true", help="also write the excursion to Postgres")
     c = sub.add_parser("confirm")
     c.add_argument("--file", type=Path, required=True)
     c.add_argument("--user", required=True)
+    c.add_argument("--tenant-id", type=UUID, help="required with --persist")
+    c.add_argument("--persist", action="store_true", help="record the decision in Postgres")
     g = c.add_mutually_exclusive_group(required=True)
     g.add_argument("--rank", type=int)
     g.add_argument("--reject", action="store_true")
     args = ap.parse_args(argv)
+
+    if args.persist and args.cmd == "analyze" and not (args.agreement_ref or "").strip():
+        ap.error("--persist needs --agreement-ref (no database writes without a data agreement)")
+    if args.persist and args.cmd == "confirm" and args.tenant_id is None:
+        ap.error("--persist needs --tenant-id")
 
     if args.cmd == "analyze":
         cols = json.loads(args.columns.read_text()) if args.columns else {}
@@ -141,11 +161,25 @@ def main(argv: list[str] | None = None) -> int:
             units=json.loads(args.units.read_text()) if args.units else {},
         )
         report = analyze(args.data, cfg, args.param, args.baseline_n,
-                         baseline_vetted_by=args.baseline_vetted_by)
+                         baseline_vetted_by=args.baseline_vetted_by,
+                         agreement_ref=args.agreement_ref)
         with args.out.open("x") as f:  # never overwrite a report that may hold a human decision
             json.dump(report, f, indent=2)
+        if args.persist and report["excursion"] is not None:
+            conn = persist.connect()
+            try:
+                rec = excursion.ExcursionRecord.model_validate(report["excursion"])
+                persist.persist_excursion(conn, args.tenant_id, rec)
+            finally:
+                conn.close()
     else:
-        report = confirm_file(args.file, args.user, None if args.reject else args.rank)
+        conn = persist.connect() if args.persist else None
+        try:
+            report = confirm_file(args.file, args.user, None if args.reject else args.rank,
+                                  conn, args.tenant_id)
+            finally:
+                if conn is not None:
+                    conn.close()
     print(json.dumps(report["excursion"], indent=2))
     return 0
 
