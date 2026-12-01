@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from adapters.contract import StageResult
 from adapters.open.backend import _INFRA_EXITS, OpenBackend, _err, _local_path, _read
-from adapters.open.parsers import parse_netgen_lvs, parse_wl_drc, parse_wl_meas
+from adapters.open.parsers import parse_netgen_lvs, parse_wl_drc, parse_wl_meas, wl_meas_tamper
 
 PDK = "/opt/pdk/sky130A"
 MAGICRC = f"{PDK}/libs.tech/magic/sky130A.magicrc"
@@ -76,7 +76,9 @@ class AnalogBackend(OpenBackend):
             return _err("deck not found or too large", "bad_input")
         (job / ".spiceinit").write_text("set ngbehavior=hsa\nset ng_nomodcheck\noption noinit\n")
         out = self.runner.run(["ngspice", "-b", "/work/deck.cir"], job, c.timeout_s, "sim.log")
-        meas = parse_wl_meas(_read(job / "sim.log"), c.nonce)
+        sim_log = _read(job / "sim.log")
+        meas = parse_wl_meas(sim_log, c.nonce)
+        tamper = wl_meas_tamper(sim_log, c.nonce)
         art = {"log": (job / "sim.log").as_uri(), "deck": (job / "deck.cir").as_uri()}
         if out.timed_out or (out.exit_code in _INFRA_EXITS):
             kind = "timeout" if out.timed_out else "tool_error"
@@ -86,6 +88,17 @@ class AnalogBackend(OpenBackend):
                 artifacts=art,
                 log_uri=art["log"],
                 violations=[{"kind": kind, "severity": "error", "message": "ngspice did not run"}],
+            )
+        if tamper:
+            return StageResult(
+                status="fail",
+                exit_code=out.exit_code,
+                artifacts=art,
+                violations=[
+                    {"kind": "tamper", "severity": "error", "message": ", ".join(tamper)}
+                ],
+                log_uri=art["log"],
+                tool_version="ngspice",
             )
         ok = out.exit_code == 0 and bool(meas)
         return StageResult(
