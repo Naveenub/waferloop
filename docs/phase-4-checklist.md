@@ -1,22 +1,32 @@
 # P4 checklist: analog and mixed (blueprint section 2)
 
-Exit: one analog block (bandgap or LDO) through sim and DRC/LVS. **Not met: the LDO has no layout.**
-Block: LDO (`tools/analog/ldo/ldo.spice`): PMOS pass, NMOS-input 5T amp with PMOS mirror load,
-1:3 unit-resistor divider. Reference 0.9 V, ibias 2 uA and the 1 uF / 0.1 ohm load are testbench-supplied.
+Exit: one analog block (bandgap or LDO) through sim and DRC/LVS. **Not met: the LDO has no layout.** Block: LDO 
+(`tools/analog/ldo/ldo.spice`): PMOS pass, NMOS-input 5T amp with PMOS mirror load, 1:3 unit-resistor divider. Reference 
+0.9 V, ibias 2 uA and the 1 uF / 0.1 ohm load are testbench-supplied.
 
 ## Done and verified
-- [x] Sim-corner gate (`services/analog/analog_flow`): 45 corners (5 process x 3 temp x 3 supply), limits in the spec
-  yaml. Fails closed on missing, NaN or forged (nonce) measurements and on any corner that did not run. Netlist lint
-  (subckt/param/model  devices only, continuations checked, the exact linted text is what gets simulated).
+- [x] Sim-corner gate (`services/analog/analog_flow`): 45 corners (5 process x 3 temp x 3 supply), limits in the spec yaml.
+  Fails closed on missing, NaN or forged (nonce) measurements and on any corner that did not run. Netlist lint
+  (subckt/param/model devices only, continuations checked, the exact linted text is what gets simulated).
   `require_gate_pass` blocks layout; a surrogate pass never unlocks it. `make analog-gate` (CI, surrogate).
 - [x] **Real SKY130 gate: 45/45 pass** with the pinned PDK (open_pdks 8afc834) on ngspice 42, run on the host through the
-  local runner, not the sandboxed image. Thinnest margins: load regulation 8.5 of 25 mV (sf, -40 C, 1.62 V), peaking
-  2.31 of 3 dB (fs, -40 C, 1.98 V), line regulation 4.06 of 5 mV/V, quiet current 37.3 of 40 uA, vout inside 1.17-1.23 V at
-  every corner. Original limits (25 mV, 3 dB, 40 uA) are kept; they were met by shortening the pass device (L 0.5 -> 0.3 um)
-  rather than by loosening the spec. Reproduced with ngspice 42 and the public SKY130 fd_pr models.
-- [x] Real Magic DRC, Magic extract  Netgen LVS and Xschem netlisting exercised through
-  `AnalogBackend` on a generated SKY130 nfet layout (`tools/analog/dev/real_tool_check.py`): dirty layout -> fail with
-  violations parsed, unreadable GDS -> error (never "clean"), matching netlist -> ok, wrong W -> fail.
+  local runner (re-run through the sandbox: next item). Thinnest margins: load regulation 8.5 of 25 mV (sf, -40 C, 1.62 V),    peaking 2.31 of 3 dB (fs, -40 C, 1.98 V), line regulation 4.06 of 5 mV/V, quiet current 37.3 of 40 uA, vout inside 1.17-     1.23 V at every corner. Original limits (25 mV, 3 dB, 40 uA) are kept; they were met by shortening the pass device (L 0.5    -> 0.3 um) rather than by loosening the spec. Reproduced with ngspice 42 and the public SKY130 fd_pr models.
+- [x] **Gate through the sandboxed `DockerRunner`** (2026-12-01): every corner is a real `docker run` under the full policy
+  (runc, non-root, `--read-only`, `--network=none`, `--cap-drop=ALL`, tmpfs `/tmp`). Surrogate spec 45/45 (`layout_allowed`
+  false); real SKY130 spec 45/45 (`layout_allowed` true), same thinnest margins as the host run (load regulation 8.47 of
+  25 mV, peaking 2.31 of 3 dB, line regulation 4.06 of 5 mV/V, quiet current 37.3 of 40 uA). `test_sandbox_smoke.py` on the
+  same image: 10 passed, 1 skipped (the runsc/kata kernel check). Repeat with
+  `WL_DOCKER_SMOKE=1 pytest services/analog/analog_flow/test_gate_docker.py` (opt-in; the SKY130 test skips when the image
+  has no PDK). **Stand-in image, not the pinned one**: Docker Hub, nixos.org and the open_pdks release assets were
+  unreachable, so it is Ubuntu 24.04 (debootstrap) + apt `ngspice=42+ds-3build1` + the public fd_pr models
+  (google/skywater-pdk-libs-sky130_fd_pr f62031a) under `/opt/pdk/sky130A/libs.tech/{ngspice,cells}`, with the same `ll`
+  entrypoint over a plain-PATH `ll-env.sh`. The raw fd_pr git has an upstream typo in
+  `cells/nfet_05v0_nvt/sky130_fd_pr__nfet_05v0_nvt.pm3.spice` (`include "sky130_fd_pr__esd_nfet_05v0_nvt.pm3"`, no
+  leading dot) that makes ngspice exit 1; unpatched, all 45 corners failed closed (`sim_exit_1`, 0 run). Patched in the
+  stand-in only.
+- [x] Real Magic DRC, Magic extract  Netgen LVS and Xschem netlisting exercised through `AnalogBackend` on a generated
+  SKY130 nfet layout (`tools/analog/dev/real_tool_check.py`): dirty layout -> fail with violations parsed, unreadable GDS
+  -> error (never "clean"), matching netlist -> ok, wrong W -> fail.
 - Bugs found only by running the real tools, all fixed: SKY130 takes `m=` (not `mult=`) and `w` is total width over `nf`;
   the surrogate hid both. A max-only limit let a latched -8 V regulation figure pass (now absolute value). LVS "property
   errors" used to count as a match. A GDS that failed to load looked DRC-clean. Netgen mis-reads files named `*.ext.spice`.
@@ -45,9 +55,12 @@ gm. Cost: line regulation rises 3.4 -> 4.06 of 5 mV/V; going below L=0.3 um erod
 - [ ] **SRAM macro signoff**: stock sky130A Magic DRC reports 190,500 violations and LVS says "do not match" (layout
   `special_nfet_01v8` vs reference `nfet_01v8`). Those are the SRAM cells' known exceptions; OpenRAM's own DRC/LVS decks
   are not wired.
-- [ ] Gate through the sandboxed DockerRunner and the image build: not run, no Docker here. The OpenRAM, ngspice and
-  xschem Dockerfile lines are unbuilt; `ll env ... /usr/bin/python3` for OpenRAM is a guess about the frozen LibreLane
-  environment.
+- [ ] **Pinned image build**: `make image` and `make analog-gate-sky130` on the real image (LibreLane nix closure,
+  open_pdks 8afc834 via ciel) have not been run; the stand-in above is not that image. Still unbuilt: the nix/LibreLane
+  layers, the OpenRAM clone and `sky130-install`, and `ll env ... /usr/bin/python3` for OpenRAM (a guess about the frozen
+  LibreLane environment). Still unchecked: that `ngspice` resolves to `/usr/bin/ngspice` after `ll` sources the real
+  `/opt/ll-env.sh` (nix PATH). Checked: `ngspice=42+ds-3build1` installs from noble, and the Dockerfile's whole apt line
+  resolves (`apt-get install -s`, xschem 3.4.4-1). Not run: runsc/kata.
 - [ ] Peaking is a closed-loop proxy for phase margin; no loop-gain analysis.
 - Residual risk: lint blocks control blocks, shell, includes and `.end`, results carry a per-run nonce, but the nonce
   sits in the deck in the same work dir.
