@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: licence-check analog-gate analog-gate-sky130 fab-demo fab-demo-hsms fab-eval flow-run flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
+.PHONY: licence-check analog-gate analog-gate-sky130 sram-sky130 fab-demo fab-demo-hsms fab-eval flow-run flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
 install:
 	pip install -e ".[all]"
 lint:
@@ -33,6 +33,8 @@ analog-gate:
 	PYTHONPATH=.:services/analog python -m analog_flow.cli --spec tools/analog/ldo_surrogate.yaml
 analog-gate-sky130: image
 	PYTHONPATH=.:services/analog python -m analog_flow.cli --spec tools/analog/ldo_sky130.yaml --runner docker
+sram-sky130: image
+	PYTHONPATH=.:services/analog python -m analog_flow.sram --name sram_16x16 --word-size 16 --num-words 16
 fab-demo:
 	$(FABPATH) python -m tools.fab_demo.run_demo
 fab-demo-hsms:
