@@ -87,4 +87,63 @@ def test_column_map_and_nonfinite_value(tmp_path):
     cfg = PartnerConfig(tenant_id=TENANT_ID, columns={"value": "reading"})
     res = ingest_partner_dir(d, cfg, MemorySink()).result
     assert len(res.rejected) == 1 and res.rejected[0][0] == "metrology.csv:2"
-  
+
+
+def _wide(d: Path, site: bool = True) -> PartnerConfig:
+    rows = list(csv.DictReader((d / "metrology.csv").open()))
+    cd = [r for r in rows if r["param"] == "CD_nm"]
+    with (d / "metrology.csv").open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["lot_id", "wafer_id", "step", *(["site"] if site else []), "ts", "CD"])
+        for r in cd:
+            w.writerow(
+                [
+                    r["lot_id"],
+                    r["wafer_id"],
+                    r["step"],
+                    *([r["site"]] if site else []),
+                    r["ts"],
+                    r["value"],
+                ]
+            )
+    return PartnerConfig(tenant_id=TENANT_ID, wide_params={"CD_nm": "CD"}, units={"CD_nm": "nm"})
+
+
+def test_wide_metrology_matches_long(tmp_path):
+    d = _partner(tmp_path)
+    long = analyze(d, CFG)["spc"]
+    assert analyze(d, _wide(d))["spc"] == long
+
+
+def test_wide_without_site_column(tmp_path):
+    d = _partner(tmp_path)
+    cfg = _wide(d, site=False)
+    res = ingest_partner_dir(d, cfg, MemorySink()).result
+    assert res.rejected == [] and res.published["metrology.results"] > 0
+
+
+def test_rework_visit_is_superseded_not_fatal(tmp_path):
+    d = _partner(tmp_path)
+    lines = (d / "track.csv").read_text().splitlines()
+    first = lines[1].split(",")
+    first[6], first[7] = (
+        "2020-01-01T00:00:00Z",
+        "2020-01-01T01:00:00Z",
+    )  # earlier visit, same wafer/step
+    (d / "track.csv").write_text("\n".join([*lines, ",".join(first)]) + "\n")
+    pi = ingest_partner_dir(d, CFG, MemorySink())
+    assert [r for _, r in pi.superseded] == ["superseded by a later visit"]
+    assert analyze(d, CFG)["provenance"]["superseded_rework_rows"] == 1
+
+
+def test_timestamp_format_and_dst(tmp_path):
+    from fab_ingest.partner import _ts
+
+    c = PartnerConfig(tenant_id=TENANT_ID, tz="America/New_York", ts_format="%m/%d/%Y %H:%M")
+    assert _ts("01/05/2026 14:03", c).utcoffset().total_seconds() == -5 * 3600
+    with pytest.raises(ValueError, match="ambiguous"):
+        _ts("11/01/2026 01:30", c)
+    with pytest.raises(ValueError, match="nonexistent"):
+        _ts("03/08/2026 02:30", c)
+    with pytest.raises(ValueError):
+        PartnerConfig(tenant_id=TENANT_ID, tz="Mars/Base")
