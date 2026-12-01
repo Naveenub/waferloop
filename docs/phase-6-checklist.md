@@ -22,7 +22,9 @@ from the simulator, which proves the path, not the result.
   (`--ts-format`) and DST-ambiguous local times (rejected) are handled. Still unverified on a real
   file: per-site rows are averaged per wafer across all steps. Supply `--columns` and a `--tz`.
 - [ ] **Vet the baseline**: the first `--baseline-n` wafers are assumed in control. A partner engineer
-  must confirm that window before limits are trusted.
+  must confirm that window before limits are trusted. `analyze` now screens it (3-sigma outlier,
+  first-vs-second-half drift), records the window and status under `baseline` in the report, and
+  refuses a failing window unless `--baseline-vetted-by NAME` is given.
 - [ ] **Run on partner data, confirm one excursion with a partner engineer**, and paste the report
   (hypothesis, p-adjusted, who confirmed) here. That closes P6.
 - [ ] Data agreement and access: partner-side read-only export (no equipment connection, no write
