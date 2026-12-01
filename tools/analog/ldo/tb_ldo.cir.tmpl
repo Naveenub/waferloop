@@ -40,5 +40,23 @@ ac dec 20 10 1e9
 let g = db(v(vout))
 let peaking_db = vecmax(g) - g[0]
 echo WL_MEAS_@NONCE@ peaking_db $&peaking_db
+* Phase margin from the loop gain. vref is the only AC source and enters the amp differentially with the
+* feedback node, so the error is vref - vfb and T = vfb / (vref - vfb), with no loop break. xu.vfb is the
+* subckt's internal feedback node, so the divider's own pole and the amp's input loading are included.
+* PM = 180 deg + phase(T) at the first 0 dB crossing, interpolated in dB. Fails closed (-180) if T is not
+* positive at the low end or never crosses 0 dB inside the sweep.
+let vfbn = v(xu.vfb)
+let tl = vfbn / (v(vref) - vfbn)
+let tdb = db(tl)
+let tph = 180 / pi * cph(tl)
+let npts = length(tdb)
+let ic = sum(tdb > 0)
+let ok = (ic > 0) * (ic < npts) * (real(tl[0]) > 0)
+let i1 = ic + (ic < 1) * (1 - ic)
+let i1 = i1 - (i1 > npts - 1) * (i1 - (npts - 1))
+let i0 = i1 - 1
+let fr = tdb[i0] / (tdb[i0] - tdb[i1])
+let pm_deg = ok * (180 + tph[i0] + fr * (tph[i1] - tph[i0])) + (1 - ok) * (-180)
+echo WL_MEAS_@NONCE@ pm_deg $&pm_deg
 .endc
 .end
