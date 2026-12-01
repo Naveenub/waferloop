@@ -40,6 +40,26 @@ def limits_from_baseline(x: np.ndarray) -> Limits:
     return Limits(cl=float(np.mean(x)), sigma=sigma)
 
 
+def vet_baseline(x: np.ndarray, drift_z: float = 3.0) -> list[str]:
+    """Phase I screen of a window assumed in control. Returns findings; empty means none found.
+
+    Deliberately narrow (3-sigma outlier, first-vs-second-half mean drift) so a clean window rarely
+    fails by chance. Passing is necessary, not sufficient: a human still vets the window.
+    """
+    x = np.asarray(x, dtype=float)
+    lim = limits_from_baseline(x)
+    findings = [
+        f"baseline point {h.index} is beyond 3 sigma ({x[h.index]:.4g})"
+        for h in evaluate(x, lim, ("WE1",))
+    ]
+    h = x.size // 2
+    se = lim.sigma * np.sqrt(1 / h + 1 / (x.size - h))
+    z = (np.mean(x[h:]) - np.mean(x[:h])) / se
+    if abs(z) > drift_z:
+        findings.append(f"baseline drifts: second-half mean differs from first by {z:+.1f} SE")
+    return findings
+
+
 def evaluate(x: np.ndarray, lim: Limits, rules: tuple[str, ...] = DEFAULT_RULES) -> list[RuleHit]:
     x = np.asarray(x, dtype=float)
     unknown = set(rules) - set(ALL_RULES)
