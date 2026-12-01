@@ -1,4 +1,5 @@
-# Real SKY130 spec: 45/45 pass on the host (ngspice 42, pinned PDK); not yet run through the sandboxed image.
+# Real SKY130 spec: 45/45 pass on the host (ngspice 42, SKY130 fd_pr models; not re-run on the pinned open_pdks build or the 
+# sandboxed image).
 block: ldo_1v2
 top: ldo
 netlist: ldo/ldo.spice
@@ -11,8 +12,8 @@ temps_c: [-40, 27, 125]
 vdds: [1.62, 1.8, 1.98]
 limits:
   vout_v: {min: 1.17, max: 1.23, unit: V}
-  load_reg_mv: {max: 50, unit: mV}   # 0.1 mA to 10 mA
+  load_reg_mv: {max: 25, unit: mV}   # 0.1 mA to 10 mA
   line_reg_mv_per_v: {max: 5, unit: mV/V}
-  iq_ua: {max: 50, unit: uA}
-  peaking_db: {max: 5, unit: dB}   # closed-loop vref->vout peaking, proxy for phase margin
+  iq_ua: {max: 40, unit: uA}
+  peaking_db: {max: 3, unit: dB}   # closed-loop vref->vout peaking, proxy for phase margin
 timeout_s: 300
