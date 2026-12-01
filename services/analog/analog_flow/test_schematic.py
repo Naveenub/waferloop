@@ -44,6 +44,21 @@ def test_committed_sch_matches_generator():
     assert (LDO / "ldo.sch").read_text() == gen_sch.build()
 
 
+def test_wires_connect_exactly_the_netlist_nets():
+    """No Xschem needed: wire/pin/label geometry alone reproduces ldo.spice's connectivity."""
+    import gen_sch
+
+    assert gen_sch.geometry_errors() == []
+
+
+def test_a_wiring_slip_is_caught(monkeypatch):
+    import gen_sch
+
+    # tie the vg wire into d1 and the geometry check must object
+    monkeypatch.setattr(gen_sch, "WIRES", [*gen_sch.WIRES, [(320, -20), (260, -40)]])
+    assert gen_sch.geometry_errors()
+
+
 @needs_xschem
 def test_xschem_netlist_equals_ldo_spice(tmp_path):
     subprocess.run(
