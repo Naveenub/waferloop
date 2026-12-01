@@ -45,7 +45,10 @@ gm. Cost: line regulation rises 3.4 -> 4.06 of 5 mV/V; going below L=0.3 um erod
 - [x] Forging: duplicate conflicting measurements become NaN (fail). The nonce is still readable in the deck, so the lint
   remains the real barrier.
 - [x] Image pins: the image's Magic and Netgen come from LibreLane 3.0.17 -> nix-eda 8f990fb: Magic 8.3.623, Netgen 1.5.316.
-  I tested with Magic 8.3.709 and Netgen 1.5.133.
+  I tested with Magic 8.3.709 and Netgen 1.5.133. Magic is now pinned (`MAGIC_VERSION=8.3.623`, from nix-eda's
+  `nix/magic.nix` at the locked rev) and the image build asserts it, refuses an apt Magic (8.3.105 segfaults on the sky130A
+  tech) and runs `images/magic-smoke.tcl` (gencell, GDS write/read, extract) on the baked sky130A. Not run yet: that
+  smoke on 8.3.623 (only 8.3.709 has been exercised on the host), so 8.3.623 stays unverified until `make image` passes.
 - [x] OpenRAM and its sky130 SRAM cells pinned in `images/tools.lock.env` and added to the Dockerfile.
 
 ## Open
