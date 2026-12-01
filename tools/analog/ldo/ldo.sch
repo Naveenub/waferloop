@@ -34,7 +34,7 @@ C {devices/lab_pin.sym} 20 230 0 0 {name=l_XM4_20_30 lab=vg}
 C {devices/lab_pin.sym} -20 200 0 0 {name=l_XM4_-20_0 lab=d1}
 C {devices/lab_pin.sym} 20 170 0 0 {name=l_XM4_20_-30 lab=vin}
 C {devices/lab_pin.sym} 20 200 0 0 {name=l_XM4_20_0 lab=vin}
-C {sky130_fd_pr/pfet_01v8.sym} 260 200 0 0 {name=MP L=0.5 W=20 nf=20 mult=60 model=pfet_01v8 spiceprefix=X}
+C {sky130_fd_pr/pfet_01v8.sym} 260 200 0 0 {name=MP L=0.3 W=20 nf=20 mult=60 model=pfet_01v8 spiceprefix=X}
 C {devices/lab_pin.sym} 280 230 0 0 {name=l_XMP_20_30 lab=vout}
 C {devices/lab_pin.sym} 240 200 0 0 {name=l_XMP_-20_0 lab=vg}
 C {devices/lab_pin.sym} 280 170 0 0 {name=l_XMP_20_-30 lab=vin}
