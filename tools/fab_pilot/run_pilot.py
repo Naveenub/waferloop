@@ -6,7 +6,9 @@
 
 `analyze` only reads DIR and writes the report (refuses to overwrite one). The excursion stays
 `hypotheses_ready` until `confirm` is run by a named human. Baseline wafers (the first
-`--baseline-n` by time) are assumed in control: a human must vet that against partner knowledge.
+`--baseline-n` by time) are assumed in control. They are screened automatically; if the screen
+finds anything, `analyze` refuses unless a named human passes `--baseline-vetted-by`. A clean screen
+is still recorded as pending human vetting: confirm the window against partner knowledge.
 """
 
 import argparse
@@ -28,6 +30,7 @@ def analyze(
     baseline_n: int = 50,
     sigma_k: float = 2.5,
     max_reject_rate: float = 0.05,
+    baseline_vetted_by: str | None = None,
 ) -> dict:
     sink = MemorySink()
     pi = ingest_partner_dir(data_dir, cfg, sink)
@@ -46,6 +49,13 @@ def analyze(
         raise ValueError("no <step>_tool columns: track.csv has no equipment/chamber")
 
     x = t[param].to_numpy()
+    vetter = (baseline_vetted_by or "").strip() or None
+    findings = spc.vet_baseline(x[:baseline_n])
+    if findings and not vetter:
+        raise ValueError(
+            "baseline window fails the in-control screen (a partner engineer must review it, "
+            f"then pass --baseline-vetted-by NAME): {findings}"
+        )
     lim = spc.limits_from_baseline(x[:baseline_n])
     hits = spc.evaluate(x[baseline_n:], lim)
     report: dict = {
@@ -59,6 +69,15 @@ def analyze(
             "param": param,
             "baseline_n": baseline_n,
             "sigma_k": sigma_k,
+        },
+        "baseline": {
+            "first_wafer": str(t["wafer_id"][0]),
+            "last_wafer": str(t["wafer_id"][baseline_n - 1]),
+            "first_ts": t["ts"][0].isoformat(),
+            "last_ts": t["ts"][baseline_n - 1].isoformat(),
+            "screen_findings": findings,
+            "vetted_by": vetter,
+            "status": "vetted_by_human" if vetter else "screen_passed_pending_human_vetting",
         },
         "spc": {"cl": lim.cl, "ucl": lim.ucl, "lcl": lim.lcl, "n_hits": len(hits)},
         "excursion": None,
@@ -101,6 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--units", type=Path, help="JSON {param: unit}; required with --wide")
     a.add_argument("--param", default="CD_nm")
     a.add_argument("--baseline-n", type=int, default=50)
+    a.add_argument("--baseline-vetted-by", help="name of the human who vetted the baseline window")
     a.add_argument("--out", type=Path, default=Path("excursion.json"))
     c = sub.add_parser("confirm")
     c.add_argument("--file", type=Path, required=True)
@@ -120,7 +140,8 @@ def main(argv: list[str] | None = None) -> int:
             wide_params=json.loads(args.wide.read_text()) if args.wide else {},
             units=json.loads(args.units.read_text()) if args.units else {},
         )
-        report = analyze(args.data, cfg, args.param, args.baseline_n)
+        report = analyze(args.data, cfg, args.param, args.baseline_n,
+                         baseline_vetted_by=args.baseline_vetted_by)
         with args.out.open("x") as f:  # never overwrite a report that may hold a human decision
             json.dump(report, f, indent=2)
     else:
