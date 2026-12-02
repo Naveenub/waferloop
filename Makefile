@@ -57,8 +57,10 @@ eval-spec: image
 	PYTHONPATH=.:services/design:mcp/eda python -m eval.spec_bench --suite eval/suites/p1_spec_to_rtl.yaml $(ARGS)
 eval-p1: image
 	@test -n "$$WL_GATEWAY_URL" || { echo "set WL_GATEWAY_URL for the with-LLM pass"; exit 2; }
-	-env -u WL_GATEWAY_URL python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --out eval_p1_nollm.json
-	-python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --out eval_p1_llm.json
+	@rm -f eval_p1_nollm.json eval_p1_llm.json
+	@# exit 1 = ran to completion but missed the gate (report written, still recorded); anything else is a real failure
+	env -u WL_GATEWAY_URL python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --out eval_p1_nollm.json || [ $$? -eq 1 ]
+	python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --out eval_p1_llm.json || [ $$? -eq 1 ]
 	python -m eval.p1_baseline --no-llm eval_p1_nollm.json --llm eval_p1_llm.json
 licence-check:
 	python -m tools.licence_gate $(if $(REQUIRE_SIGNOFF),--require-signoff)
