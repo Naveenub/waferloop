@@ -34,7 +34,7 @@ analog-gate:
 analog-gate-sky130: image
 	PYTHONPATH=.:services/analog python -m analog_flow.cli --spec tools/analog/ldo_sky130.yaml --runner docker
 sram-sky130: image
-	PYTHONPATH=.:services/analog python -m analog_flow.sram --name sram_16x16 --word-size 16 --num-words 16
+	PYTHONPATH=.:services/analog python -m analog_flow.sram --name sram_16x16 --word-size 16 --num-words 16 $(ARGS)
 fab-demo:
 	$(FABPATH) python -m tools.fab_demo.run_demo
 fab-demo-hsms:
