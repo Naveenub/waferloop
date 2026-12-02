@@ -1,0 +1,8 @@
+# SLO targets from README "DevOps and SRE targets". Window: 30 days.
+# The metrics below are the contract for the services to emit. apps/api is still a placeholder, so
+# none of them exist yet and these rules fire on nothing until the services land.
+slos:
+  - {name: api_latency, objective: "p95 < 500ms", metric: wl_api_request_duration_seconds}
+  - {name: workflow_start, objective: "p95 < 30s", metric: wl_workflow_start_seconds}
+  - {name: control_plane_availability, objective: "99.5%", metric: "up{job=\"wl-api\"}"}
+  - {name: flow_success_rate, objective: "tracked per PDK (no target set)", metric: wl_flow_runs_total}
