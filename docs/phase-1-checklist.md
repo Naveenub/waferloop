@@ -46,7 +46,7 @@ flow-tuner. Exit: 20 benchmark blocks, >= 70% reach DRC/LVS-clean GDS with no hu
 - [ ] Repeat that pass in the built image with the plugin LibreLane's closure ships (`plugin -i slang`, nix-eda pins rev
       446240c). The 0.62 pass above used a different yosys-slang rev and does not carry over to 446240c. If it passes
       unedited there, drop the `source_edits` entry from `p1_rtl_to_gds.yaml`
-- [ ] Synthesis and P&R of every block on every PDK; `python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml` (there        is no `make eval-p1` target) baseline without an LLM, then with one; record per-PDK rates in `docs/baseline.md`
+- [ ] Synthesis and P&R of every block on every PDK; `make eval-p1` (needs Docker, the built image and `WL_GATEWAY_URL` for        the second pass; it runs `eval.harness` once without and once with an LLM, then `eval.p1_baseline` writes the per-PDK        rates into `docs/baseline.md`; the recorder rejects a report whose `llm` flag does not match its arm). Not run yet:          needs the image build first
 - [x] Dont-use cells: LibreLane excludes some cells per PDK (`SYNTH_EXCLUDED_CELL_FILE`, `PNR_EXCLUDED_CELL_FILE`);
       P&R already applies them, but the backend's Yosys script mapped against the full liberty. `pdk.py` now carries each
       PDK's 3.0.17 list (sources and hashes in `pdk_excluded_cells.py`) and `synthesize` passes it as `-dont_use` to
