@@ -17,8 +17,7 @@ IHP SG13G2), plus fab-operations copilots (SPC, FDC, yield, excursions).
 ## Architecture
 
 This is the target architecture from the blueprint. What exists today is under [Status](#status) and
-[Layout](#layout). Not built yet: the web UI (`apps/web`), the Keycloak/OpenFGA/OPA identity stack, the
-Planner and Reviewer agents, and Kafka, ClickHouse, Argo and Kueue in the dev cluster.
+[Layout](#layout). Not built yet: the Next.js UI (`apps/web` is a static stopgap page), the Keycloak/OpenFGA/OPA identity stack, the Planner and Reviewer agents, and Kafka, ClickHouse, Argo and Kueue in the dev cluster.
 
 ```
  +---------------------------------------------------------------------------------+
@@ -133,13 +132,14 @@ yet. Tool output is treated as untrusted text.
 | P4 Analog and mixed | M8-11 | Xschem/ngspice flows, OpenRAM, layout assist | One analog block (bandgap or LDO) through sim and DRC/LVS |
 | P5 Hardening and GA | M10-14 | Multi-tenant, RBAC, audit, air-gap bundle, SLOs, docs | Pen test closed, DR drill passed, air-gapped install in under 1 day |
 | P6 Fab pilot | M12+ | Real fab or lab partner, read-only first | Partner data ingested, one excursion root-caused with human confirmation |
+| P7 API and UI | M12+ | Authenticated API and web UI over the design and fab planes | An authenticated user starts a design run and watches it from the browser |
 
 ## Status
 
 The pinned tool image (`make image`) has not been built yet, so no phase exit criterion that depends
 on real EDA results is met. Unit tests and eval gates use fakes or simulated data: they prove the
 plumbing and the gate arithmetic, not performance. The exception is the P4 LDO gate, which has run on
-real ngspice with the SKY130 models. `apps/api` is a placeholder and serves nothing yet.
+real ngspice with the SKY130 models. `apps/api` serves read-only repo status (PDKs, phase checklists) plus a static page; no design or fab endpoints yet.
 
 | Phase | State | Details |
 |---|---|---|
@@ -150,6 +150,7 @@ real ngspice with the SKY130 models. `apps/api` is a placeholder and serves noth
 | P4 Analog | LDO passes the 45-corner gate on real SKY130 models, on the host and through the sandboxed `DockerRunner` (on a stand-in image, not the pinned one); the LDO has no layout, so exit not met | `docs/phase-4-checklist.md` |
 | P5 Hardening and GA | Building blocks in and tested against stubs (OPA on fab MCP, audit log, RBAC, Avro/Apicurio, air-gap bundle, SLO rules, DR drill tool); nothing deployed, no pen test, no drill, exit not met | `docs/phase-5-checklist.md`, `docs/threat-model.md`, `docs/sandbox-policy.md` |
 | P6 Fab pilot | Path built and tested on simulator-generated partner-shaped CSVs; no real partner, exit not met | `docs/phase-6-checklist.md` |
+| P7 API and UI | Read-only status API and static page in; no auth, no design or fab endpoints, exit not met | `docs/phase-7-checklist.md` |
 
 ## Tool adapter contract
 
@@ -226,7 +227,7 @@ schema v0, 0002 `track_event.chamber`, 0003 RLS on the fab child tables, 0004 fo
   even the table owner is subject to the policies, and creates the non-owner `wl_app` role.
   `data/rls_guard.py` refuses a superuser, BYPASSRLS or unforced-owner connection. The other tables
   (`design`, `flow_run`, `approval`, ...) have no policies yet and are not granted to `wl_app`. Nothing
-  calls the guard yet, because `apps/api` is a placeholder.
+  calls the guard yet, because `apps/api` has no database connection yet.
 - **Kafka topics** (`data/kafka_topics.yaml`): `eqp.trace.raw`, `eqp.events`, `mes.track`,
   `metrology.results`, `agent.events`, `flow.events`. Records are JSON today (`KafkaSink`); Avro or
   Protobuf with an Apicurio schema registry is planned for P5.
@@ -373,7 +374,7 @@ run it as a module:
 
 ```
 LICENSE, THIRD_PARTY_NOTICES.md
-apps/api            FastAPI gateway placeholder: a docstring only, no endpoints (apps/web not started)
+apps/api            FastAPI gateway: read-only status endpoints (`make api`); apps/web: static page, no build
 services/           design (Temporal wrapper, RTL fix loop, gateway client), verify (signoff fixer, coverage,
                     formal, PPA sweep), fab-ingest, fab-analytics, analog (corner gate, SRAM, layout hints);
                     flow is empty
@@ -386,7 +387,7 @@ data/               schema_v0.sql, clickhouse_v0.sql, kafka_topics.yaml, Alembic
 infra/k3s           k3d/k3s dev cluster manifests (Postgres, SeaweedFS, Temporal, Qdrant, Langfuse, LiteLLM,
                     Prometheus, Grafana)
 images/             tool container Dockerfile, pinned tool versions, Magic smoke script
-docs/               ADR 001, phase checklists (P0-P4, P6), baseline, threat model, sandbox policy, runtime
+docs/               ADR 001, phase checklists (P0-P7), baseline, threat model, sandbox policy, runtime
                     escape review, legal/, standards/
 tools/              flows (per-block configs), baseline, analog (LDO, surrogate), fab_demo, fab_pilot,
                     sandbox smoke, licence gate
