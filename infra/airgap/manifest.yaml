@@ -1,0 +1,15 @@
+# Air-gap bundle contents. `digest: null` blocks `build` (refuses unpinned images) until pinned
+# with: docker pull <ref> && docker inspect --format '{{index .RepoDigests 0}}' <ref>
+# Models need a licence check before redistribution (README Risks). Models and the tool image are
+# not listed yet: add them with their sha256 once chosen.
+artifacts:
+  - {kind: image, ref: "postgres:16.4", file: postgres.tar, digest: null}
+  - {kind: image, ref: "qdrant/qdrant:v1.12.4", file: qdrant.tar, digest: null}
+  - {kind: image, ref: "temporalio/auto-setup:1.25.2", file: temporal.tar, digest: null}
+  - {kind: image, ref: "temporalio/ui:2.31.2", file: temporal-ui.tar, digest: null}
+  - {kind: image, ref: "chrislusf/seaweedfs:3.80", file: seaweedfs.tar, digest: null}
+  - {kind: image, ref: "ghcr.io/berriai/litellm:main-v1.55.3", file: litellm.tar, digest: null}
+  - {kind: image, ref: "langfuse/langfuse:2", file: langfuse.tar, digest: null}
+  - {kind: image, ref: "prom/prometheus:v2.55.0", file: prometheus.tar, digest: null}
+  - {kind: image, ref: "grafana/grafana:11.3.0", file: grafana.tar, digest: null}
+  - {kind: image, ref: "amazon/aws-cli:2.17.40", file: aws-cli.tar, digest: null}
