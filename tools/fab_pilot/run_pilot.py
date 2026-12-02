@@ -177,9 +177,9 @@ def main(argv: list[str] | None = None) -> int:
         try:
             report = confirm_file(args.file, args.user, None if args.reject else args.rank,
                                   conn, args.tenant_id)
-            finally:
-                if conn is not None:
-                    conn.close()
+        finally:
+            if conn is not None:
+                conn.close()
     print(json.dumps(report["excursion"], indent=2))
     return 0
 
