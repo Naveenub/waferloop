@@ -1,0 +1,49 @@
+# P5 checklist: hardening and GA (blueprint section 2)
+
+Exit: pen test closed, DR drill passed, air-gapped install in under 1 day.
+**Not met.** Nothing below has run against a real cluster, Keycloak, OpenFGA, OPA server,
+Apicurio or Postgres backup. Tests use stubs, local files and (where installed) the real `opa`
+and `promtool` binaries; they prove the code paths, not the deployment.
+
+## Done and tested
+- [x] OPA on the fab MCP server: `mcp/fab/policy/fab.rego` (default deny) + `mcp_fab/opa.py`.
+  Pinned identity AND OPA must both allow; OPA error, timeout or non-boolean denies; only argument
+  names go to OPA. `WL_OPA_REQUIRED=1` refuses to start without `WL_OPA_URL`. `policy/data.json`
+  is generated from `POLICY` and a test fails on drift. `opa test` and `opa eval` ran on OPA 1.4.2.
+  Also fixed: `mcp_fab/policy.py` had been committed as `mcp/eda/mcp_eda/policy.py`, so
+  `mcp_fab.server` could not import (two tests were failing).
+- [x] Audit log (`data/audit_log.py`): append-only, hash-chained JSONL, file lock, fsync. Detects
+  edit, delete, reorder, insert; tail truncation needs a saved `head()` anchor. Fab MCP decisions
+  are logged when `WL_AUDIT_PATH` is set (names and ids only, no argument values).
+- [x] RBAC (`data/authz.py`): Keycloak token verification (RS256/ES256 only, issuer, audience, exp,
+  `tenant_id` required), role -> permission map, tenant match, OpenFGA check that fails closed and
+  cannot widen a role. Config: `infra/auth/keycloak-realm.json`, `infra/auth/openfga-model.json`
+  (static checks only).
+- [x] Avro + Apicurio (`fab_ingest/avro_registry.py`): schemas generated from the pydantic models,
+  Confluent wire format, BACKWARD compatibility per subject, `AvroKafkaSink` (round-trip tested
+  with fastavro; the Kafka and Apicurio ends are stubbed).
+- [x] Air-gap bundle (`tools/airgap/bundle.py`, `infra/airgap/manifest.yaml`): build refuses
+  unpinned images and missing files; `verify` catches tamper, missing and extra files.
+- [x] SLOs (`infra/slo/`): definitions and Prometheus rules; `promtool check rules` passes.
+- [x] DR drill tool (`tools/dr/restore_drill.py`): dump, restore to scratch, exact row-count
+  compare, RTO check, report never overwritten. Logic tested with fakes.
+- [x] Pen test scope and rules of engagement: `docs/pentest-scope.md`.
+
+## Open
+- [ ] **Deploy and wire**: Keycloak, OpenFGA (load the model, write tuples), OPA, Apicurio in
+  `infra/k3s`; `apps/api` is still a placeholder, so nothing calls `verify_token`/`authorize`.
+  Run the realm and model against the real servers (not yet loaded anywhere).
+- [ ] OPA for the EDA MCP server and agent graphs (`mcp_eda`, `agents/policy.py`): still in-process.
+- [ ] Audit log: ship to Postgres/object storage with object lock, schedule the anchor, add
+  approvals and data-access events (only MCP fab calls are logged today).
+- [ ] Avro: models for `agent.events` and `flow.events`; consumers still read JSON; switch the
+  deployment from `KafkaSink` to `AvroKafkaSink`.
+- [ ] Air-gap: pin digests, add the tool image and models (licence check), write the install
+  script, then time a clean install. Target is under 1 day.
+- [ ] SLOs: services must emit the metrics in `infra/slo/slos.yaml`; mount the rules in Prometheus;
+  Alertmanager routing.
+- [ ] DR: Postgres HA + PITR (CloudNativePG/pgBackRest), S3 replication, decide the RTO/RPO
+  (the drill has no default RTO on purpose), run the drill and paste the report here.
+- [ ] Pen test: engage a tester, run `docs/pentest-scope.md`, fix and retest every finding.
+- [ ] Multi-tenant: per-tenant namespaces, network policy, buckets, vector collections, keys.
+- [ ] GA docs.
