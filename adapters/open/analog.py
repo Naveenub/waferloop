@@ -22,6 +22,7 @@ PDK = "/opt/pdk/sky130A"
 MAGICRC = f"{PDK}/libs.tech/magic/sky130A.magicrc"
 NETGEN_SETUP = f"{PDK}/libs.tech/netgen/sky130A_setup.tcl"
 XSCHEMRC = f"{PDK}/libs.tech/xschem/xschemrc"
+_SRAM_DRC_TOTAL = re.compile(r"Total DRC errors found:\s*(\d+)")
 _CELL = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]{0,127}$")
 MAX_BYTES = 64 * 1024 * 1024
 MAX_VIOLATIONS = 200
@@ -54,6 +55,9 @@ class LvsCfg(BaseModel):
 class OpenRamRun(BaseModel):
     model_config = ConfigDict(extra="forbid")
     timeout_s: int = Field(default=3600, ge=60, le=14400)
+    signoff: bool = (
+        False  # also run OpenRAM's own DRC/LVS scripts (config needs check_lvsdrc = True)
+    )
 
 
 def _stage(job: Path, src: str, name: str) -> Path | None:
@@ -94,9 +98,7 @@ class AnalogBackend(OpenBackend):
                 status="fail",
                 exit_code=out.exit_code,
                 artifacts=art,
-                violations=[
-                    {"kind": "tamper", "severity": "error", "message": ", ".join(tamper)}
-                ],
+                violations=[{"kind": "tamper", "severity": "error", "message": ", ".join(tamper)}],
                 log_uri=art["log"],
                 tool_version="ngspice",
             )
@@ -289,6 +291,8 @@ class AnalogBackend(OpenBackend):
             if found := sorted((job / "out").glob(pat)):
                 art[kind] = found[0].as_uri()
         ok = out.exit_code == 0 and "gds" in art
+        if ok and c.signoff:
+            return self._sram_signoff(job, art, c.timeout_s, out.exit_code)
         return StageResult(
             status="ok" if ok else ("error" if out.exit_code in _INFRA_EXITS else "fail"),
             exit_code=out.exit_code,
@@ -298,4 +302,63 @@ class AnalogBackend(OpenBackend):
             if ok
             else [{"kind": "tool_error", "severity": "error", "message": "no macro produced"}],
             tool_version="openram",
+        )
+
+    def _sram_signoff(self, job: Path, art: dict, timeout_s: int, exit_code: int) -> StageResult:
+        """Run the DRC/LVS scripts OpenRAM wrote next to the macro (`check_lvsdrc = True`).
+
+        These are OpenRAM's own flow (PDK magicrc and netgen setup, bitcells as blackbox cells), not
+        the stock `drc(full)` deck of `drc()`. A missing script, log line or report is never clean.
+        """
+        out_dir = job / "out"
+        name = Path(art["gds"]).stem
+        base = {
+            "exit_code": exit_code,
+            "artifacts": art,
+            "log_uri": art["log"],
+            "tool_version": "openram",
+        }
+
+        def fail(kind: str, msg: str, status: str = "error") -> StageResult:
+            return StageResult(
+                status=status,
+                violations=[{"kind": kind, "severity": "error", "message": msg}],
+                **base,
+            )
+
+        if not all((out_dir / f"run_{s}.sh").is_file() for s in ("ext", "drc", "lvs")):
+            return fail(
+                "tool_error", "OpenRAM wrote no DRC/LVS scripts (config needs check_lvsdrc = True)"
+            )
+        steps = (
+            ("sram_drc.log", "sh ./run_ext.sh && sh ./run_drc.sh"),
+            ("sram_lvs.log", "sh ./run_lvs.sh"),
+        )
+        for log_name, cmd in steps:
+            r = self.runner.run(
+                ["ll", "sh", "-c", f"cd /work/out && {cmd}"], job, timeout_s, log_name
+            )
+            art[log_name.removesuffix(".log")] = (job / log_name).as_uri()
+            if r.timed_out or r.exit_code != 0:
+                return fail(
+                    "tool_error", f"{log_name.split('.')[0]} did not complete (exit {r.exit_code})"
+                )
+        totals = _SRAM_DRC_TOTAL.findall(_read(job / "sram_drc.log"))
+        report = _read(out_dir / f"{name}.lvs.report")
+        if not totals or not report:
+            return fail("tool_error", "no DRC total or LVS report from OpenRAM's scripts")
+        art["lvs_report"] = (out_dir / f"{name}.lvs.report").as_uri()
+        drc, match = int(totals[-1]), parse_netgen_lvs(report)
+        viol = []
+        if drc:
+            viol.append(
+                {"kind": "drc", "severity": "error", "message": f"{drc} DRC errors (OpenRAM Magic)"}
+            )
+        if not match:
+            viol.append({"kind": "lvs", "severity": "error", "message": "netlists do not match"})
+        return StageResult(
+            status="ok" if not viol else "fail",
+            metrics={"sram_drc_count": float(drc), "sram_lvs_match": 1.0 if match else 0.0},
+            violations=viol,
+            **base,
         )
