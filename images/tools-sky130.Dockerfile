@@ -27,8 +27,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 python3-numpy python3-scipy python3-sklearn make \
     && rm -rf /var/lib/apt/lists/*
 
+# /opt itself stays root-owned, so the build-time records below are pre-created and handed to runner; without this the
+# `> /opt/pdk-liberty.txt`, `> /opt/ll-env.sh` etc. redirections fail with "Permission denied" as the non-root build user.
 RUN useradd -m -u 10001 runner && mkdir -m 0755 /nix /opt/pdk /opt/librelane /opt/openram \
+    && touch /opt/pdk-liberty.txt /opt/ll-env.sh /opt/tool-versions.txt /opt/formal-paths.txt \
     && chown runner /nix /opt/pdk /opt/librelane /opt/openram \
+         /opt/pdk-liberty.txt /opt/ll-env.sh /opt/tool-versions.txt /opt/formal-paths.txt \
     && chmod 0755 /home/runner
 USER runner
 WORKDIR /home/runner
@@ -86,7 +90,7 @@ RUN test -n "${MAGIC_VERSION}" \
       case "$(command -v magic)" in /nix/store/*) ;; *) echo "magic resolves to $(command -v magic), not the Nix closure" >&2; exit 1;; esac; \
       d="$(mktemp -d)"; cd "$d"; \
       magic -dnull -noconsole -rcfile /opt/pdk/sky130A/libs.tech/magic/sky130A.magicrc /opt/magic-smoke.tcl > smoke.log 2>&1 \
-        || { cat smoke.log >&2; echo "Magic failed on the sky130A tech (exit $?; 139 = segfault)" >&2; exit 1; }; \
+        || { rc=$?; cat smoke.log >&2; echo "Magic failed on the sky130A tech (exit $rc; 139 = segfault)" >&2; exit 1; }; \
       grep -q MAGIC_SMOKE_OK smoke.log || { cat smoke.log >&2; echo "Magic smoke did not finish" >&2; exit 1; }; \
       test -s smoke.gds && test -s smoke.spice'
 
