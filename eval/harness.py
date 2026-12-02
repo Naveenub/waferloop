@@ -170,6 +170,8 @@ def run(
             report.results.append(r)
             print(f"{p:10} {b['name']:18} clean={r.clean!s:5} {r.stop_reason}", flush=True)
     s = report.summary()
+    fixer = getattr(runner, "fixer", None)
+    s["llm"] = fixer is not None and type(fixer).__name__ != "NullFixer"
     ok = report.passes(cfg["gds_clean_threshold"])
     partial = bool(only_blocks or only_pdks) or len(blocks) != len(cfg["blocks"])
     s.update(
