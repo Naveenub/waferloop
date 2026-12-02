@@ -1,6 +1,7 @@
 """P6 pilot: partner CSV export (read-only) -> SPC -> excursion hypotheses -> human confirmation.
 
-    python -m tools.fab_pilot.run_pilot analyze --data DIR --tenant-id UUID [--tz Asia/Kolkata]
+    PYTHONPATH=.:data:services/fab-ingest:services/fab-analytics \
+        python -m tools.fab_pilot.run_pilot analyze --data DIR --tenant-id UUID [--tz Asia/Kolkata]
     python -m tools.fab_pilot.run_pilot confirm --file excursion.json --user NAME \
         (--rank N | --reject)
 
