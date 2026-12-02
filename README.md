@@ -17,7 +17,7 @@ IHP SG13G2), plus fab-operations copilots (SPC, FDC, yield, excursions).
 ## Architecture
 
 This is the target architecture from the blueprint. What exists today is under [Status](#status) and
-[Layout](#layout). Not built yet: the Next.js UI (`apps/web` is a static stopgap page), the Keycloak/OpenFGA/OPA identity stack, the Planner and Reviewer agents, and Kafka, ClickHouse, Argo and Kueue in the dev cluster.
+[Layout](#layout). Not built yet: the Next.js UI (`apps/web` is a static stopgap page), deployment of the Keycloak/OpenFGA/OPA identity stack (config and code exist, nothing is deployed or called by the API), the Planner and Reviewer agents, and Kafka, ClickHouse, Argo and Kueue in the dev cluster.
 
 ```
  +---------------------------------------------------------------------------------+
@@ -295,9 +295,14 @@ SG13G2 PDKs. KLayout only runs inside LibreLane's own signoff steps.
   allowlists and call caps (`agents/policy.py`, enforced by the EDA and fab MCP servers, one server per
   agent via `WL_MCP_AGENT`); forced Postgres RLS on 12 tables with the non-owner `wl_app` role and a
   startup guard; ClickHouse per-tenant row policies; mutual TLS around HSMS; `make licence-check` and the
-  secsgem LGPL boundary. Not built yet: Keycloak, OpenFGA and OPA, OpenBao, SBOM/cosign/Trivy gating, an
-  audit-log writer, per-tenant disk quotas, and a recorded gVisor/Kata smoke run.
-
+  secsgem LGPL boundary. Built and tested against stubs only, not deployed or run for real: Keycloak realm
+  and token verification, OpenFGA model and checks (`data/authz.py`, `infra/auth/`), OPA on the fab MCP
+  server, the hash-chained audit log (`data/audit_log.py`; only fab MCP calls are logged), the air-gap
+  bundle (`tools/airgap/`), SLO rules (`infra/slo/`), the DR restore drill (`tools/dr/`), and the pen
+  test scope (`docs/pentest-scope.md`; no test has been run). Not built yet: OpenBao,
+  SBOM/cosign/Trivy gating, per-tenant disk quotas, and a recorded gVisor/Kata smoke run. See
+  `docs/phase-5-checklist.md`.
+  
 ## DevOps and SRE targets
 
 - **Environments:** local (kind or k3d), dev, staging, prod, air-gap bundle.
