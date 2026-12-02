@@ -18,7 +18,9 @@ orch = ["dagster>=1.8"]
 temporal = ["temporalio>=1.7"]
 kafka = ["confluent-kafka>=2.5"]
 secs = ["secsgem>=0.3"]
-all = ["waferloop[dev,mcp,data,flow,fab,cnn,vec,olap,orch,temporal,kafka,secs]"]
+avro = ["fastavro>=1.9"]
+auth = ["pyjwt[crypto]>=2.8"]
+all = ["waferloop[dev,mcp,data,flow,fab,cnn,vec,olap,orch,temporal,kafka,secs,avro,auth]"]
 
 [build-system]
 requires = ["setuptools>=69"]
@@ -39,7 +41,7 @@ select = ["E", "F", "I", "UP", "B"]
 testpaths = [
   "adapters", "eval", "mcp/eda", "mcp/fab", "data", "services/design",
   "services/fab-ingest", "services/fab-analytics", "agents", "tools",
-  "services/analog",
+  "services/analog", "infra",
 ]
 pythonpath = [
   ".", "mcp/eda", "mcp/fab", "services/design", "services/fab-ingest", "services/fab-analytics",
