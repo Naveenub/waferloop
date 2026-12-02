@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>waferloop</title>
+<style>
+  :root{--bg:#fff;--fg:#1a1a1a;--mut:#666;--line:#ddd;--ok:#1a7f37;--open:#9a6700}
+  @media (prefers-color-scheme:dark){:root{--bg:#111;--fg:#eee;--mut:#999;--line:#333;--ok:#3fb950;--open:#d29922}}
+  body{margin:0 auto;max-width:56rem;padding:1rem 16px;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+  h1{font-size:1.4rem;margin:.5rem 0}
+  h2{font-size:1.1rem;margin:1.5rem 0 .5rem}
+  .mut{color:var(--mut)}
+  details{border:1px solid var(--line);border-radius:6px;margin:.5rem 0;padding:.5rem .75rem}
+  summary{cursor:pointer}
+  ul{list-style:none;padding:0;margin:.5rem 0 0}
+  li{padding:.2rem 0;overflow-wrap:anywhere}
+  .done{color:var(--ok)} .open{color:var(--open)}
+</style>
+</head>
+<body>
+<h1>waferloop</h1>
+<p class="mut">Spec to verified GDSII on open PDKs, plus fab copilots.</p>
+<h2>PDKs</h2>
+<p id="pdks" class="mut">Loading…</p>
+<h2>Phase checklists</h2>
+<div id="lists" class="mut">Loading…</div>
+<script>
+const el = (tag, text, cls) => {
+  const n = document.createElement(tag);
+  n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+};
+const get = async (u) => {
+  const r = await fetch(u);
+  if (!r.ok) throw new Error(u + " " + r.status);
+  return r.json();
+};
+get("/v1/pdks").then((p) => {
+  document.getElementById("pdks").textContent = p.map((x) => x.key).join(", ");
+}).catch((e) => { document.getElementById("pdks").textContent = String(e); });
+get("/v1/checklists").then((cs) => {
+  const box = document.getElementById("lists");
+  box.textContent = "";
+  for (const c of cs) {
+    const d = document.createElement("details");
+    d.appendChild(el("summary", `${c.phase}: ${c.done} done, ${c.open} open. ${c.title}`));
+    const ul = document.createElement("ul");
+    for (const i of c.items) ul.appendChild(el("li", (i.done ? "[x] " : "[ ] ") + i.text, i.done ? "done" : "open"));
+    d.appendChild(ul);
+    box.appendChild(d);
+  }
+}).catch((e) => { document.getElementById("lists").textContent = String(e); });
+</script>
+</body>
+</html>
