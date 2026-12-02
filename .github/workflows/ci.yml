@@ -23,7 +23,7 @@ jobs:
       - run: make fab-eval
   sandbox-smoke:
     # Real containers, runc only (docs/sandbox-policy.md). Uses the pinned base image: the probes
-    # need only sh + coreutils. The gVisor/Kata pass is manual (docs/runtime-escape-review.md).
+    # need only sh  coreutils. The gVisor pass is the `sandbox-gvisor` job; Kata stays manual (docs/runtime-escape-review.md).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,3 +41,54 @@ jobs:
           curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
           sudo mv kubeconform /usr/local/bin/
       - run: make infra-validate
+  k3s-cluster:
+    # Real k3s (k3d) cluster: apply the manifests, wait for rollouts, probe every service, run migrations.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -e ".[all]"
+      - name: install k3d
+        run: curl -fsSL https://raw.githubusercontent.com/k3d-io/k3d/v5.7.4/install.sh | TAG=v5.7.4 bash
+      - run: make cluster-up
+      - run: make infra-apply
+      - run: make infra-smoke
+      - run: make db-migrate
+      - name: dump state on failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide
+          kubectl get events -A --sort-by=.lastTimestamp | tail -n 80
+      - run: make cluster-down
+        if: always()
+  sandbox-gvisor:
+    # Multi-tenant policy on a real gVisor runtime (docs/runtime-escape-review.md). Versions are printed
+    # into the log so the run can be cited as the sign-off record.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install pytest
+      - name: install gVisor (runsc) and register with Docker
+        run: |
+          set -euo pipefail
+          arch=$(uname -m)
+          base=https://storage.googleapis.com/gvisor/releases/release/latest/${arch}
+          curl -fsSL -o runsc ${base}/runsc
+          curl -fsSL -o runsc.sha512 ${base}/runsc.sha512
+          sha512sum -c runsc.sha512
+          sudo install -m 0755 runsc /usr/local/bin/runsc
+          sudo runsc install
+          sudo systemctl restart docker
+      - run: docker pull -q ubuntu:24.04
+      - name: record versions
+        run: |
+          uname -r
+          docker --version
+          runsc --version
+          docker info --format '{{json .Runtimes}}'
+      - run: WL_SMOKE_IMAGE=ubuntu:24.04 WAFERLOOP_TENANCY=multi WAFERLOOP_SANDBOX_RUNTIME=runsc make sandbox-smoke
