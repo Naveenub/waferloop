@@ -180,4 +180,4 @@ def test_mutation_of_an_unchanged_testbench_is_scored_once(tmp_path):
 
 def test_no_mutation_score_without_a_passing_seed(tmp_path):
     r = go_mut(FakeSim(seed_fails=True), Writer(), tmp_path, mutation_max=3)
-+    assert r["outcome"] == "seed_failed" and r["mutation"] is None
+    assert r["outcome"] == "seed_failed" and r["mutation"] is None
