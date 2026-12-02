@@ -17,9 +17,14 @@ from pathlib import Path
 BEGIN, END = "<!-- p1-baseline:begin -->", "<!-- p1-baseline:end -->"
 
 
-def load(path: Path) -> dict:
+def load(path: Path, llm: bool = False) -> dict:
     doc = json.loads(path.read_text())
     s, results = doc["summary"], doc["results"]
+    if s.get("llm") is not llm:
+        state = {True: "an LLM", False: "no LLM"}
+        got = state.get(s.get("llm"), "an unknown LLM state (old report)")
+        want = "with" if llm else "without"
+        raise ValueError(f"{path}: expected a run {want} an LLM, report says {got}")
     if s.get("partial"):
         raise ValueError(f"{path}: partial run (--block/--pdk filter); refusing to record")
     if s["runs"] != len(results) or not results:
@@ -70,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--md", type=Path, default=Path("docs/baseline.md"))
     a = ap.parse_args(argv)
     try:
-        block = render(load(a.no_llm), load(a.llm) if a.llm else None)
+        block = render(load(a.no_llm), load(a.llm, llm=True) if a.llm else None)
         a.md.write_text(update(a.md.read_text(), block))
     except (ValueError, KeyError, OSError) as e:
         print(f"p1_baseline: {e}", file=sys.stderr)
