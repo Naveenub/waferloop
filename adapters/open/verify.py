@@ -83,6 +83,9 @@ class VerifyStages:
                 "[options]",
                 f"mode {c.mode}",
                 f"depth {c.depth}",
+                # abc pdr counterexamples are converted to traces with an SMT solver; sby's default
+                # (yices) is not in the image, z3 is (a real run died with "yices-smt2 not found").
+                "aigsmt z3",
                 "",
                 "[engines]",
                 _ENGINES[c.engine],
@@ -182,16 +185,34 @@ class VerifyStages:
         if bad:
             return bad
         # Everything interpolated is validated (tb_top) or generated (staged paths).
+        # --binary's generated main() does not write coverage.dat in Verilator 5.020 (checked on a real
+        # run), so own the main: run to $finish, then write coverage explicitly. tb_top is IDENT-checked.
+        (job / "main.cpp").write_text(
+            f'#include "V{c.tb_top}.h"\n#include <memory>\n'
+            "int main(int argc, char** argv) {\n"
+            "  const std::unique_ptr<VerilatedContext> ctx{new VerilatedContext};\n"
+            "  ctx->commandArgs(argc, argv);\n"
+            f"  const std::unique_ptr<V{c.tb_top}> top{{new V{c.tb_top}{{ctx.get()}}}};\n"
+            "  while (!ctx->gotFinish()) {\n"
+            "    top->eval();\n"
+            "    if (!top->eventsPending()) break;\n"
+            "    ctx->time(top->nextTimeSlot());\n"
+            "  }\n"
+            "  top->final();\n"
+            '  ctx->coveragep()->write("coverage.dat");\n'
+            "  return ctx->gotError() ? 1 : 0;\n"
+            "}\n"
+        )
         (job / "sim.sh").write_text(
             "\n".join(
                 [
                     "cd /work",
                     'echo "== WL_BUILD =="',
-                    "verilator --binary --timing --assert --coverage -Wno-fatal"
-                    f" --top-module {c.tb_top} -Mdir obj_dir -o sim {' '.join(src + tbf)}"
+                    "verilator --cc --exe --build --timing --assert --coverage -Wno-fatal"
+                    f" --top-module {c.tb_top} -Mdir obj_dir -o sim main.cpp {' '.join(src + tbf)}"
                     ' || { rc=$?; echo "== WL_BUILD_FAILED:$rc =="; exit $rc; }',
                     'echo "== WL_RUN =="',
-                    "./obj_dir/sim +verilator+coverage+file+/work/coverage.dat",
+                    "./obj_dir/sim",  # main.cpp writes coverage.dat into cwd
                     "rc=$?",
                     'echo "== WL_RUN_EXIT:$rc =="',
                     "[ -f coverage.dat ] && verilator_coverage --write-info coverage.info"
