@@ -23,7 +23,7 @@ jobs:
       - run: make fab-eval
   sandbox-smoke:
     # Real containers, runc only (docs/sandbox-policy.md). Uses the pinned base image: the probes
-    # need only sh  coreutils. The gVisor pass is the `sandbox-gvisor` job; Kata stays manual (docs/runtime-escape-review.md).
+    # need only sh and coreutils. The gVisor pass is the `sandbox-gvisor` job; Kata stays manual (docs/runtime-escape-review.md).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
