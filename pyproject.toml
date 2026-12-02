@@ -20,7 +20,8 @@ kafka = ["confluent-kafka>=2.5"]
 secs = ["secsgem>=0.3"]
 avro = ["fastavro>=1.9"]
 auth = ["pyjwt[crypto]>=2.8"]
-all = ["waferloop[dev,mcp,data,flow,fab,cnn,vec,olap,orch,temporal,kafka,secs,avro,auth]"]
+api = ["fastapi>=0.115", "uvicorn>=0.30", "httpx>=0.27"]
+all = ["waferloop[dev,mcp,data,flow,fab,cnn,vec,olap,orch,temporal,kafka,secs,avro,auth,api]"]
 
 [build-system]
 requires = ["setuptools>=69"]
@@ -41,7 +42,7 @@ select = ["E", "F", "I", "UP", "B"]
 testpaths = [
   "adapters", "eval", "mcp/eda", "mcp/fab", "data", "services/design",
   "services/fab-ingest", "services/fab-analytics", "agents", "tools",
-  "services/analog", "infra",
+  "services/analog", "infra", "apps",
 ]
 pythonpath = [
   ".", "mcp/eda", "mcp/fab", "services/design", "services/fab-ingest", "services/fab-analytics",
