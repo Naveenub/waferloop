@@ -31,7 +31,7 @@ and `promtool` binaries; they prove the code paths, not the deployment.
 
 ## Open
 - [ ] **Deploy and wire**: Keycloak, OpenFGA (load the model, write tuples), OPA, Apicurio in
-  `infra/k3s`; `apps/api` is still a placeholder, so nothing calls `verify_token`/`authorize`.
+  `infra/k3s`; `apps/api` has no auth or database yet (P7), so nothing calls `verify_token`/`authorize`.
   Run the realm and model against the real servers (not yet loaded anywhere).
 - [ ] OPA for the EDA MCP server and agent graphs (`mcp_eda`, `agents/policy.py`): still in-process.
 - [ ] Audit log: ship to Postgres/object storage with object lock, schedule the anchor, add
