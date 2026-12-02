@@ -307,8 +307,8 @@ SG13G2 PDKs. KLayout only runs inside LibreLane's own signoff steps.
   99.5% control-plane availability.
 - **Capacity:** CPU-heavy P&R on Kueue batch pools; GPUs only for vLLM and training; KEDA autoscaling.
 - **DR:** Postgres PITR, S3 replication, quarterly restore drill.
-- **Today:** `.github/workflows/ci.yml` has three jobs (`python`, `sandbox-smoke` on runc, `infra`
-  manifest validation), and the only environment is the local k3d dev cluster in `infra/k3s`.
+- **Today:** `.github/workflows/ci.yml` has five jobs (`python`, `sandbox-smoke` on runc, `infra`
+  manifest validation, `k3s-cluster` on a real k3d cluster, `sandbox-gvisor` on runsc), and the only environment is the       local k3d dev cluster in `infra/k3s`.
 
 ## Risks
 
