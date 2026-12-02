@@ -1,0 +1,41 @@
+"""Static checks on the Keycloak realm and OpenFGA model (neither server is run here)."""
+
+import json
+from pathlib import Path
+
+from authz import ROLE_PERMISSIONS
+
+HERE = Path(__file__).parent
+
+
+def test_realm_roles_match_authz_roles():
+    realm = json.loads((HERE / "keycloak-realm.json").read_text())
+    assert {r["name"] for r in realm["roles"]["realm"]} == set(ROLE_PERMISSIONS)
+    client = realm["clients"][0]
+    assert not client["publicClient"] and not client["implicitFlowEnabled"]
+    assert not client["directAccessGrantsEnabled"] and realm["sslRequired"] == "all"
+    assert {"tenant_id", "audience"} <= {m["name"] for m in client["protocolMappers"]}
+
+
+def _refs(node):
+    if isinstance(node, dict):
+        if "computedUserset" in node and "relation" in node["computedUserset"]:
+            yield node["computedUserset"]["relation"]
+        for v in node.values():
+            yield from _refs(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _refs(v)
+
+
+def test_openfga_model_references_resolve():
+    model = json.loads((HERE / "openfga-model.json").read_text())
+    assert model["schema_version"] == "1.1"
+    types = {t["type"]: t for t in model["type_definitions"]}
+    for t in types.values():
+        rels = t.get("relations", {})
+        for r, d in rels.items():
+            assert all(ref in rels or ref in types["tenant"]["relations"] for ref in _refs(d)), r
+            if d == {"this": {}}:  # directly assignable: needs its type restriction
+                assert r in t["metadata"]["relations"]
+    assert {"can_view", "can_edit", "can_approve"} <= set(types["project"]["relations"])
