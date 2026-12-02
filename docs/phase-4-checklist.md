@@ -65,8 +65,16 @@ gm. Cost: line regulation rises 3.4 -> 4.06 of 5 mV/V; going below L=0.3 um erod
   `flatten`, `m2contact`/`m3contact`, `port make`. Closes when `test_ldo_layout_is_drc_and_lvs_clean` (skips without
   Magic/Netgen/PDK) passes on the pinned image; expect the first real run to need fixes to those assumptions.
 - [ ] **SRAM macro signoff**: stock sky130A Magic DRC reports 190,500 violations and LVS says "do not match" (layout
-  `special_nfet_01v8` vs reference `nfet_01v8`). Those are the SRAM cells' known exceptions; OpenRAM's own DRC/LVS decks
-  are not wired.
+  `special_nfet_01v8` vs reference `nfet_01v8`). Those are the SRAM cells' known exceptions, so the stock deck is not a
+  signoff number for a macro. Wired, **not run on real tools**: `compile_sram(..., signoff=True)` /
+  `python -m analog_flow.sram ... --signoff` set `check_lvsdrc = True`, which makes OpenRAM write `run_ext.sh`,
+  `run_drc.sh`, `run_lvs.sh` (it never runs them for the top macro); `AnalogBackend.openram` then runs them in the
+  sandbox and returns `sram_drc_count` / `sram_lvs_match`, ok only at 0 and a unique match (a missing script, DRC
+  total or LVS report is `error`). Read from OpenRAM 1.2.50's source: for sky130 these are Magic + Netgen with the
+  PDK `sky130A.magicrc` / `setup.tcl` and the bitcells as blackbox cells; the KLayout `.lydrc`/`.lylvs` decks in
+  `technology/sky130/tech` are switched off there (`use_klayout = False`). Closes when `make sram-sky130 ARGS=--signoff`
+  on the pinned image reports a DRC count of 0 and an LVS match. Unknown until then: both results, and whether the
+  scripts run under `--read-only` (they write `.mag` files into `/work/out`).
 - [ ] **Pinned image build**: `make image` and `make analog-gate-sky130` on the real image (LibreLane nix closure,
   open_pdks 8afc834 via ciel) have not been run; the stand-in above is not that image. Still unbuilt: the nix/LibreLane
   layers, the OpenRAM clone and `sky130-install`, and `ll env ... /usr/bin/python3` for OpenRAM (a guess about the frozen
