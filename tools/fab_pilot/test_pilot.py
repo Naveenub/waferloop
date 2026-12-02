@@ -228,3 +228,52 @@ def test_failed_db_write_leaves_file_undecided_and_persist_needs_agreement(tmp_p
     with pytest.raises(ValueError, match="already decided"):
         confirm_file(out, "j.doe", 0, _FakeDb([1, 0]), TENANT_ID)
     assert json.loads(out.read_text())["excursion"]["confirmed_by"] is None
+
+
+class _GuardCur:
+    def __init__(self, superuser):
+        self.superuser, self.rows = superuser, []
+
+    def execute(self, sql, params=None):
+        from rls_guard import RLS_TABLES
+
+        if "pg_roles" in sql:
+            self.rows = [(self.superuser, False, "wl_app")]
+        else:
+            self.rows = [(t, True, True, False) for t in RLS_TABLES]
+
+    def fetchone(self):
+        return self.rows[0]
+
+    def fetchall(self):
+        return self.rows
+
+
+class _GuardConn:
+    def __init__(self, superuser):
+        self.superuser, self.closed = superuser, False
+
+    def cursor(self):
+        return _GuardCur(self.superuser)
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.mark.parametrize("superuser", [True, False])
+def test_connect_runs_the_rls_guard(monkeypatch, superuser):
+    import sys
+    import types
+
+    from rls_guard import RlsNotEnforced
+    from tools.fab_pilot import persist
+
+    conn = _GuardConn(superuser)
+    stub = types.SimpleNamespace(connect=lambda url, autocommit: conn)
+    monkeypatch.setitem(sys.modules, "psycopg", stub)
+    if superuser:
+        with pytest.raises(RlsNotEnforced, match="superuser"):
+            persist.connect("postgresql://x")
+        assert conn.closed
+    else:
+        assert persist.connect("postgresql://x") is conn and not conn.closed
