@@ -38,9 +38,14 @@ flow-tuner. Exit: 20 benchmark blocks, >= 70% reach DRC/LVS-clean GDS with no hu
 - [x] Yosys version inside LibreLane 3.0.17's closure: 0.62 (flake.nix pins nix-eda 6.11.0, whose yosys.nix defaults to the
       v0.62 release; no override). Read from upstream sources, image not built; `make image` now fails if `yosys -V`
       differs (`YOSYS_VERSION` in `tools.lock.env`)
-- [ ] Re-run the ibex `read_slang` + `hierarchy -check; proc; flatten; check` pass on Yosys 0.62 with the yosys-slang
-      plugin (`plugin -i slang`; the closure ships it, nix-eda pins rev 446240c). The 0.71 pass above used built-in
-      slang and does not carry over, including the `ibex_top.sv` `source_edits` entry
+- [x] Re-run the ibex `read_slang` + `hierarchy -check; proc; flatten; check` pass on Yosys 0.62 (2026-12-02, YoWASP
+      Yosys 0.62 git 7326bb7d6, built-in yosys-slang 05dc50c, `-j 1` because the wasm build cannot spawn threads): same
+      file list, include dirs, `-DSYNTHESIS` and shim as the suite, 0 errors, 0 warnings, 0 check problems. It passes both
+      with and without the `ibex_top.sv` `source_edits` entry, so on this slang rev the edit is not needed; it stays pinned
+      (exact-match, harmless) until the 446240c plugin is checked
+- [ ] Repeat that pass in the built image with the plugin LibreLane's closure ships (`plugin -i slang`, nix-eda pins rev
+      446240c). The 0.62 pass above used a different yosys-slang rev and does not carry over to 446240c. If it passes
+      unedited there, drop the `source_edits` entry from `p1_rtl_to_gds.yaml`
 - [ ] Synthesis and P&R of every block on every PDK; `python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml` (there        is no `make eval-p1` target) baseline without an LLM, then with one; record per-PDK rates in `docs/baseline.md`
 - [x] Dont-use cells: LibreLane excludes some cells per PDK (`SYNTH_EXCLUDED_CELL_FILE`, `PNR_EXCLUDED_CELL_FILE`);
       P&R already applies them, but the backend's Yosys script mapped against the full liberty. `pdk.py` now carries each
