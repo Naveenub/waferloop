@@ -145,7 +145,7 @@ real ngspice with the SKY130 models. `apps/api` is a placeholder and serves noth
 |---|---|---|
 | P0 Foundation | In progress: pinned image build, PicoRV32 baseline, a real k3s cluster run and the gVisor/Kata sandbox sign-off are pending | `docs/phase-0-checklist.md`, `docs/baseline.md`, `docs/runtime-escape-review.md` |
 | P1 Design MVP | Code and tests in, plus the 20-block x 3-PDK suite and a 6-case spec-to-RTL benchmark; neither has run (they need the image, and the gateway for the LLM pass) | `docs/phase-1-checklist.md` |
-| P2 Verify and signoff | Code, tests and eval gates in (3 signoff, 4 coverage and 7 formal cases); exit criteria not met, nothing run on the real image | `docs/phase-2-checklist.md` |
+| P2 Verify and signoff | Code, tests and eval gates in (3 signoff, 7 coverage and 10 formal cases); stages run once on real sby/Verilator/Netgen outside the image; exit criteria not met, nothing run on the real image | `docs/phase-2-checklist.md` |
 | P3 Fab plane | Implemented against simulated data, including HSMS ingest and forced row-level security; SECOM and WM-811K runs, SOP threshold calibration and a real-tool run are still open; live ClickHouse test passed | `docs/phase-3-checklist.md` |
 | P4 Analog | LDO passes the 45-corner gate on real SKY130 models, on the host and through the sandboxed `DockerRunner` (on a stand-in image, not the pinned one); the LDO has no layout, so exit not met | `docs/phase-4-checklist.md` |
 | P5 Hardening and GA | Building blocks in and tested against stubs (OPA on fab MCP, audit log, RBAC, Avro/Apicurio, air-gap bundle, SLO rules, DR drill tool); nothing deployed, no pen test, no drill, exit not met | `docs/phase-5-checklist.md`, `docs/threat-model.md`, `docs/sandbox-policy.md` |
@@ -265,7 +265,7 @@ SG13G2 PDKs. KLayout only runs inside LibreLane's own signoff steps.
 - **Metrics:** pass@k for RTL, flow success rate, DRC/LVS-clean rate, PPA vs reference, cost per
   clean block, iterations to close, hallucinated-claim rate, latency.
 - **In the repo today:** `rtl_to_gds_smoke` (5 blocks, SKY130), `p1_rtl_to_gds` (20 blocks x 3 PDKs, gate
-  0.70 per PDK), `p1_spec_to_rtl` (6 cases), `p2_verify_signoff` (3 signoff, 4 coverage and 7 formal
+  0.70 per PDK), `p1_spec_to_rtl` (6 cases), `p2_verify_signoff` (3 signoff, 7 coverage and 10 formal
   cases) and the fab eval (synthetic wafer maps, excursion injection, optional SECOM and WM-811K files).
   VerilogEval, RTLLM and the growth to 100 blocks are not in the repo yet.
 - **Gates:** every model, prompt or tool-version change runs the suite in CI; regressions over
