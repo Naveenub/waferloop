@@ -1,0 +1,46 @@
+# Not wired into infra/k3s yet: mount as /etc/prometheus/rules.yml and add it under rule_files in
+# the prometheus-config ConfigMap once the services emit the metrics (see slos.yaml).
+# Validate: promtool check rules infra/slo/prometheus-rules.yaml
+groups:
+  - name: wl-slo-recording
+    rules:
+      - record: wl:api_latency_p95:5m
+        expr: histogram_quantile(0.95, sum by (le) (rate(wl_api_request_duration_seconds_bucket[5m])))
+      - record: wl:workflow_start_p95:5m
+        expr: histogram_quantile(0.95, sum by (le) (rate(wl_workflow_start_seconds_bucket[5m])))
+      - record: wl:control_plane_availability:5m
+        expr: avg_over_time(up{job="wl-api"}[5m])
+      - record: wl:control_plane_availability:30d
+        expr: avg_over_time(up{job="wl-api"}[30d])
+      - record: wl:flow_success_ratio:7d
+        expr: |
+          sum by (pdk) (increase(wl_flow_runs_total{status="success"}[7d]))
+          / sum by (pdk) (increase(wl_flow_runs_total[7d]))
+  - name: wl-slo-alerts
+    rules:
+      - alert: ApiLatencySloBreach
+        expr: wl:api_latency_p95:5m > 0.5
+        for: 10m
+        labels: {severity: page}
+        annotations: {summary: "API p95 above 500 ms for 10 minutes"}
+      - alert: WorkflowStartSloBreach
+        expr: wl:workflow_start_p95:5m > 30
+        for: 10m
+        labels: {severity: page}
+        annotations: {summary: "Workflow start p95 above 30 s for 10 minutes"}
+      - alert: ControlPlaneAvailabilityBurn
+        # fast burn: 14.4x the 0.5% error budget over 1h and 5m
+        expr: |
+          (1 - avg_over_time(up{job="wl-api"}[1h])) > (14.4 * 0.005)
+          and (1 - avg_over_time(up{job="wl-api"}[5m])) > (14.4 * 0.005)
+        labels: {severity: page}
+        annotations: {summary: "Control-plane availability budget burning fast"}
+      - alert: ControlPlaneAvailabilityBelowSlo
+        expr: wl:control_plane_availability:30d < 0.995
+        labels: {severity: ticket}
+        annotations: {summary: "30-day control-plane availability below 99.5%"}
+      - alert: ApiMetricsMissing
+        expr: absent(wl_api_request_duration_seconds_count)
+        for: 15m
+        labels: {severity: ticket}
+        annotations: {summary: "SLO metrics are not being emitted; the SLO rules are blind"}
