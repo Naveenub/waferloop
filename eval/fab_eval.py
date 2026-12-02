@@ -212,6 +212,7 @@ def run(
         "wafermap_synth_acc": wafermap_synth_acc(),
         **wafermap_hard(hard_models),
         **excursion_injection(),
+    }
     if secom:
         m.update(secom_auc(*secom))
     if wm811k:
