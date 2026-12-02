@@ -226,8 +226,9 @@ schema v0, 0002 `track_event.chamber`, 0003 RLS on the fab child tables, 0004 fo
   fab-plane tables (`fab` and its children), via migrations 0001 and 0003. Migration 0004 forces it, so
   even the table owner is subject to the policies, and creates the non-owner `wl_app` role.
   `data/rls_guard.py` refuses a superuser, BYPASSRLS or unforced-owner connection. The other tables
-  (`design`, `flow_run`, `approval`, ...) have no policies yet and are not granted to `wl_app`. Nothing
-  calls the guard yet, because `apps/api` has no database connection yet.
+  (`design`, `flow_run`, `approval`, ...) have no policies yet and are not granted to `wl_app`. The
+  guard runs in `tools/fab_pilot/persist.connect`; `apps/api` has no database connection yet, so it
+  does not call it.
 - **Kafka topics** (`data/kafka_topics.yaml`): `eqp.trace.raw`, `eqp.events`, `mes.track`,
   `metrology.results`, `agent.events`, `flow.events`. Records are JSON today (`KafkaSink`); Avro or
   Protobuf with an Apicurio schema registry is planned for P5.
@@ -372,7 +373,7 @@ Dev cluster (needs k3d and kubectl): `make cluster-up`, `make infra-apply`, `mak
 Fab plane: `make fab-demo`, `make fab-demo-hsms`, `make fab-eval`. The partner pilot has no make target;
 run it as a module:
 
-    PYTHONPATH=.:services/fab-ingest:services/fab-analytics \
+    PYTHONPATH=.:data:services/fab-ingest:services/fab-analytics \
         python -m tools.fab_pilot.run_pilot analyze --data DIR --tenant-id UUID
 
 ## Layout
