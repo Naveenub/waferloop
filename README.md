@@ -148,7 +148,7 @@ real ngspice with the SKY130 models. `apps/api` is a placeholder and serves noth
 | P2 Verify and signoff | Code, tests and eval gates in (3 signoff, 4 coverage and 7 formal cases); exit criteria not met, nothing run on the real image | `docs/phase-2-checklist.md` |
 | P3 Fab plane | Implemented against simulated data, including HSMS ingest and forced row-level security; SECOM and WM-811K runs, SOP threshold calibration and a real-tool run are still open; live ClickHouse test passed | `docs/phase-3-checklist.md` |
 | P4 Analog | LDO passes the 45-corner gate on real SKY130 models, on the host and through the sandboxed `DockerRunner` (on a stand-in image, not the pinned one); the LDO has no layout, so exit not met | `docs/phase-4-checklist.md` |
-| P5 Hardening and GA | No checklist yet; groundwork only: sandbox policy and enforcement, RLS role guard, licence gate | `docs/threat-model.md`, `docs/sandbox-policy.md` |
+| P5 Hardening and GA | Building blocks in and tested against stubs (OPA on fab MCP, audit log, RBAC, Avro/Apicurio, air-gap bundle, SLO rules, DR drill tool); nothing deployed, no pen test, no drill, exit not met | `docs/phase-5-checklist.md`, `docs/threat-model.md`, `docs/sandbox-policy.md` |
 | P6 Fab pilot | Path built and tested on simulator-generated partner-shaped CSVs; no real partner, exit not met | `docs/phase-6-checklist.md` |
 
 ## Tool adapter contract
