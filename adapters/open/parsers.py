@@ -328,10 +328,12 @@ def signoff_flags(
 # The verdict is sby's own `DONE (<verdict>, rc=N)` line, never a substring of design output: engine
 # lines carry an `engine_N:` tag and cannot match. Conflicting or non-zero-rc PASS lines yield None.
 _SBY_DONE = re.compile(
-    r"^SBY(?:\s+\d{1,2}:\d{2}:\d{2})?(?:\s+\[[\w.\-]*\])?\s+"
+    r"^SBY(?:\s+\d{1,2}:\d{2}:\d{2})?(?:\s+\[[^\]\n]*\])?\s+"
     r"DONE \((?P<v>PASS|FAIL|UNKNOWN|TIMEOUT|ERROR)(?:,\s*rc=(?P<rc>\d+))?\)"
 )
-_SBY_ENGINE = r"^SBY\b[^\n]*?\bengine_\d+:\s*(?:##\s+[\d:]+\s+)?"
+# Only the engine itself or its `.basecase` trace is a real counterexample; `.induction` failures
+# are spurious induction-step traces (true but not k-inductive), never a verdict.
+_SBY_ENGINE = r"^SBY\b[^\n]*?\bengine_\d+(?:\.basecase)?:\s*(?:##\s+[\d:]+\s+)?"
 _SBY_STEP = re.compile(_SBY_ENGINE + r"Checking (?:assertions|cover statements) in step (?P<n>\d+)")
 _SBY_ASSERT = re.compile(
     _SBY_ENGINE + r"Assert failed in (?P<mod>[^\s:]+): (?P<file>[^\s:()]+)(?::(?P<line>\d+)\S*)?"
@@ -442,7 +444,9 @@ def parse_lcov(text: str, include: str = "") -> dict:
 
 
 # ---- Magic DRC report ---------------------------------------------------------------------------
-_MAGIC_COORD = re.compile(rf"^\s*({_NUM})(?:um)?\s+({_NUM})(?:um)?\s+({_NUM})(?:um)?\s+({_NUM})(?:um)?\s*$")
+_MAGIC_COORD = re.compile(
+    rf"^\s*({_NUM})(?:um)?\s+({_NUM})(?:um)?\s+({_NUM})(?:um)?\s+({_NUM})(?:um)?\s*$"
+)
 _MAGIC_RULE_ID = re.compile(r"\(([A-Za-z0-9_.\-]+)\)\s*$")
 _MAGIC_MAX = 1000
 
@@ -479,6 +483,9 @@ _LVS_CLASSES = (
     (re.compile(r"^no matching (?:device|instance)\b", re.I), "unmatched_device"),
     (re.compile(r"^no matching pin\b", re.I), "unmatched_pin"),
     (re.compile(r"property errors", re.I), "property_fail"),
+    # Headers netgen prints in a real mismatch report (checked against netgen 1.5.133).
+    (re.compile(r"^NET mismatches\b"), "net_difference"),
+    (re.compile(r"^DEVICE mismatches\b"), "device_difference"),
 )
 _LVS_COUNTS = re.compile(
     r"^Circuit 1 contains (?P<a>\d+) (?P<what>devices|nets), "
