@@ -78,6 +78,7 @@ def _ts(v: str, cfg: PartnerConfig) -> datetime:
         raise ValueError(f"ambiguous local time {v} in {cfg.tz} (DST fall-back)")
     return aware
 
+
 def _need(r: dict) -> None:
     empty = [c for c, v in r.items() if not v]
     if empty:
