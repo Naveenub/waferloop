@@ -1,0 +1,14 @@
+{
+  "fab_tools": {
+    "fab_analyst": [
+      "rank_root_causes",
+      "spc_evaluate"
+    ],
+    "sop_copilot": [
+      "sop_search"
+    ],
+    "yield_copilot": [
+      "yield_attribution"
+    ]
+  }
+}
