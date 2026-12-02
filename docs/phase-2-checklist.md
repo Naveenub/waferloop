@@ -41,14 +41,23 @@ use fakes, so they prove the plumbing and the gate arithmetic, not performance.
 1. Build the image with `make image`. `NIXPKGS_FORMAL_REV` is now pinned in `images/tools.lock.env` (the nixpkgs rev
    LibreLane 3.0.17 pins; sby 0.58 exists there) and `make image` refuses an empty value. The build fails unless
    `/opt/tool-versions.txt` lists g++, make, verilator and sby. Still unbuilt: the Nix layer was written, not run.
-2. First real run of each new stage; the invocations were written from the LibreLane 3.0.17 sources and from memory of
-   sby/Verilator/Netgen, not executed:
-   - `sby` log lines (`Assert failed in`, `DONE (...)`) and `.sby` layout;
-   - `verilator --binary -o sim` and `verilator_coverage --write-info` (does the lcov `SF:` path contain `src/`? does it
-     emit `BRDA`?);
-   - Magic `drc listall why` report written by `drc.tcl` and the Magic extract + Netgen LVS scripts (LVS wants the powered
-     netlist, artifact `pnl`);
-   - `report_wns` output format (`wns max -0.1` handled, plain `wns -0.1` too).
+2. First real run of each new stage. Run once against real tools outside the image (Verilator 5.020, yosys 0.33 +
+   matching sby, z3, netgen 1.5.133; `adapters/open/test_real_tools.py` repeats it whenever the tools are on PATH).
+   It found five defects, all fixed here:
+   - sby: the `DONE (...)` regex rejected the `/` in `[/work/prop]`, so **every** verdict was `None`; smtbmc prove
+     mode tags lines `engine_0.basecase:` / `engine_0.induction:`, and an induction-step failure is not a
+     counterexample (a true, non-k-inductive property would have been reported as one); `abc pdr` counterexamples
+     need an SMT solver for trace conversion and sby defaults to yices (`aigsmt z3` is now in the `.sby`).
+   - Verilator: 5.020 rejects `+verilator+coverage+file+`, and the `--binary` main() never writes `coverage.dat`
+     (every coverage metric was empty); the stage now builds with its own `main.cpp` that writes it. The lcov
+     `SF:` path is `src/...` as assumed; 5.020 emits line records only, no `BRDA`, so `branch_cov_pct` is absent
+     there and `coverage_pct` is line coverage.
+   - Netgen: real mismatch reports say `NET mismatches:` / `DEVICE mismatches:`, which the class table missed, so
+     real LVS failures all fell into the generic `mismatch` class and the class-aware fixer rungs never fired.
+   Still NOT run: Magic `drc listall why` / extract (needs the sky130 tech and Magic 8.3.x from the image), the
+   Netgen LVS on a real extracted netlist with `sky130A_setup.tcl` (only a toy match/mismatch was run), the `.sby`
+   with the image's sby 0.58 + Yosys 0.62, Verilator from the Nix closure, and OpenROAD `report_wns` output.
+   Debian's package installs Netgen as `netgen-lvs`; the image's Nix build provides `netgen`.
 3. Run `make eval-p2` (fetches the three signoff blocks via `make flow-uart_tx flow-fifo_sync flow-alu32`, then
    `python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml`; `ARGS=--llm` adds the gateway proposers). A real run
    first does a preflight and exits 2 without running if sby/Verilator/solvers are missing from the image, block sources
@@ -67,9 +76,11 @@ use fakes, so they prove the plumbing and the gate arithmetic, not performance.
   not as proof of verification.
 - Formal has a BMC fallback, but BMC only bounds the search: an undecided property ends as `bounded` (no counterexample
   up to `bounded_depth`) or `inconclusive`, never `proved`. The one-run baseline in the eval runs without it.
-- 4 coverage cases and 7 formal cases ship (FIFO, arbiter and CRC blocks added to the original ALU and counters), all
-  still small. The coverage seeds and formal verdicts were checked offline with Verilator 5.48 and SymbiYosys + z3; the
-  PDR engine (`yosys-abc`) was not available there, and none of it has run on the project tool image. Add real blocks
-  before trusting the gate.
+- 7 coverage cases and 10 formal cases ship (ALU, counters, FIFO, arbiter, CRC, plus gray4, lfsr8 and pwm8 added
+  after the first real run). All 17 were run on real tools: every formal verdict matches its `expect` under both
+  `smtbmc z3` and `abc pdr`, and every coverage seed passes and leaves holes (line coverage 43-82%). They are
+  still tiny (tens of lines), so they exercise the plumbing, not an agent's real ability. The >= 50% fixer closure
+  rate remains **unmeasured**: it needs Magic/OpenROAD and the sky130 PDK on the real image
+  (`make eval-p2`), and nothing here fabricates a number for it. Add real blocks before trusting the gate.
 - The EDA MCP server enforces `agents.policy` (default deny; pinned `WL_MCP_AGENT`, the request's `agent` field is not         trusted). `wl_verify.policy` now reads the same table, so eval and the
   server cannot disagree. The fab MCP server now enforces `mcp_fab.policy` too (pinned `WL_MCP_AGENT`, default deny).
