@@ -25,6 +25,8 @@ class OpenRamCfg(BaseModel):
     tech_name: str = "sky130"
     nominal_corner_only: bool = True
     corners: list[str] = Field(default_factory=lambda: ["TT"])
+    # True: OpenRAM writes run_ext.sh, run_drc.sh, run_lvs.sh for the macro; it does not run them.
+    check_lvsdrc: bool = False
 
     @field_validator("name")
     @classmethod
@@ -64,7 +66,7 @@ def render_config(c: OpenRamCfg, output_dir: str = "/work/out") -> str:
             f'tech_name = "{c.tech_name}"',
             f"nominal_corner_only = {c.nominal_corner_only}",
             'route_supplies = "ring"',
-            "check_lvsdrc = False",
+            f"check_lvsdrc = {c.check_lvsdrc}",
             "uniquify = True",
             "use_nix = False",
             f'output_name = "{c.name}"',
