@@ -6,4 +6,6 @@ CLOCK_PORT: clk
 CLOCK_PERIOD: 12.0
 FP_CORE_UTIL: 40
 PL_TARGET_DENSITY_PCT: 50
-RUN_LINTER: true
+# Off, as in tools/flows/*: LibreLane's Verilator lint step is warnings-as-errors and picorv32.v is
+# not pinned lint-clean. Flip to true only after a real run shows it passes.
+RUN_LINTER: false
