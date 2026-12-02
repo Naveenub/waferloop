@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: licence-check analog-gate analog-gate-sky130 sram-sky130 fab-demo fab-demo-hsms fab-eval flow-run flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate
+.PHONY: licence-check analog-gate analog-gate-sky130 sram-sky130 fab-demo fab-demo-hsms fab-eval flow-run flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate api
 install:
 	pip install -e ".[all]"
 lint:
@@ -86,3 +86,5 @@ infra-smoke:
 	bash infra/k3s/smoke.sh
 db-migrate:
 	bash infra/k3s/migrate.sh
+api:
+	uvicorn apps.api.main:app --port 8000
