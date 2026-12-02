@@ -57,9 +57,13 @@ gm. Cost: line regulation rises 3.4 -> 4.06 of 5 mV/V; going below L=0.3 um erod
 - [x] OpenRAM and its sky130 SRAM cells pinned in `images/tools.lock.env` and added to the Dockerfile.
 
 ## Open
-- [ ] **LDO layout**: none. The blocker. Magic's gencell makes each device (w is per finger; gates and drains come out as
-  separate per-finger ports), but routing is not automated: its netlist router is cursor-driven in this build. Needs a
-  scripted placement and routing step (about 15 devices, a 1200-finger pass device, 4 poly resistors), then DRC/LVS clean on   the LDO.
+- [ ] **LDO layout**: scripted placement and routing written, **never run on real Magic**, so still no DRC/LVS on the LDO.
+  `tools/analog/ldo/gen_layout.py` makes each device with gencell (w per finger), places all 70 instances (pass device
+  m=60) in one row and routes every net met1 pin -> via1 -> met2 riser -> via2 -> met3 trunk, one track per net; the
+  plan fails the build on any different-net overlap or spacing slip (`test_layout.py`, 5 tests, no Magic needed). Not
+  exercised: gencell pin labels and layers (assumed D/G/S/B, P/M/B on metal1; unknown labels raise), `getcell` origin,
+  `flatten`, `m2contact`/`m3contact`, `port make`. Closes when `test_ldo_layout_is_drc_and_lvs_clean` (skips without
+  Magic/Netgen/PDK) passes on the pinned image; expect the first real run to need fixes to those assumptions.
 - [ ] **SRAM macro signoff**: stock sky130A Magic DRC reports 190,500 violations and LVS says "do not match" (layout
   `special_nfet_01v8` vs reference `nfet_01v8`). Those are the SRAM cells' known exceptions; OpenRAM's own DRC/LVS decks
   are not wired.
