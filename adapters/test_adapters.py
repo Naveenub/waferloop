@@ -2,7 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from adapters.contract import StageResult
-from adapters.manifest import config_hash, run_manifest
+from adapters.manifest import config_hash, gds_digest, run_manifest
 from adapters.open.parsers import parse_magic_drc, parse_netgen_lvs, parse_sta
 
 
@@ -53,3 +53,47 @@ def test_librelane_metrics_skip_missing():
 
     m = parse_librelane_metrics({"timing__setup__ws": -0.2, "power__total": 0.002, "x": 1})
     assert m == {"wns_ns": -0.2, "power_mw": 2.0}
+
+
+def _rec(rtype: int, dtype: int, payload: bytes = b"") -> bytes:
+    return (4 + len(payload)).to_bytes(2, "big") + bytes([rtype, dtype]) + payload
+
+
+def _gds(stamp: int = 1, x: int = 100) -> bytes:
+    ts = bytes([0, stamp]) * 12  # modification + access dates
+    return b"".join(
+        [
+            _rec(0x00, 0x02, b"\x02\x58"),  # HEADER
+            _rec(0x01, 0x02, ts),  # BGNLIB
+            _rec(0x02, 0x06, b"lib\x00"),  # LIBNAME
+            _rec(0x05, 0x02, ts),  # BGNSTR
+            _rec(0x06, 0x06, b"top\x00"),  # STRNAME
+            _rec(0x10, 0x03, x.to_bytes(4, "big")),  # XY: the geometry
+            _rec(0x07, 0x00),  # ENDSTR
+            _rec(0x04, 0x00),  # ENDLIB
+        ]
+    )
+
+
+def test_gds_digest_ignores_dates_but_not_geometry(tmp_path):
+    a, b, c = (tmp_path / n for n in "abc")
+    a.write_bytes(_gds(stamp=1))
+    b.write_bytes(_gds(stamp=9) + bytes(2048))  # re-dated and zero-padded, as a writer may
+    c.write_bytes(_gds(stamp=1, x=101))
+    assert a.read_bytes() != b.read_bytes()
+    assert gds_digest(a) == gds_digest(b)
+    assert gds_digest(a) != gds_digest(c)
+
+
+def test_gds_digest_rejects_malformed_streams(tmp_path):
+    good = _gds()
+    for name, data in {
+        "no_endlib": good[: -len(_rec(0x04, 0x00))],
+        "truncated": good[:-2],
+        "zero_length_record": good[:6] + bytes(4) + good[6:],
+        "trailing_data": good + b"junk",
+    }.items():
+        f = tmp_path / name
+        f.write_bytes(data)
+        with pytest.raises(ValueError):
+            gds_digest(f)
