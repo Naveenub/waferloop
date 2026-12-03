@@ -10,9 +10,16 @@ Exit: public datasets (SECOM, WM-811K) plus a simulated SECS/GEM line demo.
 - [x] TLS: `fab_ingest/tls.py` (mutual TLS >= 1.2, cert + hostname verified) as a tunnel around secsgem, which is plain TCP    only; plaintext HSMS to a non-loopback tool is refused unless `allow_insecure=True`. Untrusted-CA test included. E37         itself defines no TLS, so a real tool needs a TLS tunnel (e.g. stunnel) on its segment
 - [x] secsgem (LGPL-2.1) boundary is enforced: imported only in `hsms.py`, optional extra, not in any image;
   `make licence-check` runs in `make ci` (`docs/legal/secsgem-lgpl.md`, `THIRD_PARTY_NOTICES.md`)
-- [ ] **Run against a real tool or vendor simulator**: write that tool's dictionary TOML from its data dictionary, connect     through its TLS tunnel with `setup_reports=True`. Still open: tools that require U4-width IDs, vendor S1F13/S1F17            handshake quirks, reconnect/back-pressure tuning
-- [ ] **Counsel sign-off on secsgem** before it is shipped inside any image or installer: answer the questions in              `docs/legal/secsgem-lgpl.md`, replace `Counsel sign-off: PENDING` with `APPROVED by <name> on <date>`, and run
-  `make licence-check REQUIRE_SIGNOFF=1` in the release pipeline
+- [ ] **Run against a real tool or vendor simulator**: write that tool's dictionary TOML from its data dictionary, then
+  `WL_HSMS_LIVE_ENDPOINT=host:port WL_HSMS_LIVE_DICT=tool.toml make hsms-live` (TLS, plaintext-lab and U4 switches are
+  documented in `fab_ingest/test_hsms_vendor_live.py`); paste its `HSMS-LIVE {...}` line here. The test is skipped without
+  those variables and has only been run against the in-repo simulator. `HsmsCollector(u4_ids=True)` now sends
+  DATAID/RPTID/VID/CEID as U4 (wire format tested, not yet against a tool that demands it). Still open: the real run,
+  vendor S1F13/S1F17 handshake quirks, reconnect/back-pressure tuning
+- [ ] **Counsel sign-off on secsgem** before it is shipped inside any image or installer: answer the questions in
+  `docs/legal/secsgem-lgpl.md`, replace `Counsel sign-off: PENDING` with `APPROVED by <name> on <date>`, and run
+  `make licence-check REQUIRE_SIGNOFF=1` in the release pipeline. Only a person can do this. Engineering has drafted the
+  `LICENSE` section 2(b) exception for question 2; counsel still has to review it
 - [x] SPC: limits, Western Electric 1-4, Nelson 5-6, CUSUM shift start (`fab_analytics/spc.py`)
 - [x] FDC: PCA T2/Q with variable contributions (`fab_analytics/fdc.py`)
 - [x] Wafer-map classifier: spatial features + RandomForest (`fab_analytics/wafermap.py`) and a timm CNN behind the same       interface (`wafermap_cnn.py`, extra `cnn`; `wafermap.make_classifier("rf" | "cnn")`,
@@ -31,7 +38,12 @@ Exit: public datasets (SECOM, WM-811K) plus a simulated SECS/GEM line demo.
 - [ ] **Run WM-811K** (Kaggle `LSWMD.pkl`; one command for both runs: `make fab-real ARGS="--download-secom --wm811k-pkl       LSWMD.pkl --calibrate"`, which converts in a child process and prints the lines to paste here and writes                     `eval/real_results.json`). Manual form: `python -m fab_ingest.loaders_cli LSWMD.pkl wm811k.npz --trusted` once in a          throwaway sandbox (the only step that unpickles), then `make fab-eval ARGS="--wm811k-npz wm811k.npz"`. Reports accuracy,     macro-F1, per-class recall. Run both together with `--calibrate` appended to ARGS: it writes `eval/real_gates.json` (floor   = measured - 0.05, per WM-811K model); commit it and `fab-eval` gates real runs from then on. Paste both results here
 - [x] LangGraph graphs for fab_analyst / yield_copilot / sop_copilot calling `mcp/fab` (`agents/fab_agents`): per-agent tool   policy, read-only, LLM text verified against tool evidence (unknown citation, missing citation or unsupported number ->      deterministic template). Not yet run against a real model through the gateway: tests use fake LLMs
 - [x] Qdrant retriever behind the `SopRetriever` protocol (`sop_qdrant.py`, per-tenant collections, idempotent re-ingest,      refusal gate, optional bge-reranker). Tested on in-memory Qdrant with the hash embedder; `Bgem3Embedder` is untested here    (model download blocked)
-- [ ] **Calibrate `min_score`** (default 0.35 is a guess): write >=50 answerable and >=50 unanswerable questions, then         `python -m eval.sop_calibrate --sop-dir sops/ --questions q.jsonl --model <bge-m3 dir>`; it prints the threshold, recall,    false-answer rate and a sweep (exits 2 if there are too few questions). Tool is tested with the hash embedder only; the      sandbox cannot download bge-m3
+- [ ] **Calibrate `min_score`** (default 0.35 is a guess): write >=50 answerable and >=50 unanswerable questions, then
+  `make sop-calibrate SOP_DIR=sops/ QUESTIONS=q.jsonl MODEL=<bge-m3 dir>`; it prints the threshold, recall, false-answer
+  rate and a sweep (exits 2 if there are too few questions) and writes `sop_calibration.json`, tied to that model. Deploy
+  with `QdrantResource(embedder="bge-m3", embedder_model=<same dir>, calibration_file="sop_calibration.json")`: without it
+  the resource warns that 0.35 is uncalibrated, and a record from another model or too few questions is refused. Tool is
+  tested with the hash embedder only; the sandbox cannot download bge-m3
 - [x] ClickHouse writer for `sensor_trace` (`fab_ingest/clickhouse_sink.py`): batching, retry, dead-letter, tenant-filtered    reader, per-tenant row-policy DDL. Tested against a fake client only
 - [x] **Run the live ClickHouse test**: passed against a real ClickHouse 25.8.9.20 server (`test_clickhouse_live.py`,          `WL_CH_LIVE_URL=... pytest services/fab-ingest -k live`): 50 rows written, each tenant user sees only its own rows (30 /     20), an explicit `tenant_id` of the other tenant returns 0, `read_trace` is tenant-scoped, and the read-only user cannot     insert. Row policy verified. Needs `CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1` (or a writable `local_directory` access store)   on the server
 - [x] Dagster assets (`fab_analytics/dagster_defs.py`, extra `orch`): topics -> ClickHouse, wafer table, SPC flags,            excursion hypotheses, SOP -> Qdrant, plus an asset check
