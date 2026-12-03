@@ -29,6 +29,5 @@ def default_runner() -> PipelineRunner:
         fixer=fixer,
         proposer=proposer,
         meter=meter,
-
-work_root=Path(os.environ.get("WAFERLOOP_WORK_ROOT", "work/flow")),
-    )
+        work_root=Path(os.environ.get("WAFERLOOP_WORK_ROOT", "work/flow")),
+     )
