@@ -17,7 +17,7 @@ def report(tmp_path, name, clean_by_pdk, n=2, partial=False, llm=False):
     ]
     s = {
         "runs": len(results),
-        "threshold": 0.5,
+        "threshold": 0.7 if n >= 20 else 0.5,
         "suite_sha256": "a" * 64,
         "partial": partial,
         "llm": llm,
@@ -67,3 +67,15 @@ def test_partial_report_rejected(tmp_path):
 def test_markers_required():
     with pytest.raises(ValueError, match="marker"):
         pb.update("no markers", "x")
+
+
+def test_verdict_unmeasured_below_20_blocks(tmp_path):
+    a = report(tmp_path, "a.json", {"sky130": 2}, n=2)
+    assert "unmeasured" in pb.verdict(pb.load(a), None)
+
+
+def test_verdict_met_and_not_met(tmp_path):
+    ok = report(tmp_path, "a.json", {"sky130": 14, "gf180": 20}, n=20)
+    bad = report(tmp_path, "b.json", {"sky130": 13, "gf180": 20}, n=20)
+    assert "MET (no LLM)" in pb.verdict(pb.load(ok), None)
+    assert "NOT MET" in pb.verdict(pb.load(bad), None)
