@@ -15,6 +15,25 @@ import sys
 from pathlib import Path
 
 BEGIN, END = "<!-- p1-baseline:begin -->", "<!-- p1-baseline:end -->"
+MIN_BLOCKS = 20  # P1 exit criterion is stated over 20 benchmark blocks
+
+
+def verdict(no_llm: dict, llm: dict | None) -> str:
+    """Exit criterion: every PDK >= threshold over >= MIN_BLOCKS blocks, no human edits (either arm)."""
+    thr = no_llm["threshold"]
+    met, short = [], False
+    for name, arm in (("no LLM", no_llm), ("with LLM", llm)):
+        if arm is None:
+            continue
+        if any(n < MIN_BLOCKS for _, n in arm["rates"].values()):
+            short = True
+        elif all(c / n >= thr for c, n in arm["rates"].values()):
+            met.append(name)
+    if short and not met:
+        return f"Exit criterion (>={thr:.0%} clean on {MIN_BLOCKS} blocks, every PDK): unmeasured (fewer than {MIN_BLOCKS} blocks per PDK)."
+    if met:
+        return f"Exit criterion (>={thr:.0%} clean on {MIN_BLOCKS} blocks, every PDK): MET ({', '.join(met)})."
+    return f"Exit criterion (>={thr:.0%} clean on {MIN_BLOCKS} blocks, every PDK): NOT MET."
 
 
 def load(path: Path, llm: bool = False) -> dict:
@@ -57,7 +76,7 @@ def render(no_llm: dict, llm: dict | None) -> str:
         "| --- | --- | --- |",
     ]
     lines += [f"| {p} | {cell(no_llm, p)} | {cell(llm, p)} |" for p in no_llm["rates"]]
-    lines.append(END)
+    lines += ["", verdict(no_llm, llm), END]
     return "\n".join(lines)
 
 
