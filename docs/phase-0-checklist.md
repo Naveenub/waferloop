@@ -9,6 +9,7 @@ Exit: CI green; one flow run reproducible end to end by hand.
 - [~] k3s dev cluster: manifests validated in CI; `make cluster-up infra-apply infra-smoke` on a real cluster pending
 - [~] Tool image: `make baseline` (build image, PicoRV32 to GDS, writes docs/baseline.json) pending first run
 - [x] FlowBackend: synthesize + place_route wired; `adapters.open.flow` chains them (`make flow-run RTL=... TOP=...`); real-tool run pending with the image
+- [ ] Exit criterion, one flow run reproducible end to end: not run yet. With the image built, `make flow-repro RTL=... TOP=...` runs the flow twice in the sandbox and exits 0 only if the manifest (image ID, tool versions), netlist hash, GDS digest (date fields masked) and metrics match; tick this when `flow_repro.json` shows `repro.identical: true`
 - [x] All 5 eval blocks pinned to upstream commits (ibex = v2.1.0)
 - [x] ibex flow config (`tools/flows/ibex/`, yosys-slang + prim_buf wrapper); `make flow-ibex` run pending (image build fixed: `make image` now passes the lock pins and tags `$IMAGE_TAG`)
 - [x] Flow configs for uart_tx, fifo_sync, alu32 (`tools/flows/<block>/`, `make flow-<block>` / `make flow-all`); real-tool runs pending with the image
