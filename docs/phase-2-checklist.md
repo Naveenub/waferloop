@@ -54,6 +54,11 @@ use fakes, so they prove the plumbing and the gate arithmetic, not performance.
      there and `coverage_pct` is line coverage.
    - Netgen: real mismatch reports say `NET mismatches:` / `DEVICE mismatches:`, which the class table missed, so
      real LVS failures all fell into the generic `mismatch` class and the class-aware fixer rungs never fired.
+   A second real run (Verilator 5.020, yosys 0.33 + sby from its `yosys-0.33` tag, z3, netgen 1.5.133; 31 tests in
+   `test_real_tools.py` and `test_real_tool_formats.py`) found two fixture defects, both fixed: `coverage/pwm8.v` had
+   lost the `+` in `cnt <= cnt + 8'd1` (Verilator build error), and `gray4_bug.v` sat in `coverage/` while the suite and
+   the test read `formal/gray4_bug.v`. Pairing matters: sby 0.58 against Yosys 0.33 crashes in the `abc pdr` engine
+   (`KeyError: 'asserts'`, a verdict of `None`), so use the sby release that matches the Yosys in the image.
    Still NOT run: Magic `drc listall why` / extract (needs the sky130 tech and Magic 8.3.x from the image), the
    Netgen LVS on a real extracted netlist with `sky130A_setup.tcl` (only a toy match/mismatch was run), the `.sby`
    with the image's sby 0.58 + Yosys 0.62, Verilator from the Nix closure, and OpenROAD `report_wns` output.
