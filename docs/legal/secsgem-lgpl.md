@@ -33,6 +33,12 @@ Counsel must decide, and this file must then say so:
 4. Should we instead replace secsgem with a permissively licensed or in-house HSMS stack? The
    single-module boundary makes that a bounded task.
 
+Engineering status on question 2: `LICENSE` section 2(b) used to forbid reverse engineering with no
+exception for third-party libraries. It now permits it to the extent needed to debug your own
+modifications of a library the Software uses under a licence that requires that right, and section 3
+names secsgem. Engineering drafted this wording; counsel has not reviewed it and must confirm it is
+enough (or replace it) before it counts as an answer.
+
 Until a person signs below, the gate warns, and `make licence-check REQUIRE_SIGNOFF=1` (use it in
 the release pipeline) fails.
 
