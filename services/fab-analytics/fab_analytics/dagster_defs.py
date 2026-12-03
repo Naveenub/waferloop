@@ -13,6 +13,7 @@ resources at real ClickHouse/Qdrant/bge-m3 through config for deployments.
 """
 
 import json
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +27,13 @@ from fab_ingest.sim import TENANT_ID, Fault, equipment_ids, simulate_line
 
 from fab_analytics import excursion, spc
 from fab_analytics.copilots import chunk_markdown
-from fab_analytics.sop_qdrant import Bgem3Embedder, HashEmbedder, QdrantSopIndex
+from fab_analytics.sop_qdrant import (
+    UNCALIBRATED_MIN_SCORE,
+    Bgem3Embedder,
+    HashEmbedder,
+    QdrantSopIndex,
+    load_calibrated_min_score,
+)
 from fab_analytics.sop_qdrant import connect as qdrant_connect
 from fab_analytics.tables import build_wafer_table
 
@@ -81,17 +88,29 @@ class QdrantResource(dg.ConfigurableResource):
     url: str = ":memory:"  # in-memory is per-process: use a real URL outside of tests
     embedder: str = "hash"  # "hash" | "bge-m3"
     embedder_model: str = "BAAI/bge-m3"  # or a local directory for air-gapped installs
-    min_score: float = 0.35
+    min_score: float = UNCALIBRATED_MIN_SCORE  # used only when no calibration_file is given
+    calibration_file: str = ""  # record from `make sop-calibrate`; must match embedder_model
 
     def get_client(self) -> Any:
         return qdrant_connect(self.url)
 
-    def index(self, tenant_id: str, client: Any | None = None) -> QdrantSopIndex:
+    def resolved_min_score(self) -> float:
+        if self.embedder == "hash":
+            return 0.05
+        if self.calibration_file:
+            return load_calibrated_min_score(self.calibration_file, self.embedder_model)
+        warnings.warn(
+            f"SOP min_score {self.min_score} is not calibrated: run `make sop-calibrate` and set "
+            "QdrantResource.calibration_file",
+            stacklevel=2,
+        )
+        return self.min_score
+
+  def index(self, tenant_id: str, client: Any | None = None) -> QdrantSopIndex:
         emb = HashEmbedder() if self.embedder == "hash" else Bgem3Embedder(self.embedder_model)
         return QdrantSopIndex(
-            client or self.get_client(), emb, tenant_id,
-            min_score=0.05 if self.embedder == "hash" else self.min_score,
-        )  # fmt: skip
+            client or self.get_client(), emb, tenant_id, min_score=self.resolved_min_score()
+        )
 
 
 class FabConfig(dg.Config):
