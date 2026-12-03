@@ -37,7 +37,11 @@ def load_secom(data_path: Path, labels_path: Path) -> tuple[pd.DataFrame, pd.Ser
     idx = pd.DatetimeIndex(stamps, name="ts")
     x.index = idx
     x.columns = [f"s{i:03d}" for i in range(x.shape[1])]
-    return x, pd.Series(labels, index=idx, name="fail")
+    y = pd.Series(labels, index=idx, name="fail")
+    if not idx.is_monotonic_increasing:  # the eval splits by position: it must be chronological
+        order = np.argsort(idx.values, kind="stable")
+        x, y = x.iloc[order], y.iloc[order]
+    return x, y
 
 
 def load_wm811k(path: Path, trusted: bool = False) -> tuple[list[np.ndarray], list[str]]:
