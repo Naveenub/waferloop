@@ -14,3 +14,4 @@ tools/flows/work/
 work/
 eval_report*.json
 *.egg-info/
+build/
