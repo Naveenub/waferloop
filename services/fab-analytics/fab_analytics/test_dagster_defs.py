@@ -88,3 +88,16 @@ def test_sop_asset_indexes_markdown_into_per_tenant_collection(tmp_path):
     assert res.success
     ev = res.get_asset_materialization_events()[0].materialization.metadata
     assert ev["chunks"].value == 2 and ev["collection"].value == "sop_fab1"
+
+
+def test_uncalibrated_embedder_threshold_warns_and_a_calibration_file_replaces_it(tmp_path):
+    import json
+
+    r = d.QdrantResource(embedder="bge-m3", embedder_model="/m")
+    with pytest.warns(UserWarning, match="not calibrated"):
+        assert r.resolved_min_score() == 0.35
+    f = tmp_path / "cal.json"
+    f.write_text(json.dumps({"min_score": 0.61, "model": "/m", "enough_data": True}))
+    cal = d.QdrantResource(embedder="bge-m3", embedder_model="/m", calibration_file=str(f))
+    assert cal.resolved_min_score() == 0.61
+    assert d.QdrantResource().resolved_min_score() == 0.05  # hash embedder: lexical, own scale
