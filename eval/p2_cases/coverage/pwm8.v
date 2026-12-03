@@ -10,7 +10,7 @@ module pwm8(
     if (rst) begin
       cnt <= 8'd0; d <= 8'd0; out <= 1'b0;
     end else if (en) begin
-      cnt <= cnt  8'd1;
+      cnt <= cnt + 8'd1;
       if (period_end) d <= duty;
       if (d == 8'hFF) out <= 1'b1;
       else out <= (cnt < d);
