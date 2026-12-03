@@ -21,6 +21,7 @@ the comparison needs no stored numbers. Verdicts and counts always come from the
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import tempfile
@@ -332,6 +333,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     formal = [run_formal(c, backend, lemmas, work) for c in suite["formal_cases"]]
     report: dict[str, Any] = {"suite": suite["suite"], "mode": "dry-run" if a.dry_run else "real"}
+    report |= {
+        "llm": a.llm,
+        "thresholds": suite["thresholds"],
+        "suite_sha256": hashlib.sha256(a.suite.read_bytes()).hexdigest(),
+    }    
     report |= aggregate(sign, cov, formal, suite["thresholds"])
     report["cases"] = {"signoff": sign, "coverage": cov, "formal": formal}
     out = a.out or (work if a.dry_run else ROOT / "eval/reports") / "p2_report.json"
