@@ -4,9 +4,11 @@ One collection per tenant (`<prefix>_<tenant>`), never shared. Point ids are uui
 so re-ingesting a document is idempotent and `replace_doc` removes sections that no longer exist.
 
 Refusal gate: the best dense cosine score must reach `min_score`, otherwise the answer is a refusal
-with no citations. The default 0.35 is a starting point, not a measured value: calibrate it on your
-own SOP questions (answerable and unanswerable) before relying on it. An optional reranker only
-reorders hits that already passed the gate; it never rescues a refusal.
+with no citations. `UNCALIBRATED_MIN_SCORE` (0.35) is a starting point, not a measured value:
+calibrate it on your own SOP questions (answerable and unanswerable) with
+`python -m eval.sop_calibrate --out sop_calibration.json` and load the result through
+`load_calibrated_min_score`. An optional reranker only reorders hits that already passed the gate;
+it never rescues a refusal.
 
 Embedders: `Bgem3Embedder` (sentence-transformers, extra `vec`; point `model` at a local directory
 for air-gapped installs) and `HashEmbedder` (offline lexical baseline for tests and smoke runs).
@@ -15,10 +17,12 @@ for air-gapped installs) and `HashEmbedder` (offline lexical baseline for tests 
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import os
 import re
 from collections import Counter
+from pathlib import Path
 from typing import Any, Protocol
 from uuid import NAMESPACE_URL, uuid5
 
@@ -27,6 +31,7 @@ import numpy as np
 from fab_analytics.copilots import Citation, SopAnswer, chunk_markdown
 
 DEFAULT_URL = "http://qdrant.wl-data:6333"
+UNCALIBRATED_MIN_SCORE = 0.35  # a guess: only a calibration run on the tenant's SOPs replaces it
 _TENANT = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
@@ -94,6 +99,20 @@ class BgeReranker:
         return [float(s) for s in self._m.predict([(question, t) for t in texts])]
 
 
+def load_calibrated_min_score(path: str | Path, model: str) -> float:
+    """`min_score` from a record written by `eval.sop_calibrate --out`.
+
+    Refuses a record measured on too few questions or with a different embedder model: a cosine
+    threshold does not transfer between models, so a mismatch must fail rather than quietly gate.
+    """
+    rec = json.loads(Path(path).read_text())
+    if not rec.get("enough_data"):
+        raise ValueError(f"{path}: calibrated on too few questions; do not trust it")
+    if rec.get("model") != model:
+        raise ValueError(f"{path} was measured with {rec.get('model')!r}, not {model!r}")
+    return float(rec["min_score"])
+
+
 def connect(url: str | None = None) -> Any:
     """QdrantClient from `url`, WL_QDRANT_URL, or the in-cluster default. ':memory:' for tests."""
     from qdrant_client import QdrantClient
@@ -113,7 +132,7 @@ class QdrantSopIndex:
         embedder: Embedder,
         tenant_id: str,
         reranker: Reranker | None = None,
-        min_score: float = 0.35,
+        min_score: float = UNCALIBRATED_MIN_SCORE,
         prefix: str = "sop",
         candidates: int = 8,
     ):
