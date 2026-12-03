@@ -67,7 +67,7 @@ class PipelineRunner:
             res.cost_usd = self.meter.usd - spent
         return res
 
-    def _run(self, block: dict, pdk: str) -> BlockResult:        
+    def _run(self, block: dict, pdk: str) -> BlockResult:      
         res = BlockResult(name=block["name"], pdk=pdk)
         try:
             root = fetch(block, self.cache)
