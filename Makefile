@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: licence-check analog-gate analog-gate-sky130 sram-sky130 fab-demo fab-demo-hsms fab-eval flow-run flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate api
+.PHONY: licence-check analog-gate analog-gate-sky130 sram-sky130 fab-demo fab-demo-hsms fab-eval flow-run flow-repro flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate api
 install:
 	pip install -e ".[all]"
 lint:
@@ -43,6 +43,9 @@ fab-eval:
 	$(FABPATH) python -m eval.fab_eval $(ARGS)
 flow-run:
 	python -m adapters.open.flow --rtl $(RTL) --top $(TOP) --clock-port $(or $(CLOCK),clk) --clock-period $(or $(PERIOD),10)
+# Runs the flow RUNS times (default 2) in the sandbox; exits non-zero unless manifest, netlist, GDS digest and metrics all match.
+flow-repro:
+	python -m adapters.open.flow --rtl $(RTL) --top $(TOP) --clock-port $(or $(CLOCK),clk) --clock-period $(or $(PERIOD),10) --repeat $(or $(RUNS),2) --out flow_repro.json
 flow-all: image
 	@rc=0; for b in $(FLOW_BLOCKS); do bash tools/flows/run_block.sh $$b || rc=1; done; exit $$rc
 flow-%: image
