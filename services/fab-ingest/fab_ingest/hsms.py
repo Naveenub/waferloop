@@ -15,8 +15,9 @@ guessed.
 Report setup: with `setup_reports=True` the host configures each tool itself (S2F33 define report,
 S2F35 link event report, S2F37 enable event) from the dictionary and requires a zero ACK for each,
 so the tool, not a convention, decides what it sends. Report decoding is by RPTID, in dictionary
-order. VIDs/CEIDs/RPTIDs are sent as secsgem's smallest unsigned integer type; a tool that demands a
-fixed width (U4) is not covered yet.
+order. DATAID/VID/CEID/RPTID are sent as secsgem's smallest unsigned integer type; for a tool that
+demands fixed-width IDs pass `u4_ids=True` (all four go out as U4). Checked on the wire format only,
+not yet against a real tool.
 
 Transport: plain HSMS is accepted only on loopback. For anything else pass a `TlsConfig` (mutual
 TLS, see fab_ingest.tls) or explicitly set `allow_insecure=True`.
@@ -30,6 +31,7 @@ import threading
 import time
 from collections.abc import Iterable
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 import secsgem.common
@@ -221,7 +223,8 @@ class HsmsCollector:
         default_dictionary: DataDictionary | None = None,
         tls: TlsConfig | None = None,
         allow_insecure: bool = False,
-        setup_reports: bool = False,      
+        setup_reports: bool = False,
+        u4_ids: bool = False,
     ):
         if tls is None and not allow_insecure:
             remote = [n for n, (host, _) in endpoints.items() if not is_loopback(host)]
@@ -234,6 +237,7 @@ class HsmsCollector:
         self._dicts = dictionaries or {}
         self._default = default_dictionary or DataDictionary.default()
         self._setup_reports = setup_reports
+        self._u4_ids = u4_ids
         self._endpoints, self._tls = dict(endpoints), tls      
         self._handlers: dict[str, secsgem.gem.GemHandler] = {}
         self._tunnels: dict[str, TlsEgress] = {}
@@ -274,31 +278,49 @@ class HsmsCollector:
         for t in self._tunnels.values():
             t.stop()
 
-    def _configure_reports(self, name: str, h) -> None:
-        """S2F33 (clear, then define) -> S2F35 link -> S2F37 enable; any non-zero ACK is fatal."""
+    def _setup_messages(self, name: str, h) -> list[tuple[str, Any]]:
         d, sf = self.dictionary(name), h.stream_function
         evs = list(d.events.values())
+        i = secsgem.secs.variables.U4 if self._u4_ids else int
+        return [
+            ("S2F33 clear", sf(2, 33)({"DATAID": i(1), "DATA": []})),
+            (
+                "S2F33 define",
+                sf(2, 33)(
+                    {
+                        "DATAID": i(1),
+                        "DATA": [{"RPTID": i(e.rptid), "VID": [i(v) for v in e.vids]} for e in evs],
+                    }
+                ),
+            ),
+            (
+                "S2F35 link",
+                sf(2, 35)(
+                    {
+                        "DATAID": i(1),
+                        "DATA": [{"CEID": i(e.ceid), "RPTID": [i(e.rptid)]} for e in evs],
+                    }
+                ),
+            ),
+            ("S2F37 enable", sf(2, 37)({"CEED": True, "CEID": [i(e.ceid) for e in evs]})),
+        ]
 
-        def call(label: str, fn, want: int = 0) -> None:
-            reply = h.send_and_waitfor_response(fn)
+    def setup_wire(self, name: str) -> dict[str, bytes]:
+        """Encoded S2F33/S2F35/S2F37 the host sends to `name`, by label; opens no connection."""
+        h = secsgem.gem.GemHandler(
+            _settings(LOOPBACK, _free_loopback_port(), True, secsgem.common.DeviceType.HOST)
+        )
+        return {label: m.encode() for label, m in self._setup_messages(name, h)}
+      
+    def _configure_reports(self, name: str, h) -> None:
+        """S2F33 (clear, then define) -> S2F35 link -> S2F37 enable; any non-zero ACK is fatal."""
+        for label, msg in self._setup_messages(name, h):
+            reply = h.send_and_waitfor_response(msg)
             if reply is None:
                 raise ConnectionError(f"{name}: no reply to {label}")
             ack = int(h.settings.streams_functions.decode(reply).get())
-            if ack != want:
+            if ack != 0:
                 raise ConnectionError(f"{name}: {label} refused, ACK={ack}")
-
-        call("S2F33 clear", sf(2, 33)({"DATAID": 1, "DATA": []}))
-        call(
-            "S2F33 define",
-            sf(2, 33)(
-                {"DATAID": 1, "DATA": [{"RPTID": e.rptid, "VID": list(e.vids)} for e in evs]}
-            ),
-        )
-        call(
-            "S2F35 link",
-            sf(2, 35)({"DATAID": 1, "DATA": [{"CEID": e.ceid, "RPTID": [e.rptid]} for e in evs]}),
-        )
-        call("S2F37 enable", sf(2, 37)({"CEED": True, "CEID": [e.ceid for e in evs]}))          
 
     def wait_for(self, n: int, timeout: float = 15.0) -> bool:
         end = time.monotonic() + timeout
