@@ -59,6 +59,7 @@ def _line(
     col_tls=None,
     strict=False,
     setup=False,
+    u4=False,
     start_timeout=8,
 ):
     ports = {n: _free_port() for n in EQUIPMENT}
@@ -77,6 +78,7 @@ def _line(
         default_dictionary=col_dict,
         tls=col_tls,
         setup_reports=setup,
+        u4_ids=u4,
     )
     try:
         col.start(timeout=start_timeout)
@@ -120,6 +122,22 @@ def test_demo_ceids_are_unknown_to_a_tool_with_its_own_layout():
 def test_host_defines_links_and_enables_reports_itself():
     with _line(strict=True, setup=True) as (eqs, col, sink):
         _same_as_direct(eqs, col, sink)
+
+
+def test_u4_width_ids_set_reports_up_and_decode_the_same():
+    with _line(strict=True, setup=True, u4=True) as (eqs, col, sink):
+        _same_as_direct(eqs, col, sink)
+
+
+@pytest.mark.parametrize("u4", [False, True])
+def test_setup_messages_carry_ids_as_u4_only_when_asked(u4):
+    col = HsmsCollector({}, TENANT_ID, equipment_ids(), MemorySink(), u4_ids=u4)
+    wire = col.setup_wire("ETCH-01")
+    assert list(wire) == ["S2F33 clear", "S2F33 define", "S2F35 link", "S2F37 enable"]
+    for label in ("S2F33 define", "S2F35 link", "S2F37 enable"):
+        assert (b"\xb1\x04" in wire[label]) is u4, label  # U4 item header: format 0xb1, 4 bytes
+        if u4:  # no ID may fall back to the 1- or 2-byte unsigned types
+            assert b"\xa5\x01" not in wire[label] and b"\xa9\x02" not in wire[label], label
 
 
 def test_strict_tool_stays_silent_until_the_host_sets_reports_up():
