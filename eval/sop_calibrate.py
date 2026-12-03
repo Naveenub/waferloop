@@ -8,8 +8,10 @@ score at which no more than `--max-false-answer` of the unanswerable questions w
 (default 0%), which keeps the most answerable questions. The report also lists the answerable
 questions that would be refused at that threshold, and the full precision/recall sweep.
 
-    python -m eval.sop_calibrate --sop-dir sops/ --questions q.jsonl --embedder bge-m3 \\
-        --model /models/bge-m3
+    make sop-calibrate SOP_DIR=sops/ QUESTIONS=q.jsonl MODEL=/models/bge-m3
+
+`--out` writes the record that `QdrantResource(calibration_file=...)` loads; it is written only
+when both classes have enough questions, and it is tied to `--model`.
 
 Write at least ~50 answerable and ~50 unanswerable questions in your engineers' own words; with
 fewer the threshold is noise, and the report says so.
@@ -42,6 +44,12 @@ def choose_threshold(pos: list[float], neg: list[float], max_false_answer: float
         if sum(s >= t for s in neg) / len(neg) <= max_false_answer:
             return float(t)
     return float(max(neg) + 1e-6)  # nothing qualifies: sit just above every unanswerable score
+
+
+def calibration_record(rep: dict, embedder: str, model: str) -> dict:
+    keys = ("min_score", "n_answerable", "n_unanswerable", "answerable_recall",
+            "false_answer_rate", "enough_data")  # fmt: skip
+    return {**{k: rep[k] for k in keys}, "embedder": embedder, "model": model}
 
 
 def calibrate(
@@ -91,6 +99,7 @@ if __name__ == "__main__":
     ap.add_argument("--embedder", choices=["bge-m3", "hash"], default="bge-m3")
     ap.add_argument("--model", default="BAAI/bge-m3", help="model id or local directory")
     ap.add_argument("--max-false-answer", type=float, default=0.0)
+    ap.add_argument("--out", type=Path, help="write the calibration record QdrantResource loads")
     a = ap.parse_args()
     emb: Embedder = HashEmbedder() if a.embedder == "hash" else Bgem3Embedder(a.model)
     docs = {p.name: p.read_text() for p in sorted(a.sop_dir.glob("*.md"))}
@@ -100,3 +109,7 @@ if __name__ == "__main__":
         print(f"WARNING: fewer than {MIN_PER_CLASS} questions per class; do not trust this.",
               file=sys.stderr)  # fmt: skip
         sys.exit(2)
+    if a.out:
+        model = "hash" if a.embedder == "hash" else a.model
+        rec = calibration_record(rep, a.embedder, model)
+        a.out.write_text(json.dumps(rec, indent=2) + "\n")
