@@ -14,14 +14,17 @@ confidential and proprietary property of Naveen Badiger ("Owner").
    (a) copy or redistribute the Software, in whole or in part, in source or
        binary form;
    (b) reverse engineer, decompile, or disassemble the Software, except to
-       the extent applicable law forbids this restriction;
+       the extent applicable law forbids this restriction, or to the extent
+       needed to debug your own modifications of a third-party library that
+       the Software uses under a license requiring that right (for example
+       secsgem under LGPL-2.1, section 6);
    (c) use the Software, its outputs, or its data to build a competing
        product or service;
    (d) remove or alter any proprietary notice in the Software.
 
 3. THIRD-PARTY COMPONENTS. The Software interoperates with third-party
    open-source tools and libraries (for example Yosys, OpenROAD, OpenSTA,
-   Magic, KLayout, Netgen, Verilator and others). Those components are
+   Magic, KLayout, Netgen, Verilator, secsgem and others). Those components are
    licensed by their respective authors under their own terms and are not
    covered by this license. Nothing here restricts your rights under those
    licenses. See the project SBOM for the component list.
