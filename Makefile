@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: licence-check analog-gate analog-gate-sky130 sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real flow-run flow-repro flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate api
+.PHONY: sop-calibrate hsms-live licence-check analog-gate analog-gate-sky130 sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real flow-run flow-repro flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate api
 install:
 	pip install -e ".[all]"
 lint:
@@ -42,6 +42,13 @@ fab-demo-hsms:
 fab-eval:
 	$(FABPATH) python -m eval.fab_eval $(ARGS)
 # Real SECOM + WM-811K runs (needs network + the Kaggle LSWMD.pkl). ARGS e.g. --download-secom --wm811k-pkl LSWMD.pkl --calibrate
+# SOP refusal threshold on the tenant's own questions; writes the record QdrantResource(calibration_file=...) loads
+sop-calibrate:
+	@test -n "$(SOP_DIR)" -a -n "$(QUESTIONS)" -a -n "$(MODEL)" || { echo "usage: make sop-calibrate SOP_DIR=sops/ QUESTIONS=q.jsonl MODEL=<bge-m3 dir> [OUT=sop_calibration.json]" >&2; exit 2; }
+	$(FABPATH) python -m eval.sop_calibrate --sop-dir $(SOP_DIR) --questions $(QUESTIONS) --model $(MODEL) --out $(or $(OUT),sop_calibration.json)
+# HSMS against a real tool or its vendor simulator; see the env vars in test_hsms_vendor_live.py
+hsms-live:
+	$(FABPATH) python -m pytest services/fab-ingest/fab_ingest/test_hsms_vendor_live.py -s -rs
 fab-real:
 	$(FABPATH) python -m tools.fab_real.run_real $(ARGS)
 flow-run:
