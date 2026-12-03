@@ -53,8 +53,10 @@ flow-%: image
 # P2 gates against the real image. Fetches the signoff blocks first; pass ARGS=--llm for the gateway proposers.
 eval-p2: image
 	@for b in uart_tx fifo_sync alu32; do bash tools/flows/run_block.sh $$b || echo "flow $$b exited non-zero; eval.p2 preflight checks what it needs" >&2; done
-	python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml $(ARGS)
-baseline: image
+	@rm -f eval/reports/p2_report.json
+	@# exit 1 = ran to completion but missed a gate (still recorded); 2 = preflight failed, nothing recorded
+	python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml $(ARGS) || [ $$? -eq 1 ]
+	python -m eval.p2_record eval/reports/p2_report.jsonbaseline: image
 	bash tools/baseline/run_baseline.sh
 eval-spec: image
 	PYTHONPATH=.:services/design:mcp/eda python -m eval.spec_bench --suite eval/suites/p1_spec_to_rtl.yaml $(ARGS)
