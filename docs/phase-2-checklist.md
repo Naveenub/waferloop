@@ -7,6 +7,17 @@ closes >= 50% of DRC/LVS violations unaided.
 tool image (the P0 image build and baseline are still pending). The 164 unit tests and `python -m eval.p2 --dry-run` 
 use fakes, so they prove the plumbing and the gate arithmetic, not performance.
 
+## Measured results
+
+`make eval-p2` rewrites the block below from `eval/reports/p2_report.json` (`python -m eval.p2_record`). It
+refuses dry-run and old reports, and writes "unmeasured" instead of a verdict when any stage ended as
+`tool_error`, fewer than 3 cases started dirty, or the agent arms ran without `ARGS=--llm`. It reads
+"Not recorded yet." until a run on the built image (Magic, OpenROAD, SKY130 PDK) has written it.
+
+<!-- p2-results:begin -->
+Exit criteria (fixer closes >=50% of DRC/LVS violations; coverage and formal agents beat baseline): unmeasured. Not recorded yet.
+<!-- p2-results:end -->
+
 ## What exists
 
 | Piece | Where |
@@ -64,10 +75,7 @@ use fakes, so they prove the plumbing and the gate arithmetic, not performance.
    with the image's sby 0.58 + Yosys 0.62, Verilator from the Nix closure, and OpenROAD `report_wns` output.
    Debian's package installs Netgen as `netgen-lvs`; the image's Nix build provides `netgen`.
 3. Run `make eval-p2` (fetches the three signoff blocks via `make flow-uart_tx flow-fifo_sync flow-alu32`, then
-   `python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml`; `ARGS=--llm` adds the gateway proposers). A real run
-   first does a preflight and exits 2 without running if sby/Verilator/solvers are missing from the image, block sources
-   were not fetched, or the suite has fewer than 3 signoff cases. The gates then fail if fewer than 3 cases actually start
-   dirty, or if any stage ends as `tool_error` (`no_tool_errors`).
+   `python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml`; `ARGS=--llm` adds the gateway proposers, and is needed      for the coverage and formal criteria to be measured). It then records the result in the block above. A real run first       does a preflight and exits 2 without running if sby/Verilator/solvers are missing from the image, block sources were not    fetched, or the suite has fewer than 3 signoff cases. The gates then fail if fewer than 3 cases actually start dirty, or    if any stage ends as `tool_error` (`no_tool_errors`).
 
 ## Known limits
 
