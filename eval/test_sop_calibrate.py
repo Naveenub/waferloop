@@ -4,9 +4,14 @@ import pytest
 
 pytest.importorskip("qdrant_client")
 
-from fab_analytics.sop_qdrant import HashEmbedder  # noqa: E402
+from fab_analytics.sop_qdrant import HashEmbedder, load_calibrated_min_score  # noqa: E402
 
-from eval.sop_calibrate import calibrate, choose_threshold, load_questions  # noqa: E402
+from eval.sop_calibrate import (  # noqa: E402
+    calibrate,
+    calibration_record,
+    choose_threshold,
+    load_questions,
+)
 
 DOCS = {
     "etch.md": "# Seasoning\nAfter a wet clean run SEASON-03 for 25 wafers.\n"
@@ -49,3 +54,24 @@ def test_load_questions_validates(tmp_path):
     p.write_text('{"question": "x"}\n')
     with pytest.raises(ValueError):
         load_questions(p)
+
+
+def _record(tmp_path, **over):
+    rep = calibrate(DOCS, QS, HashEmbedder()) | {"enough_data": True, **over}
+    p = tmp_path / "cal.json"
+    p.write_text(json.dumps(calibration_record(rep, "bge-m3", "/models/bge-m3")))
+    return p, rep
+
+
+def test_calibration_record_roundtrips_for_the_same_model(tmp_path):
+    p, rep = _record(tmp_path)
+    assert load_calibrated_min_score(p, "/models/bge-m3") == rep["min_score"]
+
+
+def test_calibration_for_another_model_or_too_little_data_is_refused(tmp_path):
+    p, _ = _record(tmp_path)
+    with pytest.raises(ValueError, match="not 'BAAI/bge-m3'"):
+        load_calibrated_min_score(p, "BAAI/bge-m3")
+    p, _ = _record(tmp_path, enough_data=False)
+    with pytest.raises(ValueError, match="too few"):
+        load_calibrated_min_score(p, "/models/bge-m3")
