@@ -301,7 +301,9 @@ SG13G2 PDKs. KLayout only runs inside LibreLane's own signoff steps.
   server, the hash-chained audit log (`data/audit_log.py`; only fab MCP calls are logged), the air-gap
   bundle (`tools/airgap/`), SLO rules (`infra/slo/`), the DR restore drill (`tools/dr/`), and the pen
   test scope (`docs/pentest-scope.md`; no test has been run). Not built yet: OpenBao,
-  SBOM/cosign/Trivy gating, per-tenant disk quotas, and a recorded gVisor/Kata smoke run. See
+  SBOM/cosign/Trivy gating, and a recorded gVisor/Kata smoke run. Per-tenant namespace, network
+  policy, quota, bucket, S3 identity and key-path rendering exists (`tools/tenancy/`) and is unit
+  tested only; it has not been applied to a cluster. See
   `docs/phase-5-checklist.md`.
   
 ## DevOps and SRE targets
