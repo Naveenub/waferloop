@@ -45,5 +45,13 @@ and `promtool` binaries; they prove the code paths, not the deployment.
 - [ ] DR: Postgres HA + PITR (CloudNativePG/pgBackRest), S3 replication, decide the RTO/RPO
   (the drill has no default RTO on purpose), run the drill and paste the report here.
 - [ ] Pen test: engage a tester, run `docs/pentest-scope.md`, fix and retest every finding.
-- [ ] Multi-tenant: per-tenant namespaces, network policy, buckets, vector collections, keys.
+- [x] Multi-tenant provisioning rendered and unit-tested (`tools/tenancy/provision.py`): namespace
+  `wl-t-<slug>` (Pod Security `restricted`), default-deny network policy with DNS, same-namespace and
+  data-plane allows only, ResourceQuota/LimitRange (compute, PVC and ephemeral disk), no-token service
+  account, bucket-scoped S3 identity, Qdrant collection and JWT claim, OpenBao key paths.
+- [ ] Multi-tenant, still open: apply to a real cluster and prove a CNI that enforces NetworkPolicy
+  blocks tenant A -> tenant B; load the identity into SeaweedFS and show tenant A cannot list or read
+  tenant B's bucket; run Qdrant with `service.jwt_rbac` and show a tenant token is refused on another
+  collection; create the OpenBao transit keys and set SSE on the buckets (nothing creates them yet);
+  external-secrets wiring; a Qdrant-per-tenant option if JWT scoping is not enough.
 - [ ] GA docs.
