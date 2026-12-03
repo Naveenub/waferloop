@@ -20,9 +20,10 @@ Not recorded yet.
 
 ## P1 suite: per-PDK clean rate
 
-Status: **not yet run.** `make eval-p1` (builds the image if needed; needs `WL_GATEWAY_URL` for the LLM pass) runs every block x PDK without an LLM, then with one, and rewrites the block below from the two reports. A gate miss (exit 1) still
-records; any other harness failure stops the target. The recorder refuses a report whose `llm` flag does not match
-its arm, or an old report without the flag.
+`make eval-p1` (builds the image if needed; needs `WL_GATEWAY_URL` for the LLM pass) runs every block x PDK without
+an LLM, then with one, and rewrites the block below from the two reports. A gate miss (exit 1) still records; any other
+harness failure stops the target. The recorder refuses a report whose `llm` flag does not match its arm, or an old
+report without the flag. The block reads "Not recorded yet." until a run on the built image has written it.
 
 <!-- p1-baseline:begin -->
 Not recorded yet.
