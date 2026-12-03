@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: licence-check analog-gate analog-gate-sky130 sram-sky130 fab-demo fab-demo-hsms fab-eval flow-run flow-repro flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate api
+.PHONY: licence-check analog-gate analog-gate-sky130 sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real flow-run flow-repro flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate infra-apply infra-status infra-smoke db-migrate api
 install:
 	pip install -e ".[all]"
 lint:
@@ -41,6 +41,9 @@ fab-demo-hsms:
 	$(FABPATH) python -m tools.fab_demo.run_demo --hsms
 fab-eval:
 	$(FABPATH) python -m eval.fab_eval $(ARGS)
+# Real SECOM + WM-811K runs (needs network + the Kaggle LSWMD.pkl). ARGS e.g. --download-secom --wm811k-pkl LSWMD.pkl --calibrate
+fab-real:
+	$(FABPATH) python -m tools.fab_real.run_real $(ARGS)
 flow-run:
 	python -m adapters.open.flow --rtl $(RTL) --top $(TOP) --clock-port $(or $(CLOCK),clk) --clock-period $(or $(PERIOD),10)
 # Runs the flow RUNS times (default 2) in the sandbox; exits non-zero unless manifest, netlist, GDS digest and metrics all match.
