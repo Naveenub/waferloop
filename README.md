@@ -17,7 +17,7 @@ IHP SG13G2), plus fab-operations copilots (SPC, FDC, yield, excursions).
 ## Architecture
 
 This is the target architecture from the blueprint. What exists today is under [Status](#status) and
-[Layout](#layout). Not built yet: the Next.js UI (`apps/web` is a static stopgap page), deployment of the Keycloak/OpenFGA/OPA identity stack (config and code exist, nothing is deployed or called by the API), the Planner and Reviewer agents, and Kafka, ClickHouse, Argo and Kueue in the dev cluster.
+[Layout](#layout). Not built yet: the Next.js UI (`apps/web` is a static stopgap page), running the Keycloak/OpenFGA/OPA/Apicurio stack (manifests in `infra/k3s/identity.yaml` are validated offline but not yet seen running, and nothing is called by the API), the Planner and Reviewer agents, and Kafka, ClickHouse, Argo and Kueue in the dev cluster.
 
 ```
  +---------------------------------------------------------------------------------+
