@@ -11,3 +11,6 @@ resources:
   - litellm.yaml
   - langfuse.yaml
   - observability.yaml
+  - identity.yaml
+  - ../auth
+  - ../../mcp/fab
