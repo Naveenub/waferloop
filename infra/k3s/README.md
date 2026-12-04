@@ -1,7 +1,6 @@
 # k3s dev cluster
 
-Postgres, SeaweedFS (S3), Qdrant, Temporal, Langfuse, Prometheus and Grafana on k3s (via k3d).
-Dev only: credentials in `secrets-dev.yaml` are throwaway; real environments use OpenBao.
+Postgres, SeaweedFS (S3), Qdrant, Temporal, Langfuse, Prometheus, Grafana and the identity stack (Keycloak, OpenFGA, OPA, Apicurio) on k3s (via k3d). Dev only: credentials in `secrets-dev.yaml` are throwaway; real environments use OpenBao.
 
     make cluster-up      # k3d cluster (k3s v1.30, traefik disabled)
     make infra-apply     # kubectl apply -k infra/k3s, waits for rollouts
@@ -14,6 +13,21 @@ Dev only: credentials in `secrets-dev.yaml` are throwaway; real environments use
 | wl-data | postgres (db `waferloop`, plus `temporal`, `temporal_visibility`, `langfuse`), seaweedfs-s3:8333, qdrant:6333/6334 |
 | wl-workflow | temporal:7233 (namespace `waferloop`), temporal-ui:8080 |
 | wl-obs | langfuse:3000, prometheus:9090, grafana:3000 |
+| wl-identity | keycloak:8080, openfga:8080/8081, opa:8181, apicurio:8080 (Confluent API at `/apis/ccompat/v7`) |
+
+Identity stack (`identity.yaml`; config comes from `infra/auth` and `mcp/fab/policy` via kustomize):
+- Keycloak runs `start-dev` on database `keycloak` and imports `infra/auth/keycloak-realm.json`. A
+  dev-only init step rewrites `sslRequired` to `external` and the placeholder redirect URI, because the
+  committed realm (`all`) would refuse plain HTTP in the cluster. Issuer:
+  `http://keycloak.wl-identity:8080/realms/waferloop` (fixed with `KC_HOSTNAME`). Admin login: `keycloak-admin` secret.
+- OpenFGA (database `openfga`, no authn: `data.authz.OpenFga` sends no credentials). Job
+  `openfga-bootstrap` creates the `waferloop` store, loads `openfga-model.json`, writes the dev tuples
+  (`openfga-dev-tuples.json`), runs the fixture checks against the live server and publishes
+  `store_id` / `model_id` to `cm/openfga-ids`:
+  `kubectl -n wl-identity get cm openfga-ids -o yaml`.
+- OPA serves `mcp/fab/policy/fab.rego` + `data.json` (a ConfigMap; re-apply and restart `deploy/opa` after
+  regenerating `data.json`). Point the fab MCP server at `WL_OPA_URL=http://opa.wl-identity:8181`.
+- Apicurio uses Postgres storage (database `apicurio`).
 
 Buckets created by a Job: `waferloop-artifacts`, `waferloop-logs`, `langfuse-events`.
 UIs: `kubectl -n wl-obs port-forward svc/grafana 3001:3000` (admin / waferloop-dev), same pattern for Temporal UI and Langfuse.
@@ -21,6 +35,8 @@ UIs: `kubectl -n wl-obs port-forward svc/grafana 3001:3000` (admin / waferloop-d
 ## Known limits
 - Langfuse is v2 (Postgres only). v3 needs ClickHouse, Redis and a worker.
 - Loki and Tempo are not deployed yet; Grafana has Prometheus and Postgres datasources only.
+- Nothing calls the identity stack yet: `apps/api` has no auth (P7). Keycloak has no users or
+  `tenant_id` attributes, so no token has been issued and `verify_token` has not seen a real JWKS.
 - Single replicas, no backups. HA and CloudNativePG/pgBackRest belong to P5.
 - Image tags are pinned by hand and were not pulled during authoring; confirm on first `infra-apply`.
 - Grafana is AGPL: it runs as its own container and is never linked into our code.
