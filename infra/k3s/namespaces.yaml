@@ -9,3 +9,7 @@ metadata: {name: wl-workflow}
 apiVersion: v1
 kind: Namespace
 metadata: {name: wl-obs}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: wl-identity}
