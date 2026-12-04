@@ -28,11 +28,16 @@ and `promtool` binaries; they prove the code paths, not the deployment.
 - [x] DR drill tool (`tools/dr/restore_drill.py`): dump, restore to scratch, exact row-count
   compare, RTO check, report never overwritten. Logic tested with fakes.
 - [x] Pen test scope and rules of engagement: `docs/pentest-scope.md`.
+- [x] Identity stack manifests (`infra/k3s/identity.yaml`, `infra/auth/kustomization.yaml`, `mcp/fab/kustomization.yaml`):      Postgres-backed Keycloak (realm imported), OpenFGA (migrated by an init container), OPA with   the fab policy, Apicurio;      `openfga-bootstrap` Job loads the model, writes dev tuples, checks them against the live server and publishes the ids.
+  Bootstrap logic tested against a fake; manifests schema-checked with kubeconform.
+- [x] `mcp_fab/policy.py` was still committed as `mcp/eda/mcp_eda/policy.py` in this tree, so `mcp_fab` could not import;
+  moved.
 
 ## Open
-- [ ] **Deploy and wire**: Keycloak, OpenFGA (load the model, write tuples), OPA, Apicurio in
-  `infra/k3s`; `apps/api` has no auth or database yet (P7), so nothing calls `verify_token`/`authorize`.
-  Run the realm and model against the real servers (not yet loaded anywhere).
+- [ ] **Deploy and wire**, remaining: run it. Manifests are in `infra/k3s/identity.yaml` (Keycloak, OpenFGA, OPA, Apicurio
+  in `wl-identity`); `make infra-validate` and the offline tests pass, but the `k3s-cluster` CI job and `make infra-smoke`
+  have not been seen passing, and the image tags (Keycloak 26.0.7, OpenFGA v1.8.4, OPA 1.4.2, Apicurio 3.0.6) were not pulled.
+  Still to do: create a Keycloak test user with `tenant_id`, get a real token and run `verify_token` against the live JWKS;     point `mcp_fab` at the in-cluster OPA (`WL_OPA_URL`); register the Avro schemas in Apicurio and switch to `AvroKafkaSink`     (needs Kafka); wire `verify_token`/`authorize` into `apps/api` (P7).
 - [ ] OPA for the EDA MCP server and agent graphs (`mcp_eda`, `agents/policy.py`): still in-process.
 - [ ] Audit log: ship to Postgres/object storage with object lock, schedule the anchor, add
   approvals and data-access events (only MCP fab calls are logged today).
