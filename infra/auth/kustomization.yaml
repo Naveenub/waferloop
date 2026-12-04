@@ -1,0 +1,14 @@
+# Config for the wl-identity namespace, pulled in by infra/k3s. Names carry no hash suffix so the
+# Deployments can refer to them; restart a Deployment after changing its config.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: wl-identity
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: keycloak-realm
+    files: [keycloak-realm.json]
+  - name: openfga-config
+    files: [openfga-model.json, openfga-dev-tuples.json]
+  - name: openfga-bootstrap-script
+    files: [openfga_bootstrap.py]
