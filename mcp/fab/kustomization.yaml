@@ -1,0 +1,10 @@
+# OPA policy for the wl-identity namespace (infra/k3s/identity.yaml mounts it at /policy).
+# fab_test.rego is left out on purpose. data.json is generated from mcp_fab.policy.POLICY.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: wl-identity
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: opa-policy
+    files: [policy/fab.rego, policy/data.json]
