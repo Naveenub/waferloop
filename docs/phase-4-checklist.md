@@ -81,10 +81,15 @@ gm. Cost: line regulation rises 3.4 -> 4.06 of 5 mV/V; going below L=0.3 um erod
   LibreLane environment). Still unchecked: that `ngspice` resolves to `/usr/bin/ngspice` after `ll` sources the real
   `/opt/ll-env.sh` (nix PATH). Checked: `ngspice=42+ds-3build1` installs from noble, and the Dockerfile's whole apt line
   resolves (`apt-get install -s`, xschem 3.4.4-1). Not run: runsc/kata.
-- [ ] Phase margin is now measured from the loop gain (`pm_deg`, min 40 deg; T = vfb / (vref - vfb) from the AC run, no
-  loop break) and gated beside peaking, which stays as a secondary check. Not yet run: the 45-corner results above
-  predate it, so the real worst-case margin is unknown until the gate is re-run on ngspice and SKY130. Gain margin and
-  a Middlebrook/Tian break are not done.
+- [x] Phase margin (`pm_deg`, min 40 deg; T = vfb / (vref - vfb) from the AC run, no loop break), gated beside peaking.
+  The first version of the block never ran: ngspice 42 reads `>`/`<` inside `let` as redirects and has no `sgn`/`sum`, so
+  `pm_deg` was never produced and every corner would have failed closed. Rewritten in plain arithmetic and checked against
+  a 3-pole loop of known margin (`test_pm_block.py`). T is wrong only at low frequency (vref also reaches the amp through
+  its common-mode path, so T starts near -180 deg there), so the block gates on gain at the first point, not on the sign of
+  T, and reduces the crossover phase mod 360. Real SKY130 gate, 45 corners, ngspice 42 (stand-in models): worst margin
+  45.7 deg (fs, -40 C, 1.98 V; ss/tt at -40 C, 1.98 V are 45.9), best 58.5 deg; 40 deg is met everywhere. A grossly
+  unstable corner (crossover phase below -360) would alias; peaking (3 dB) still catches it. Gain margin and a
+  Middlebrook/Tian break are not done.
 - Residual risk: lint blocks control blocks, shell, includes and `.end`, and results carry a per-run nonce. The nonce
   still has to be readable by ngspice (it is in `deck.cir` in the work dir for the length of the run), so it is not a
   secret from a netlist that got past the lint. Second barrier now in place (`wl_meas_tamper`, `_nonce_leak`): a foreign
