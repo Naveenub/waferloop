@@ -45,6 +45,11 @@ class DrcCfg(BaseModel):
     timeout_s: int = Field(default=900, ge=10, le=7200)
 
 
+# Magic extracts fixed-width resistors (res_*_0p69 ...) with l only: the width is in the model name,
+# so a reference w= is a spurious netgen property error.
+_FIXED_W_RES = re.compile(r"(^X.*sky130_fd_pr__res_\w+_\d+p\d+\b.*?)\s+w=\S+", re.M)
+
+
 class LvsCfg(BaseModel):
     model_config = ConfigDict(extra="forbid")
     top: str
@@ -212,6 +217,8 @@ class AnalogBackend(OpenBackend):
         job = self._job("lvs")
         if _stage(job, gds, "in.gds") is None or _stage(job, netlist, "ref.spice") is None:
             return _err("GDS or reference netlist not found or too large", "bad_input")
+        ref = job / "ref.spice"
+        ref.write_text(_FIXED_W_RES.sub(r"\1", ref.read_text()))
         (job / "extract.tcl").write_text(
             "\n".join(
                 [
@@ -278,8 +285,10 @@ class AnalogBackend(OpenBackend):
         argv = [
             "ll", "env", "PDK_ROOT=/opt/pdk", "OPENRAM_HOME=/opt/openram/compiler",
             "OPENRAM_TECH=/opt/openram/technology", "PYTHONPATH=/opt/openram/compiler",
-            "/usr/bin/python3", "/opt/openram/sram_compiler.py", "/work/config.py", "-n",
+            "/usr/bin/python3", "/opt/openram/sram_compiler.py", "/work/config.py",
         ]  # fmt: skip
+        if not c.signoff:
+            argv.append("-n")  # -n forces check_lvsdrc off, overriding the config; no scripts then
         out = self.runner.run(argv, job, c.timeout_s, "openram.log")
         art = {"log": (job / "openram.log").as_uri()}
         for kind, pat in (
