@@ -1,8 +1,6 @@
 # P4 checklist: analog and mixed (blueprint section 2)
 
-Exit: one analog block (bandgap or LDO) through sim and DRC/LVS. **Not met: the LDO has no layout.** Block: LDO 
-(`tools/analog/ldo/ldo.spice`): PMOS pass, NMOS-input 5T amp with PMOS mirror load, 1:3 unit-resistor divider. Reference 
-0.9 V, ibias 2 uA and the 1 uF / 0.1 ohm load are testbench-supplied.
+Exit: one analog block (bandgap or LDO) through sim and DRC/LVS. **Not met: LDO layout passes DRC/LVS on dev tools only, not yet on the pinned image.** Block: LDO (`tools/analog/ldo/ldo.spice`): PMOS pass, NMOS-input 5T amp with PMOS mirror load, 1:3 unit-resistor divider. Reference 0.9 V, ibias 2 uA and the 1 uF / 0.1 ohm load are testbench-supplied.
 
 ## Done and verified
 - [x] Sim-corner gate (`services/analog/analog_flow`): 45 corners (5 process x 3 temp x 3 supply), limits in the spec yaml.
@@ -57,24 +55,32 @@ gm. Cost: line regulation rises 3.4 -> 4.06 of 5 mV/V; going below L=0.3 um erod
 - [x] OpenRAM and its sky130 SRAM cells pinned in `images/tools.lock.env` and added to the Dockerfile.
 
 ## Open
-- [ ] **LDO layout**: scripted placement and routing written, **never run on real Magic**, so still no DRC/LVS on the LDO.
-  `tools/analog/ldo/gen_layout.py` makes each device with gencell (w per finger), places all 70 instances (pass device
-  m=60) in one row and routes every net met1 pin -> via1 -> met2 riser -> via2 -> met3 trunk, one track per net; the
-  plan fails the build on any different-net overlap or spacing slip (`test_layout.py`, 5 tests, no Magic needed). Not
-  exercised: gencell pin labels and layers (assumed D/G/S/B, P/M/B on metal1; unknown labels raise), `getcell` origin,
-  `flatten`, `m2contact`/`m3contact`, `port make`. Closes when `test_ldo_layout_is_drc_and_lvs_clean` (skips without
-  Magic/Netgen/PDK) passes on the pinned image; expect the first real run to need fixes to those assumptions.
+- [ ] **LDO layout**: run on real Magic 8.3.623 + sky130A (open_pdks 1.0.427 conda build, Netgen 1.5.271) in the dev
+  sandbox: DRC 0, LVS "match uniquely", no property errors (`test_ldo_layout_is_drc_and_lvs_clean` ran, not skipped).
+  The first real run found: gencell writes no pin labels (pins now come from geometry); `getcell` places the cell
+  origin and needs no box tool; the calibration cell and gencell cells use different `magscale` (units were 2x off);
+  per-finger gate pads fail met1.6 min-area per cell (a gate bus is painted inside each cell); via2 pads need a taller
+  met2 overlap; Magic extracts fixed-width resistors without `w` (LVS reference now drops it). Stays open until the same
+  test passes on the pinned image (open_pdks 8afc834, its Magic/Netgen); the Debian `netgen` 1.5.133 crashes.
 - [ ] **SRAM macro signoff**: stock sky130A Magic DRC reports 190,500 violations and LVS says "do not match" (layout
   `special_nfet_01v8` vs reference `nfet_01v8`). Those are the SRAM cells' known exceptions, so the stock deck is not a
-  signoff number for a macro. Wired, **not run on real tools**: `compile_sram(..., signoff=True)` /
-  `python -m analog_flow.sram ... --signoff` set `check_lvsdrc = True`, which makes OpenRAM write `run_ext.sh`,
-  `run_drc.sh`, `run_lvs.sh` (it never runs them for the top macro); `AnalogBackend.openram` then runs them in the
-  sandbox and returns `sram_drc_count` / `sram_lvs_match`, ok only at 0 and a unique match (a missing script, DRC
-  total or LVS report is `error`). Read from OpenRAM 1.2.50's source: for sky130 these are Magic + Netgen with the
-  PDK `sky130A.magicrc` / `setup.tcl` and the bitcells as blackbox cells; the KLayout `.lydrc`/`.lylvs` decks in
-  `technology/sky130/tech` are switched off there (`use_klayout = False`). Closes when `make sram-sky130 ARGS=--signoff`
-  on the pinned image reports a DRC count of 0 and an LVS match. Unknown until then: both results, and whether the
-  scripts run under `--read-only` (they write `.mag` files into `/work/out`).
+  signoff number for a macro. `compile_sram(..., signoff=True)` / `python -m analog_flow.sram ... --signoff` set
+  `check_lvsdrc = True`, which makes OpenRAM write `run_ext.sh`, `run_drc.sh`, `run_lvs.sh` (it never runs them for the
+  top macro); `AnalogBackend.openram` then runs them in the sandbox and returns `sram_drc_count` / `sram_lvs_match`, ok
+  only at 0 and a unique match (a missing script, DRC total or LVS report is `error`). For sky130 these are Magic +
+  Netgen with the PDK `sky130A.magicrc` / `setup.tcl` and the bitcells as blackbox (maglef) cells.
+  Run on the host (Magic 8.3.623, open_pdks 1.0.427 sky130A, OpenRAM 1.2.50 at the pinned SHA, 16x16, `-n` dropped):
+  `run_ext.sh && run_drc.sh` ends `Total DRC errors found: 0` (~30 s; the GDS read prints "Unknown layer/datatype"
+  errors for bitcell-replica layers, non-fatal), the same GDS under the stock `drc(full)` deck gives 42,240 here, and
+  `run_lvs.sh` with Netgen 1.5.271 built from source ends `Circuits match uniquely.` (1 s, exit 0). Found and fixed:
+  (1) the `openram` run always passed `-n`, which forces `check_lvsdrc` off over the config, so no scripts were ever
+  written; `-n` is now only passed without `signoff`. (2) The netgen report has one section per subcircuit, and
+  non-matching ones print "do not match"/"mismatch" before netgen flattens them, so `parse_netgen_lvs` rejected a
+  matching macro; it now judges the last comparison (after "Final result:"). Not clean everywhere: Debian's Netgen
+  1.5.133 (the stand-in image) aborts with "buffer overflow detected" (exit 134) while flattening the bitcell array, so
+  the LVS step is `error` there; use a newer Netgen. The DRC 0 is OpenRAM's blackbox-bitcell deck, not a full-layout
+  signoff. Still open: the same run on the pinned image (its Netgen version and open_pdks 8afc834 are unchecked), and
+  whether the scripts run under `--read-only` (they write `.mag` files into `/work/out`).
 - [ ] **Pinned image build**: `make image` and `make analog-gate-sky130` on the real image (LibreLane nix closure,
   open_pdks 8afc834 via ciel) have not been run; the stand-in above is not that image. Still unbuilt: the nix/LibreLane
   layers, the OpenRAM clone and `sky130-install`, and `ll env ... /usr/bin/python3` for OpenRAM (a guess about the frozen
