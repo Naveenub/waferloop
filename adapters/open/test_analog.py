@@ -134,6 +134,27 @@ def test_lvs_property_errors_are_a_failure():
     assert not parse_netgen_lvs("Circuits match uniquely.\nCircuit 1 contains 2 devices mismatch")
 
 
+def test_lvs_hierarchical_report_is_judged_by_its_final_result():
+    from adapters.open.parsers import parse_netgen_lvs
+
+    # netgen 1.5.271 on an OpenRAM macro: subcells mismatch, get flattened, the top matches
+    sub = "Subcircuit summary:\nNumber of nets: 687 **Mismatch**\nNetlists do not match.\n"
+    top = "Subcircuit summary:\nCell pin lists are equivalent.\n\nFinal result: Circuits match uniquely.\n.\n"
+    assert parse_netgen_lvs(sub + top)
+    assert not parse_netgen_lvs(top + sub + "\nFinal result: Top level cell failed pin matching.\n")
+    assert not parse_netgen_lvs(sub + top + "There were property errors.\n")
+
+def test_lvs_hierarchical_report_is_judged_by_its_final_result():
+    from adapters.open.parsers import parse_netgen_lvs
+
+    # netgen 1.5.271 on an OpenRAM macro: subcells mismatch, get flattened, the top matches
+    sub = "Subcircuit summary:\nNumber of nets: 687 **Mismatch**\nNetlists do not match.\n"
+    top = "Subcircuit summary:\nCell pin lists are equivalent.\n\nFinal result: Circuits match uniquely.\n.\n"
+    assert parse_netgen_lvs(sub + top)
+    assert not parse_netgen_lvs(top + sub + "\nFinal result: Top level cell failed pin matching.\n")
+    assert not parse_netgen_lvs(sub + top + "There were property errors.\n")
+
+
 def test_drc_violation_list_is_capped_but_count_is_true(tmp_path, f):
     log = "\n".join(f"WL_DRC r | {i} 0 1 1" for i in range(500)) + "\nWL_DRC_COUNT 500\n"
     r = AnalogBackend(FakeRunner(logs={"drc.log": log}), tmp_path / "w").drc(
