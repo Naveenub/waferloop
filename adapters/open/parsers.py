@@ -67,7 +67,15 @@ def parse_netgen_lvs(text: str) -> bool:
 
     Netgen can match the topology and still report "There were property errors" (for example a
     wrong W); that is an LVS failure, not a pass.
+
+    A hierarchical report (OpenRAM macro) holds one section per subcircuit, and non-matching
+    subcircuits print "do not match"/"mismatch" before netgen flattens and re-compares them. When
+    there is a "Final result:" line, only the last comparison (from its "Subcircuit summary:") counts.
     """
+    if "Final result:" in text:
+        if "property errors" in text.lower():
+            return False
+        text = text[max(text.rfind("Subcircuit summary:"), 0) :]
     low = text.lower()
     return "Circuits match uniquely." in text and not any(b in low for b in _LVS_BAD)
 
