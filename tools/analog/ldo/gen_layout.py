@@ -7,10 +7,12 @@ trunk, one track per net above the row. `conflicts()` fails the build on any dif
 or spacing slip, so a bad plan never reaches the GDS. Pass 2 paints the plan. DRC/LVS then run
 through `AnalogBackend`.
 
-UNVERIFIED against real Magic: no Magic/PDK was available when this was written. Assumed, and
-checked loudly (raises) where Python can see it: gencell pin labels start D/G/S/B (P/M/B for
-resistors) on metal1. Assumed without a check: `getcell` puts the cell's bbox lower-left on the
-box corner, and `flatten`, `m2contact`/`m3contact`, `port make` behave as used. Run from the repo
+Verified on Magic 8.3.623 + sky130A: gencell writes NO pin labels, so pins come from geometry
+(see `cell_pins`): source/drain = one pin per diffusion-contact column (even/odd columns alternate;
+LVS treats S/D as swappable), gate = a metal1 bus painted over the poly-contact row (a lone gate
+pad is below met1 min-area at short L), body = an mcon + metal1 pad on the guard ring, resistor
+P/M = the two xpolycontacts. `getcell` places the cell origin, not its bbox corner.
+Run from the repo
 root: PYTHONPATH=.:services/analog python tools/analog/ldo/gen_layout.py OUTDIR
 """
 
@@ -27,9 +29,10 @@ from analog_flow.hints import Dev, parse_devices
 HERE = Path(__file__).parent
 MAGICRC = "/opt/pdk/sky130A/libs.tech/magic/sky130A.magicrc"
 GAP, PAD, RISER_W, TRACK_W, TRACK_PITCH, TRACK_Y0 = 8.0, 0.32, 0.20, 0.40, 0.80, 3.0  # um
+V3_H = 0.38  # um, via2 pad height: met2 must overlap via2 by 0.085 in one direction
+RES_DX = 0.22  # um, resistor P/M pin offset from the contact centre
 SPACE = {"metal2": 0.14, "metal3": 0.30}
 PORTS = ("vin", "vout", "vref", "ibias", "vss")
-TERM = {"mos": "DGSB", "res": "PMB"}  # label initial -> index into the netlist pin order
 
 
 @dataclass(frozen=True)
@@ -42,18 +45,55 @@ class Rect:
     y2: float
 
 
-def parse_mag(text: str) -> tuple[list[tuple], list[tuple]]:
-    """(rects, labels) in file units: (layer, x1, y1, x2, y2) and (layer, name, x1, y1, x2, y2)."""
-    layer, rects, labels = "", [], []
+def parse_mag(text: str) -> list[tuple]:
+    """Rects in file units: (layer, x1, y1, x2, y2)."""
+    layer, rects = "", []
     for ln in text.splitlines():
         t = ln.split()
         if t[:1] == ["<<"]:
             layer = t[1]
-        elif t[:1] == ["rect"] and layer:
+        elif t[:1] == ["rect"] and layer and layer != "checkpaint":
             rects.append((layer, *map(int, t[1:5])))
-        elif t[:1] == ["rlabel"] and len(t) >= 8:
-            labels.append((t[1], " ".join(t[7:]), *map(int, t[2:6])))
-    return rects, labels
+        return rects
+
+
+def cell_pins(kind: str, shapes: list[tuple], u: float):
+    """-> ([(terminal, x, y)], [(layer, x1, y1, x2, y2)] to paint), file units.
+
+    terminal is an index into the netlist pin order (mos D G S B, res P M B)."""
+    by: dict[str, list[tuple]] = {}
+    for r in shapes:
+        by.setdefault(r[0], []).append(r[1:])
+    c = lambda r: ((r[0] + r[2]) / 2, (r[1] + r[3]) / 2)  # noqa: E731
+    pins, paint = [], []
+    if kind == "mos":
+        diff = by.get("ndiffc") or by.get("pdiffc") or []
+        for i, r in enumerate(sorted(diff)):
+            pins.append((2 if i % 2 == 0 else 0, *c(r)))  # S, D, S, D, ...
+        pc = by.get("polycont", [])
+        ring = by.get("psubdiffcont") or by.get("nsubdiffcont")
+        right = c(max(ring))[0]  # centre of the right ring strip
+        for row_y in sorted({r[1] for r in pc}):
+            row = [r for r in pc if r[1] == row_y]
+            x1, y1, x2, y2 = min(r[0] for r in row), row_y, max(r[2] for r in row), row[0][3]
+            m1 = [r for r in by["metal1"]
+                  if r[0] <= x2 + 12 and r[2] >= x1 - 12 and r[1] <= y2 and r[3] >= y1]  # fmt: skip
+            bus = [min(r[0] for r in m1), min(r[1] for r in m1), max(r[2] for r in m1), max(r[3] for r in m1)]
+            bus[2] = max(bus[2], right + PAD / 2 / u)  # reach the gate pin on the right ring
+            paint.append(("metal1", *bus))
+            if row_y == max(r[1] for r in pc):
+                pins.append((1, right, (bus[1] + bus[3]) / 2))
+    else:
+        ends = sorted(by["xpolycontact"], key=lambda r: r[1])
+        dx = RES_DX / u  # P and M share a column: split their risers
+        pins += [(0, c(ends[0])[0] - dx, c(ends[0])[1]), (1, c(ends[-1])[0] + dx, c(ends[-1])[1])]
+    ring = by.get("psubdiffcont") or by.get("nsubdiffcont") or []
+    left = max((r for r in ring if r[0] == min(q[0] for q in ring)), key=lambda r: r[3] - r[1])
+    bx, by_ = c(left)
+    h = (left[2] - left[0]) / 2  # mcon is as wide as the ring strip
+    paint.append(("viali", bx - h, by_ - h, bx + h, by_ + h))
+    pins.append((3 if kind == "mos" else 2, bx, by_))
+    return pins, paint
 
 
 def cell_key(d: Dev) -> tuple:
@@ -75,28 +115,57 @@ def pass1_tcl(devs: list[Dev]) -> tuple[str, dict[tuple, str]]:
     return "\n".join([*out, "quit -noprompt", ""]), cells
 
 
+def unit(cal: str, text: str | None = None) -> float:
+    """um per file unit of `text` (default: the calibration cell itself), from the 1 um rect.
+
+    Files carry their own `magscale n d` (default 1 1): gencell cells use `1 2`, the calibration
+    cell none, so a unit is not the same size in both."""
+
+    def scale(t: str) -> float:
+        for ln in t.splitlines():
+            if ln.startswith("magscale"):
+                n, d = ln.split()[1:3]
+                return int(n) / int(d)
+        return 1.0
+
+    u = 1.0 / max(r[3] for r in parse_mag(cal) if r[0] == "metal1")
+    return u * scale(text if text is not None else cal) / scale(cal)
+
+
+def fix_tcl(cells: dict[tuple, str], mags: dict[str, str], cal: str) -> str:
+    """Paint each device cell's gate bus and body mcon inside the cell: Magic checks min-area per
+    cell, so a bus painted in the parent would not clear the per-finger gate pads."""
+    out = []
+    for key, name in cells.items():
+        kind = "mos" if "fet" in key[0] else "res"
+        out.append(f"load {name}_f -quiet")
+        uc = unit(cal, mags[name + "_f"])
+        for layer, *box in cell_pins(kind, parse_mag(mags[name + "_f"]), uc)[1]:
+            out += ["box " + " ".join(f"{v * uc:.4f}um" for v in box), f"paint {layer}"]
+        out.append(f"save {name}_f")
+    return "\n".join([*out, "quit -noprompt", ""])
+
+
 def plan(devs: list[Dev], cells: dict[tuple, str], mags: dict[str, str], cal: str):
     """-> (instances [(cell, x, y)], routing [Rect], device-metal obstacles [Rect]) in um."""
-    u = 1.0 / max(r[3] for r in parse_mag(cal)[0] if r[0] == "metal1")  # um per file unit
     insts, pins, x = [], [], 0.0
     obstacles: list[Rect] = []
     for d in devs:
         cell = cells[cell_key(d)]
-        shapes, labels = parse_mag(mags[cell + "_f"])
+        shapes = parse_mag(mags[cell + "_f"])
+        u = unit(cal, mags[cell + "_f"])
         bx, by = min(r[1] for r in shapes), min(r[2] for r in shapes)
         width = (max(r[3] for r in shapes) - bx) * u
+        tpins = cell_pins(d.kind, shapes, u)[0]
         for _ in range(int(d.p("m"))):
-            insts.append((cell + "_f", x, 0.0))
+            insts.append((cell + "_f", x - bx * u, -by * u))  # getcell places the cell origin
             obstacles += [
                 Rect(r[0], "", x + (r[1] - bx) * u, (r[2] - by) * u, x + (r[3] - bx) * u,
                      (r[4] - by) * u)
                 for r in shapes if r[0] in SPACE
             ]  # fmt: skip
-            for layer, name, x1, y1, x2, y2 in labels:
-                k = TERM[d.kind].find(name[:1].upper())
-                if layer != "metal1" or k < 0 or k >= len(d.nets):
-                    raise ValueError(f"{d.name}: pin label {name!r} on {layer} is not a known pin")
-                px, py = x + ((x1 + x2) / 2 - bx) * u, ((y1 + y2) / 2 - by) * u
+            for k, fx, fy in tpins:
+                px, py = x + (fx - bx) * u, (fy - by) * u
                 pins.append(Rect("pin", d.nets[k], px, py, px, py))
             x += width + GAP
     return insts, route(pins), obstacles
@@ -120,7 +189,7 @@ def route(pins: list[Rect]) -> list[Rect]:
                     p.x1 - RISER_W / 2,
                     p.y1 - PAD / 2,
                     p.x1 + RISER_W / 2,
-                    ty + PAD / 2,
+                    ty + V3_H / 2,
                 )
             )
             out.append(
@@ -129,7 +198,7 @@ def route(pins: list[Rect]) -> list[Rect]:
                 )
             )
             out.append(
-                Rect("m3contact", net, p.x1 - PAD / 2, ty - PAD / 2, p.x1 + PAD / 2, ty + PAD / 2)
+                Rect("m3contact", net, p.x1 - PAD / 2, ty - V3_H / 2, p.x1 + PAD / 2, ty + V3_H / 2)
             )
     return out
 
@@ -156,7 +225,7 @@ def conflicts(rects: list[Rect], obstacles: list[Rect]) -> list[str]:
 def pass2_tcl(insts, rects: list[Rect], ports=PORTS) -> str:
     out = ["load ldo -quiet"]
     for cell, x, y in insts:
-        out += [f"box position {x:.3f}um {y:.3f}um", f"getcell {cell} child 0 0"]
+        out += [f"getcell {cell} child 0 0 parent {x:.3f}um {y:.3f}um"]  # no box tool under -dnull
     for r in rects:
         out += [f"box {r.x1:.3f}um {r.y1:.3f}um {r.x2:.3f}um {r.y2:.3f}um", f"paint {r.layer}"]
         if r.layer == "metal3":
@@ -183,8 +252,11 @@ def main(outdir: str) -> int:
     devs = parse_devices((HERE / "ldo.spice").read_text(), "ldo")
     tcl, cells = pass1_tcl(devs)
     _magic(tcl, d)
+    cal = (d / "wl_cal.mag").read_text()
     mags = {p.stem: p.read_text() for p in d.glob("wl_dev_*_f.mag")}
-    insts, rects, obstacles = plan(devs, cells, mags, (d / "wl_cal.mag").read_text())
+    _magic(fix_tcl(cells, mags, cal), d)
+    mags = {p.stem: p.read_text() for p in d.glob("wl_dev_*_f.mag")}
+    insts, rects, obstacles = plan(devs, cells, mags, cal)
     if bad := conflicts(rects, obstacles):
         print("\n".join(bad[:20]), file=sys.stderr)
         return 1
