@@ -16,22 +16,26 @@ import gen_layout as gl  # noqa: E402
 
 DEVS = parse_devices((LDO / "ldo.spice").read_text(), "ldo")
 CAL = "<< metal1 >>\nrect 0 0 10 10\n"  # 1 um = 10 file units
-PINS = {"mos": "D0 G0 S0 B", "res": "P M B"}
 
 
-def fake_mag(kind: str, bad: str | None = None) -> str:
-    names = [bad or n for n in PINS[kind].split()]
-    rows = [
-        f"rlabel metal1 {10 + 20 * i - 2} 18 {10 + 20 * i + 2} 22 0 {n}"
-        for i, n in enumerate(names)
-    ]
-    return "\n".join(["<< metal1 >>", "rect 0 0 90 40", *rows, ""])
+def fake_mag(kind: str) -> str:
+    """Geometry only, like real gencell output (it writes no pin labels)."""
+    if kind == "mos":
+        rows = {
+            "ndiffc": ["10 10 14 20", "40 10 44 20"],
+            "polycont": ["24 30 30 36"],
+            "metal1": ["22 28 32 38"],
+            "psubdiffcont": ["-2 0 2 40", "86 0 90 40"],
+        }
+    else:
+        rows = {"xpolycontact": ["10 0 24 6", "10 60 24 66"], "psubdiffcont": ["-4 0 0 66"]}
+    return "\n".join(f"<< {k} >>\n" + "\n".join(f"rect {r}" for r in v) for k, v in rows.items())
 
 
-def build(bad: str | None = None):
+def build():
     _, cells = gl.pass1_tcl(DEVS)
     kinds = {cells[gl.cell_key(d)] + "_f": d.kind for d in DEVS}
-    mags = {c: fake_mag(k, bad) for c, k in kinds.items()}
+    mags = {c: fake_mag(k) for c, k in kinds.items()}
     return gl.plan(DEVS, cells, mags, CAL)
 
 
@@ -56,9 +60,12 @@ def test_two_nets_on_one_riser_column_are_caught():
     pins = [gl.Rect("pin", "a", 5, 1, 5, 1), gl.Rect("pin", "b", 5, 2, 5, 2)]
     assert gl.conflicts(gl.route(pins), [])
 
-def test_unknown_pin_label_stops_the_build():
-    with pytest.raises(ValueError, match="not a known pin"):
-        build(bad="X9")
+def test_mos_pins_come_from_geometry():
+    pins, paint = gl.cell_pins("mos", gl.parse_mag(fake_mag("mos")), 0.1)
+    by_term = {t: (x, y) for t, x, y in pins if t != 2 and t != 0}
+    assert by_term[1][0] == 88 and by_term[3][0] == 0  # gate on the right ring, body on the left
+    assert [t for t, *_ in pins if t in (0, 2)] == [2, 0]  # S, D alternate
+    assert ("viali", -2, 18, 2, 22) in paint and any(p[0] == "metal1" for p in paint)
 
 
 def test_pass2_paints_ports_and_writes_gds():
@@ -85,3 +92,12 @@ def test_ldo_layout_is_drc_and_lvs_clean(tmp_path):
     b, gds = AnalogBackend(HostRunner(), tmp_path / "jobs"), str(tmp_path / "ldo.gds")
     assert b.drc(gds, {"top": "ldo"}).status == "ok"
     assert b.lvs(gds, str(LDO / "ldo.spice"), {"top": "ldo"}).status == "ok"
+
+
+def test_lvs_reference_drops_w_on_fixed_width_resistors_only():
+    from adapters.open.analog import _FIXED_W_RES
+
+    ref = "XR1 a b vss sky130_fd_pr__res_xhigh_po_0p69 w=0.69 l=23\nXM1 d g s b sky130_fd_pr__nfet_01v8 w=2 l=1\n"
+    assert _FIXED_W_RES.sub(r"\1", ref) == (
+        "XR1 a b vss sky130_fd_pr__res_xhigh_po_0p69 l=23\nXM1 d g s b sky130_fd_pr__nfet_01v8 w=2 l=1\n"
+    )
