@@ -66,6 +66,8 @@ def test_signoff_clean_needs_zero_drc_and_unique_lvs_match(tmp_path):
     assert res.status == "ok" and res.metrics == {"sram_drc_count": 0.0, "sram_lvs_match": 1.0}
     assert {"sram_drc", "sram_lvs", "lvs_report", "gds"} <= set(res.artifacts)
     assert "check_lvsdrc = True" in (next(tmp_path.glob("openram-*/config.py"))).read_text()
+    # `-n` would override check_lvsdrc = True and OpenRAM would write no scripts
+    assert "-n" not in r.calls[0]
     # DRC runs in the sandbox via the image's `ll`, in the macro's out dir, ext before drc
     assert r.calls[1][:3] == ["ll", "sh", "-c"] and "run_ext.sh && sh ./run_drc.sh" in r.calls[1][3]
 
@@ -88,3 +90,4 @@ def test_no_signoff_leaves_check_off_and_runs_only_openram(tmp_path):
     res = compile_sram(CFG, r, tmp_path)
     assert res.status == "ok" and len(r.calls) == 1 and "sram_drc" not in res.artifacts
     assert "check_lvsdrc = False" in (next(tmp_path.glob("openram-*/config.py"))).read_text()
+    assert r.calls[0][-1] == "-n"
