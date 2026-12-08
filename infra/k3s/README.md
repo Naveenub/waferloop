@@ -17,9 +17,10 @@ Postgres, SeaweedFS (S3), Qdrant, Temporal, Langfuse, Prometheus, Grafana and th
 
 Identity stack (`identity.yaml`; config comes from `infra/auth` and `mcp/fab/policy` via kustomize):
 - Keycloak runs `start-dev` on database `keycloak` and imports `infra/auth/keycloak-realm.json`. A
-  dev-only init step rewrites `sslRequired` to `external` and the placeholder redirect URI, because the
-  committed realm (`all`) would refuse plain HTTP in the cluster. Issuer:
-  `http://keycloak.wl-identity:8080/realms/waferloop` (fixed with `KC_HOSTNAME`). Admin login: `keycloak-admin` secret.
+  dev-only init step (`infra/auth/dev_realm.py`) rewrites `sslRequired` to `external` and the placeholder
+  redirect URI (the committed realm, `all`, would refuse plain HTTP), enables password grant and adds the
+  user `dev-engineer` (tenant `acme`, role `engineer`, id = username so `sub` matches the OpenFGA tuples).
+  `tenant_id` is declared in the realm's user profile (admin-only): Keycloak >= 24 drops undeclared attributes. Issuer:        `http://keycloak.wl-identity:8080/realms/waferloop` (fixed with `KC_HOSTNAME`). Admin login: `keycloak-admin` secret.
 - OpenFGA (database `openfga`, no authn: `data.authz.OpenFga` sends no credentials). Job
   `openfga-bootstrap` creates the `waferloop` store, loads `openfga-model.json`, writes the dev tuples
   (`openfga-dev-tuples.json`), runs the fixture checks against the live server and publishes
@@ -35,8 +36,7 @@ UIs: `kubectl -n wl-obs port-forward svc/grafana 3001:3000` (admin / waferloop-d
 ## Known limits
 - Langfuse is v2 (Postgres only). v3 needs ClickHouse, Redis and a worker.
 - Loki and Tempo are not deployed yet; Grafana has Prometheus and Postgres datasources only.
-- Nothing calls the identity stack yet: `apps/api` has no auth (P7). Keycloak has no users or
-  `tenant_id` attributes, so no token has been issued and `verify_token` has not seen a real JWKS.
+- Nothing calls the identity stack yet: `apps/api` has no auth (P7). `make infra-smoke` gets a token for the dev user and      checks its claims, but `verify_token` has not been run against the live JWKS.
 - Single replicas, no backups. HA and CloudNativePG/pgBackRest belong to P5.
 - Image tags are pinned by hand and were not pulled during authoring; confirm on first `infra-apply`.
 - Grafana is AGPL: it runs as its own container and is never linked into our code.
