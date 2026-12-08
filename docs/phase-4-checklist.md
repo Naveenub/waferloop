@@ -81,22 +81,28 @@ gm. Cost: line regulation rises 3.4 -> 4.06 of 5 mV/V; going below L=0.3 um erod
   the LVS step is `error` there; use a newer Netgen. The DRC 0 is OpenRAM's blackbox-bitcell deck, not a full-layout
   signoff. Still open: the same run on the pinned image (its Netgen version and open_pdks 8afc834 are unchecked), and
   whether the scripts run under `--read-only` (they write `.mag` files into `/work/out`).
-- [ ] **Pinned image build**: `make image` and `make analog-gate-sky130` on the real image (LibreLane nix closure,
-  open_pdks 8afc834 via ciel) have not been run; the stand-in above is not that image. Still unbuilt: the nix/LibreLane
-  layers, the OpenRAM clone and `sky130-install`, and `ll env ... /usr/bin/python3` for OpenRAM (a guess about the frozen
-  LibreLane environment). Still unchecked: that `ngspice` resolves to `/usr/bin/ngspice` after `ll` sources the real
-  `/opt/ll-env.sh` (nix PATH). Checked: `ngspice=42+ds-3build1` installs from noble, and the Dockerfile's whole apt line
-  resolves (`apt-get install -s`, xschem 3.4.4-1). Not run: runsc/kata.
+- [ ] **Pinned image build**: `BASE_IMAGE_DIGEST` is now pinned (ubuntu:24.04 index sha256:168a88cc...c391, from
+  docker-library/repo-info; `make image` refuses an empty one) and the Dockerfile asserts, at build time, that `ngspice`
+  under `ll` is `/usr/bin/ngspice` 42, that `/usr/bin/python3` imports numpy/scipy and that the sky130A ngspice lib
+  exists. Those asserts and the digest have not been run (no Docker here; `make image-digest` should print the same
+  digest). `make image` and `make analog-gate-sky130` on the real image (LibreLane nix closure, open_pdks 8afc834 via ciel)
+  have not been run; the stand-in above is not that image. Still unbuilt: the nix/LibreLane layers, the OpenRAM clone and
+  `sky130-install`, and `ll env ... /usr/bin/python3` for OpenRAM (a guess about the frozen LibreLane environment). Still
+  unchecked: that `ngspice` resolves to `/usr/bin/ngspice` after `ll` sources the real `/opt/ll-env.sh` (nix PATH).           Checked: `ngspice=42+ds-3build1` installs from noble, and the Dockerfile's whole apt line resolves (`apt-get install -s`,   xschem 3.4.4-1). Not run: runsc/kata.
 - [x] Phase margin (`pm_deg`, min 40 deg; T = vfb / (vref - vfb) from the AC run, no loop break), gated beside peaking.
   The first version of the block never ran: ngspice 42 reads `>`/`<` inside `let` as redirects and has no `sgn`/`sum`, so
   `pm_deg` was never produced and every corner would have failed closed. Rewritten in plain arithmetic and checked against
   a 3-pole loop of known margin (`test_pm_block.py`). T is wrong only at low frequency (vref also reaches the amp through
   its common-mode path, so T starts near -180 deg there), so the block gates on gain at the first point, not on the sign of
   T, and reduces the crossover phase mod 360. Real SKY130 gate, 45 corners, ngspice 42 (stand-in models): worst margin
-  45.7 deg (fs, -40 C, 1.98 V; ss/tt at -40 C, 1.98 V are 45.9), best 58.5 deg; 40 deg is met everywhere. A grossly
-  unstable corner (crossover phase below -360) would alias; peaking (3 dB) still catches it. Gain margin and a
-  Middlebrook/Tian break are not done.
-- Residual risk: lint blocks control blocks, shell, includes and `.end`, and results carry a per-run nonce. The nonce
+  45.7 deg (fs, -40 C, 1.98 V; ss/tt at -40 C, 1.98 V are 45.9), best 58.5 deg; 40 deg is met everywhere. The crossover
+  phase is now the continuous phase anchored to the first point (no mod-360 fold), and a corner whose crossover phase
+  is outside (-360, 0] deg reads -180 and fails: before, a 5-pole loop with true margin -197 deg read +163 deg
+  (`test_pm_block.py` covers 2-6 poles and the 360-deg case). Re-run 2026-12-08 on the host (ngspice 42, fd_pr f62031a):
+  45/45, worst 45.75 deg at fs/-40 C/1.98 V, unchanged. Still not done: gain margin and a Middlebrook/Tian break (the
+  divider sits inside the subckt, so a true break needs a probe port in `ldo.spice`, which changes layout/LVS), and the
+  re-run through the sandboxed DockerRunner and on the pinned image.
+  - Residual risk: lint blocks control blocks, shell, includes and `.end`, and results carry a per-run nonce. The nonce
   still has to be readable by ngspice (it is in `deck.cir` in the work dir for the length of the run), so it is not a
   secret from a netlist that got past the lint. Second barrier now in place (`wl_meas_tamper`, `_nonce_leak`): a foreign
   or malformed `WL_MEAS_` line, a metric echoed twice (even with the same value), a metric the testbench does not echo,
