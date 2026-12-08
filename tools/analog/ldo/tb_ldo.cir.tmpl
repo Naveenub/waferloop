@@ -44,7 +44,11 @@ echo WL_MEAS_@NONCE@ peaking_db $&peaking_db
 * feedback node, so the error is vref - vfb and T = vfb / (vref - vfb), with no loop break. xu.vfb is the
 * subckt's internal feedback node, so the divider's own pole and the amp's input loading are included.
 * PM = 180 deg + phase(T) at the first 0 dB crossing, interpolated in dB. Fails closed (-180) if T is not
-* positive at the low end or never crosses 0 dB inside the sweep.
+* positive at the low end, never crosses 0 dB inside the sweep, or the crossover phase is outside (-360, 0] deg.
+* The phase is cph (continuous), anchored to the first point: the first point's phase is reduced once into
+* (-270, 90] deg (so +179 and -179 deg are the same start) and the continuous change to the crossover is added.
+* The old "reduce phx mod 360" folded a loop with 360 deg or more of lag back into a large positive margin
+* (a 5-pole loop with true margin -197 deg read +163 deg); now that case reads -180 and fails the limit.
 let vfbn = v(xu.vfb)
 let tl = vfbn / (v(vref) - vfbn)
 let tdb = db(tl)
@@ -61,7 +65,13 @@ let gb = -tdb[i1]
 let ok = ok1 * floor((ga + abs(ga)) / (2 * (abs(ga) + 1e-30)) + 0.5) * floor((gb + abs(gb)) / (2 * (abs(gb) + 1e-30)) + 0.5)
 let fr = ga / (ga + gb)
 let phx = tph[i0] + fr * (tph[i1] - tph[i0])
-let pm_deg = ok * (180 + phx - 360 * ceil(phx / 360)) + (1 - ok) * (-180)
+let ph0 = tph[0]
+let phdc = ph0 - 360 * ceil((ph0 - 90) / 360)
+let phc = phdc + phx - ph0
+let okl = floor((phc + 360 + abs(phc + 360)) / (2 * (abs(phc + 360) + 1e-30)) + 0.5)
+let okh = floor((-phc + abs(phc)) / (2 * (abs(phc) + 1e-30)) + 0.5)
+let okp = ok * okl * okh
+let pm_deg = okp * (180 + phc) + (1 - okp) * (-180)
 echo WL_MEAS_@NONCE@ pm_deg $&pm_deg
 .endc
 .end
