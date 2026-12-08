@@ -18,6 +18,7 @@ from rtl_fix.graph import Fixer, FixState, run_fix_loop
 from rtl_fix.llm import parse_reply
 
 from adapters.contract import FlowBackend
+from adapters.untrusted import defang, safe_name
 from agents.spec.agent import DesignSpec
 from agents.testbench.mutation import mutation_score
 
@@ -62,10 +63,10 @@ class TestbenchAgent:
         )        
 
     def draft(self, spec: DesignSpec, rtl: dict[str, str]) -> str | None:
-        body = "\n".join(f"// {n}\n{t}" for n, t in rtl.items())
+        body = defang("\n".join(f"// {safe_name(n)}\n{t}" for n, t in rtl.items()))
         files = parse_reply(
             self.complete(
-                PROMPT.format(top=spec.top, spec=spec.model_dump_json(indent=1), rtl=body)
+                PROMPT.format(top=spec.top, spec=defang(spec.model_dump_json(indent=1)), rtl=body)
             )
         )
         tb = files.get("tb.sv")
