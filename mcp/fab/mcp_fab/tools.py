@@ -3,6 +3,7 @@
 Same policy hook as mcp_eda: each call passes `authorize` (OPA in production), default deny.
 """
 
+import math
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 
@@ -38,15 +39,55 @@ def _table(s: FabServices, name: str) -> pd.DataFrame:
     return s.tables[name]
 
 
+MAX_ITEMS, MAX_STR, MAX_GRID = 100_000, 4_096, 1_024
+
+
+def _is_num(v: object) -> bool:
+    return isinstance(v, int | float) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _check_args(tool: str, args: dict) -> None:
+    """Types and sizes, so a hostile argument is a ValueError, not a TypeError or an OOM."""
+
+    def bad(what: str) -> ValueError:
+        return ValueError(f"bad args for {tool}: {what}")
+
+    for name, kind in TOOL_SCHEMAS[tool].items():
+        v = args[name]
+        if kind == "int" and (not isinstance(v, int) or isinstance(v, bool)):
+            raise bad(f"{name} must be an int")
+        if kind == "str" and (not isinstance(v, str) or len(v) > MAX_STR):
+            raise bad(f"{name} must be a string of at most {MAX_STR} characters")
+        if kind == "list[str]" and not (
+            isinstance(v, list) and len(v) <= 64 and all(isinstance(x, str) and len(x) <= 128 for x in v)
+        ):
+            raise bad(f"{name} must be a short list of short strings")
+        if kind == "list[float]" and not (
+            isinstance(v, list) and len(v) <= MAX_ITEMS and all(_is_num(x) for x in v)
+        ):
+            raise bad(f"{name} must be a list of at most {MAX_ITEMS} finite numbers")
+        if kind == "list[list[int]]" and not (
+            isinstance(v, list)
+            and len(v) <= MAX_GRID
+            and all(isinstance(r, list) and len(r) <= MAX_GRID for r in v)
+            and all(isinstance(x, int) and not isinstance(x, bool) for r in v for x in r)
+        ):
+            raise bad(f"{name} must be a grid of ints of at most {MAX_GRID}x{MAX_GRID}")
+
+
 def dispatch(
     svc: FabServices, agent: str, tool: str, args: dict, authorize: Authorizer = deny_all
 ) -> dict:
     if tool not in TOOL_SCHEMAS:
         raise KeyError(f"unknown tool {tool}")
-    if set(args) != set(TOOL_SCHEMAS[tool]):
-        raise ValueError(f"bad args for {tool}: expected {sorted(TOOL_SCHEMAS[tool])}")
+    if not isinstance(args, dict):
+        raise ValueError(f"bad args for {tool}: not an object")
+    # Authorize before saying anything about the schema, so an unpermitted caller learns nothing.
     if not authorize(agent, tool, args):
         raise PermissionError(f"agent {agent} not permitted to call {tool}")
+    if set(args) != set(TOOL_SCHEMAS[tool]):
+        raise ValueError(f"bad args for {tool}: expected {sorted(TOOL_SCHEMAS[tool])}")
+    _check_args(tool, args)
 
     if tool == "spc_evaluate":
         x = np.asarray(args["values"], dtype=float)
