@@ -17,6 +17,19 @@ def test_realm_roles_match_authz_roles():
     assert {"tenant_id", "audience"} <= {m["name"] for m in client["protocolMappers"]}
 
 
+def test_tenant_id_is_declared_in_the_user_profile():
+    # Keycloak >= 24 drops attributes that the user profile does not declare, so the tenant_id
+    # mapper would emit nothing. Only admins may view or set it: a user must not pick their tenant.
+    realm = json.loads((HERE / "keycloak-realm.json").read_text())
+    (prov,) = realm["components"]["org.keycloak.userprofile.UserProfileProvider"]
+    cfg = json.loads(prov["config"]["kc.user.profile.config"][0])
+    attrs = {a["name"]: a for a in cfg["attributes"]}
+    assert {"username", "email", "firstName", "lastName", "tenant_id"} <= set(attrs)
+    t = attrs["tenant_id"]
+    assert t["permissions"] == {"view": ["admin"], "edit": ["admin"]}
+    assert t["required"] == {"roles": ["admin"]}
+
+
 def _refs(node):
     if isinstance(node, dict):
         if "computedUserset" in node and "relation" in node["computedUserset"]:
