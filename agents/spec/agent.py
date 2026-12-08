@@ -14,6 +14,7 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from adapters.untrusted import defang
 from agents.spec.rag import StandardsIndex
 
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]{0,127}$")
@@ -126,7 +127,7 @@ class SpecAgent:
         used = 0
         for c in self.standards.search(requirements):
             # a corpus line must not be able to close the fence
-            text = re.sub(r"</?standards?\b[^>]*>", "", c.text, flags=re.I)
+            text = defang(re.sub(r"</?standards?\b[^>]*>", "", c.text, flags=re.I))
             used += len(text.encode())
             if used > MAX_STANDARDS_BYTES:
                 break
@@ -137,7 +138,7 @@ class SpecAgent:
         if len(requirements.encode()) > MAX_REQ_BYTES:
             raise SpecError("requirements too long")
         last: Exception | None = None
-        prompt = PROMPT.format(req=requirements, standards=self._standards_block(requirements))
+        prompt = PROMPT.format(req=defang(requirements), standards=self._standards_block(requirements))
         for _ in range(self.max_retries + 1):
             try:
                 return parse_spec(self.complete(prompt))
