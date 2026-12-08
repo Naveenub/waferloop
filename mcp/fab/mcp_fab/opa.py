@@ -51,6 +51,17 @@ def opa_authorizer(url: str, pinned: str, timeout: float = 2.0, post: Post = _ht
     return authorize
 
 
+def _required(value: str | None) -> bool:
+    """`WL_OPA_REQUIRED` fails closed: any spelling of "yes" requires OPA, and an unrecognised
+    value is an error, not a silent "no" (it used to start without OPA for `true`)."""
+    v = (value or "").strip().lower()
+    if v in ("", "0", "false", "no", "off"):
+        return False
+    if v in ("1", "true", "yes", "on"):
+        return True
+    raise RuntimeError(f"{OPA_REQUIRED_ENV}={value!r} must be 1/true/yes/on or 0/false/no/off")
+
+
 def build_authorizer(
     agent: str,
     env: Mapping[str, str] | None = None,
@@ -60,13 +71,14 @@ def build_authorizer(
     env = os.environ if env is None else env
     local = pinned_authorizer(agent)
     url = env.get(OPA_URL_ENV, "").strip()
-    if not url and env.get(OPA_REQUIRED_ENV) == "1":
+    if not url and _required(env.get(OPA_REQUIRED_ENV)):
         raise RuntimeError(f"{OPA_REQUIRED_ENV}=1 but {OPA_URL_ENV} is not set")
     remote = opa_authorizer(url, agent, post=post) if url else None
     if audit is None and env.get(AUDIT_PATH_ENV):
         from audit_log import AuditLog
 
-        audit = AuditLog(env[AUDIT_PATH_ENV]).append
+        key = env.get("WL_AUDIT_HMAC_KEY", "").encode() or None
+        audit = AuditLog(env[AUDIT_PATH_ENV], key=key).append
 
     def authorize(claimed: str, tool: str, args: dict) -> bool:
         ok = local(claimed, tool, args) and (remote is None or remote(claimed, tool, args))
