@@ -41,7 +41,7 @@ only after the volume check above.** `runc` is dev-only.
 | 8 | Medium | Runtime and kernel patch level decide whether the table above holds. Nothing pins or checks `runsc`/Kata/host kernel versions. | **Open.** Pin and record versions in the smoke record; patch cadence in the ops runbook |
 | 9 | Low | Per-run disk quota is not enforced by `docker run` flags; `/work` can fill the host disk. | **Open** (already listed in `sandbox-policy.md`: XFS project quota or `ephemeral-storage`) |
 | 10 | Low | `/tmp` is `exec` (tools need it). A dropped binary can run, but with no caps, no network, no new privileges and a read-only root. | Accepted |
-| 11 | Info | The tool image is pinned by tag; `BASE_IMAGE_DIGEST` is still empty in `images/tools.lock.env`, so the image is not reproducible. | Tracked separately (`make image-digest`) |
+| 11 | Info | The base image is pinned by digest (`BASE_IMAGE_DIGEST` in `images/tools.lock.env`, from docker-library/repo-info; confirm with `make image-digest`) and `make image` refuses an empty one. | Tracked separately (`make image-digest`) |
 
 ## Required configuration for a multi-tenant host
 
