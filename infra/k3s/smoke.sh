@@ -33,6 +33,36 @@ probe_sh keycloak-issuer wl-identity "$CURL http://keycloak.wl-identity:8080/rea
 opa_q() { echo "$CURL -X POST -H 'Content-Type: application/json' -d '{\"input\":{\"agent\":\"fab_analyst\",\"pinned\":\"fab_analyst\",\"tool\":\"$1\",\"arg_names\":[]}}' http://opa.wl-identity:8181/v1/data/waferloop/fab/allow | grep -q '\"result\":$2'"; }
 probe_sh opa-allow wl-identity "$(opa_q rank_root_causes true)"
 probe_sh opa-deny  wl-identity "$(opa_q classify_wafer_map false)"
+# The dev user (infra/auth/dev_realm.py) must get a token that authz.verify_token would accept:
+# issuer, audience, tenant_id and realm role present. This fails if tenant_id is not in the user profile.
+read -r -d '' TOKEN_CHECK <<'EOS'
+set -e
+B=http://keycloak.wl-identity:8080/realms/waferloop
+tok=$(curl -fsS -m 10 --retry 5 --retry-delay 2 --retry-connrefused \
+  -d grant_type=password -d client_id=waferloop-api -d client_secret=waferloop-dev-secret \
+  -d username=dev-engineer -d password=waferloop-dev $B/protocol/openid-connect/token \
+  | sed 's/.*"access_token":"\([^"]*\)".*/\1/')
+p=$(echo "$tok" | cut -d. -f2 | tr '_-' '/+')
+while [ $(( ${#p} % 4 )) -ne 0 ]; do p="$p="; done
+c=$(echo "$p" | base64 -d)
+echo "$c" | grep -q '"tenant_id":"acme"'
+echo "$c" | grep -Eq '"aud":(\[[^]]*)?"waferloop-api"'
+echo "$c" | grep -q '"iss":"http://keycloak.wl-identity:8080/realms/waferloop"'
+echo "$c" | grep -q '"sub":"dev-engineer"'
+echo "$c" | grep -Eq '"realm_access":\{"roles":\[[^]]*"engineer"'
+EOS
+probe_sh keycloak-token wl-identity "$TOKEN_CHECK"
+# Register, read back and delete a schema the way fab_ingest.avro_registry does (PUT config, POST version).
+read -r -d '' REGISTRY_CHECK <<'EOS'
+set -e
+B=http://apicurio.wl-identity:8080/apis/ccompat/v7
+H='Content-Type: application/vnd.schemaregistry.v1+json'
+curl -fsS -m 10 -X PUT -H "$H" -d '{"compatibility":"BACKWARD"}' $B/config/smoke-value >/dev/null
+curl -fsS -m 10 -X POST -H "$H" -d '{"schema":"{\"type\":\"string\"}"}' $B/subjects/smoke-value/versions | grep -q '"id"'
+curl -fsS -m 10 $B/subjects/smoke-value/versions/latest | grep -q '"schema"'
+curl -fsS -m 10 -X DELETE $B/subjects/smoke-value >/dev/null
+EOS
+probe_sh apicurio-schema wl-identity "$REGISTRY_CHECK"
 if [ "$(kubectl -n wl-identity get job openfga-bootstrap -o jsonpath='{.status.succeeded}')" = "1" ] \
     && [ -n "$(kubectl -n wl-identity get cm openfga-ids -o jsonpath='{.data.store_id}')" ] \
     && [ -n "$(kubectl -n wl-identity get cm openfga-ids -o jsonpath='{.data.model_id}')" ]; then
