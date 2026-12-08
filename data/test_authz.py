@@ -82,3 +82,34 @@ def test_openfga_is_required_for_resource_checks_and_fails_closed():
     assert not authorize(eng, "design:run", fga=OpenFga("http://f", "S", "M", post=boom), **kw)
     # OpenFGA cannot widen what the role forbids
     assert not authorize(eng, "release:approve", fga=fga, **kw)
+
+
+def test_pentest_unset_config_and_non_access_tokens_are_refused():
+    """PT-02: issuer=None used to skip the issuer check; ID/refresh tokens were accepted."""
+    k, pub = _key()
+    evil = _tok(k, iss="https://evil/realms/x")
+    for iss, aud in ((None, AUD), ("", AUD), (ISS, None), (ISS, "")):
+        with pytest.raises(ValueError):
+            verify_token(evil, pub, iss, aud)
+    for typ in ("ID", "Refresh", "Offline"):
+        with pytest.raises(ValueError):
+            verify_token(_tok(k, typ=typ), pub, ISS, AUD)
+    assert verify_token(_tok(k, typ="Bearer"), pub, ISS, AUD).sub == "u1"
+    for bad in ({"tenant_id": ["t1"]}, {"sub": "a#member"}, {"realm_access": ["x"]},
+                {"realm_access": {"roles": "engineer"}}):  # fmt: skip
+        with pytest.raises((ValueError, TypeError)):
+            verify_token(_tok(k, **bad), pub, ISS, AUD)
+
+
+def test_pentest_openfga_tuple_injection_is_refused():
+    """PT-03: `#`, `:` and `*` in a subject or resource id must never reach a tuple key."""
+    seen = []
+    fga = OpenFga("http://x", "s", "m", post=lambda u, b, t: seen.append(b) or {"allowed": True})
+    p = Principal("u1", "t1", frozenset({"engineer"}))
+    kw = {"resource_tenant": "t1", "relation": "can_edit", "fga": fga}
+    for res in ("project:p1#viewer", "project:*", "project:p1 ", "p1", "project:a:b"):
+        assert not authorize(p, "design:run", resource=res, **kw)
+    assert not authorize(Principal("u1#x", "t1", frozenset({"engineer"})), "design:run",
+                         resource="project:p1", **kw)  # fmt: skip
+    assert not seen
+    assert authorize(p, "design:run", resource="project:p1", **kw) and len(seen) == 1
