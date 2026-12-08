@@ -10,6 +10,8 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
+from adapters.untrusted import defang, safe_name
+
 _BLOCK = re.compile(
     r"```(?:verilog|systemverilog|sv|v)?\s*\n//\s*file:\s*(?P<name>[\w.\-]+)\s*\n(?P<body>.*?)```",
     re.S,
@@ -54,11 +56,11 @@ def build_prompt(
     sources: dict[str, str], top: str, violations: list[dict], stage: str = "synthesize"
 ) -> str:
     diag = "\n".join(
-        f"{v.get('file') or '-'}:{v.get('line', 0)}: {v.get('message', '')}"
+        defang(f"{v.get('file') or '-'}:{v.get('line', 0)}: {v.get('message', '')}")
         for v in violations[:20]
     )
     files = "\n".join(
-        f'<source name="{n}">\n{t}\n</source>' for n, t in _select(sources, violations).items()
+        f'<source name="{safe_name(n)}">\n{defang(t)}\n</source>' for n, t in _select(sources, violations).items()
     )
     task = TASKS[stage].format(top=top)
     return PROMPT.format(task=task, top=top, diag=diag or "(none parsed)", files=files)
