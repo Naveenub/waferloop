@@ -131,6 +131,17 @@ ENV PDK_ROOT=/opt/pdk PDK=sky130A
 USER root
 RUN printf '#!/bin/bash\nset -e\nsource /opt/ll-env.sh\nexec "$@"\n' > /usr/local/bin/ll && chmod 0755 /usr/local/bin/ll
 USER runner
+# Analog gate prerequisites, checked at build time so a wrong guess fails `make image` instead of the first corner:
+# ngspice must still be apt's (not shadowed by the Nix PATH) and be the pinned 42, and the interpreter OpenRAM is run
+# with must be able to import numpy/scipy (it is not the frozen LibreLane Python).
+RUN set -e; \
+    test "$(ll sh -c 'command -v ngspice')" = /usr/bin/ngspice \
+      || { echo "ngspice resolves to $(ll sh -c 'command -v ngspice') under ll, not /usr/bin/ngspice" >&2; exit 1; }; \
+    ll ngspice -v | grep -q 'ngspice-42' || { echo "ngspice under ll is not version 42" >&2; ll ngspice -v >&2; exit 1; }; \
+    ll /usr/bin/python3 -c 'import numpy, scipy' \
+      || { echo "/usr/bin/python3 under ll cannot import numpy/scipy (OpenRAM)" >&2; exit 1; }; \
+    test -s /opt/pdk/sky130A/libs.tech/ngspice/sky130.lib.spice \
+      || { echo "sky130A ngspice lib missing from the baked PDK (ldo_sky130.yaml lib:)" >&2; exit 1; }
 WORKDIR /work
 # Sandbox policy: see docs/sandbox-policy.md (enforced in adapters/open/runner.py). The image must
 # never be run outside it: --read-only --network=none --cap-drop=ALL no-new-privileges, non-root,
