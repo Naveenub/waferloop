@@ -106,7 +106,7 @@ class QdrantResource(dg.ConfigurableResource):
         )
         return self.min_score
 
-  def index(self, tenant_id: str, client: Any | None = None) -> QdrantSopIndex:
+    def index(self, tenant_id: str, client: Any | None = None) -> QdrantSopIndex:
         emb = HashEmbedder() if self.embedder == "hash" else Bgem3Embedder(self.embedder_model)
         return QdrantSopIndex(
             client or self.get_client(), emb, tenant_id, min_score=self.resolved_min_score()
