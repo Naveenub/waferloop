@@ -9,6 +9,7 @@ OpenFGA error, timeout or non-boolean answer denies.
 from __future__ import annotations
 
 import json
+import re
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -22,6 +23,12 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
 }
 
 
+# Characters OpenFGA treats as syntax (`#` userset, `:` type separator, `*` wildcard) or whitespace
+# must never reach a tuple key through a token claim or a caller-supplied resource id.
+_FGA_ID = re.compile(r"[A-Za-z0-9_.@-]{1,128}")
+_FGA_OBJECT = re.compile(r"[a-z_]{1,64}:[A-Za-z0-9_.@-]{1,128}")
+
+
 @dataclass(frozen=True)
 class Principal:
     sub: str
@@ -33,6 +40,10 @@ def verify_token(token: str, key, issuer: str, audience: str) -> Principal:
     """Raise on any failure. `key` is a PEM public key or a jwt.PyJWK from the realm's JWKS."""
     import jwt  # PyJWT
 
+    # PyJWT skips the issuer check when issuer is None and fails on audience=None only by accident:
+    # an unset config value must never weaken verification.
+    if not issuer or not audience:
+        raise ValueError("issuer and audience must be configured")
     claims = jwt.decode(
         token,
         key.key if hasattr(key, "key") else key,
@@ -41,11 +52,22 @@ def verify_token(token: str, key, issuer: str, audience: str) -> Principal:
         audience=audience,
         options={"require": ["exp", "iss", "aud", "sub"]},
     )
+    # Keycloak marks ID and refresh tokens with typ ID / Refresh; only access tokens (Bearer) pass.
+    if claims.get("typ", "Bearer") != "Bearer":
+        raise ValueError("not an access token")
     tenant = claims.get("tenant_id")
-    if not tenant:
-        raise ValueError("token has no tenant_id claim")
-    roles = frozenset(claims.get("realm_access", {}).get("roles", []))
-    return Principal(claims["sub"], str(tenant), roles)
+    if not tenant or not isinstance(tenant, str):
+        raise ValueError("token has no string tenant_id claim")
+    sub = claims["sub"]
+    if not isinstance(sub, str) or not _FGA_ID.fullmatch(sub):
+        raise ValueError("token sub is not a plain identifier")
+    ra = claims.get("realm_access", {})
+    if not isinstance(ra, dict):
+        raise ValueError("malformed realm_access")
+    roles = ra.get("roles", [])
+    if not isinstance(roles, list) or not all(isinstance(r, str) for r in roles):
+        raise ValueError("malformed realm_access.roles")
+    return Principal(sub, tenant, frozenset(roles))
 
 
 Post = Callable[[str, dict, float], object]
@@ -96,4 +118,6 @@ def authorize(
         return True
     if fga is None or relation is None:
         return False  # a resource check was asked for but cannot be made: deny
+    if not _FGA_OBJECT.fullmatch(resource) or not _FGA_ID.fullmatch(p.sub):
+        return False
     return fga.check(f"user:{p.sub}", relation, resource)
