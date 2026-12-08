@@ -13,3 +13,9 @@ artifacts:
   - {kind: image, ref: "prom/prometheus:v2.55.0", file: prometheus.tar, digest: null}
   - {kind: image, ref: "grafana/grafana:11.3.0", file: grafana.tar, digest: null}
   - {kind: image, ref: "amazon/aws-cli:2.17.40", file: aws-cli.tar, digest: null}
+  - {kind: image, ref: "busybox:1.36.1", file: busybox.tar, digest: null}
+  - {kind: image, ref: "openfga/openfga:v1.8.4", file: openfga.tar, digest: null}
+  - {kind: image, ref: "openpolicyagent/opa:1.4.2", file: opa.tar, digest: null}
+  - {kind: image, ref: "python:3.12.7-slim", file: python.tar, digest: null}
+  - {kind: image, ref: "quay.io/apicurio/apicurio-registry:3.0.6", file: apicurio.tar, digest: null}
+  - {kind: image, ref: "quay.io/keycloak/keycloak:26.0.7", file: keycloak.tar, digest: null}
