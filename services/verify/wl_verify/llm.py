@@ -13,6 +13,8 @@ from collections.abc import Callable
 from typing import Any
 
 from wl_verify import knobs
+
+from adapters.untrusted import defang, safe_name
 from wl_verify.signoff_fix import Proposal
 
 _FENCE = re.compile(r"```(?:json|verilog|systemverilog|sv|v)?[ \t]*\n(?P<body>.*?)```", re.S)
@@ -73,8 +75,8 @@ class LLMProposer:
             data_rule=_DATA_RULE,
             allowed=knobs.describe(),
             cfg=json.dumps({k: v for k, v in cfg.items() if k != "report_only"}, sort_keys=True),
-            summary=json.dumps(summary, sort_keys=True),
-            history=_compact_history(history),
+            summary=defang(json.dumps(summary, sort_keys=True)),
+            history=defang(_compact_history(history)),
         )
         body = _fenced(self.complete(prompt))
         try:
@@ -124,15 +126,15 @@ class LLMTestbenchWriter:
         note: str,
     ) -> str | None:
         hole_lines = "\n".join(
-            f"{h.get('file', '-')}:{h.get('line', 0)}: {h.get('message', '')}" for h in holes[:40]
+            defang(f"{h.get('file', '-')}:{h.get('line', 0)}: {h.get('message', '')}") for h in holes[:40]
         )
         prompt = TB_PROMPT.format(
             data_rule=_DATA_RULE,
             tb_top=tb_top,
             holes=hole_lines or "(none listed)",
-            note=f"previous attempt rejected: {note}" if note else "",
-            design="\n".join(f"// file: {n}\n{t}" for n, t in sources.items()),
-            tb=tb,
+            note=defang(f"previous attempt rejected: {note}") if note else "",
+            design=defang("\n".join(f"// file: {safe_name(n)}\n{t}" for n, t in sources.items())),
+            tb=defang(tb),
         )
         return _fenced(self.complete(prompt))
 
@@ -164,11 +166,11 @@ class LLMLemmaWriter:
     def propose(
         self, props: str, sources: dict[str, str], top: str, violations: list[dict[str, Any]]
     ) -> str | None:
-        diag = "\n".join(str(v.get("message", "")) for v in violations[:10])
+        diag = defang("\n".join(str(v.get("message", "")) for v in violations[:10]))
         prompt = LEMMA_PROMPT.format(
             data_rule=_DATA_RULE,
             diag=diag or "(inconclusive: no counterexample, induction did not close)",
-            design="\n".join(f"// file: {n}\n{t}" for n, t in sources.items()),
-            props=props,
+            design=defang("\n".join(f"// file: {safe_name(n)}\n{t}" for n, t in sources.items())),
+            props=defang(props),
         )
         return _fenced(self.complete(prompt))
