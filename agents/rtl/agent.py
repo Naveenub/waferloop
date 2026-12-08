@@ -16,6 +16,7 @@ from rtl_fix.graph import Fixer, FixState, run_fix_loop
 from rtl_fix.llm import parse_reply
 
 from adapters.contract import FlowBackend
+from adapters.untrusted import defang
 from agents.spec.agent import DesignSpec
 
 PROMPT = """You write synthesizable Verilog-2005/SystemVerilog for the block below.
@@ -31,8 +32,8 @@ Synchronous design, no latches, no initial blocks, no $display or file I/O, no d
 
 def build_prompt(spec: DesignSpec) -> str:
     reset = f"Reset `{spec.reset}` is active-low and synchronous.\n" if spec.reset else ""
-    return PROMPT.format(top=spec.top, spec=spec.model_dump_json(indent=1), reset_rule=reset)
-
+    return PROMPT.format(top=spec.top, spec=defang(spec.model_dump_json(indent=1)), reset_rule=reset)
+    
 
 class RtlAgent:
     def __init__(self, complete: Callable[[str], str], fixer: Fixer) -> None:
