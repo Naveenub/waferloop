@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: sop-calibrate hsms-live licence-check analog-gate analog-gate-sky130 sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real flow-run flow-repro flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
+.PHONY: sop-calibrate hsms-live licence-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real flow-run flow-repro flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
 install:
 	pip install -e ".[all]"
 lint:
@@ -34,6 +34,9 @@ analog-gate:
 	PYTHONPATH=.:services/analog python -m analog_flow.cli --spec tools/analog/ldo_surrogate.yaml
 analog-gate-sky130: image
 	PYTHONPATH=.:services/analog python -m analog_flow.cli --spec tools/analog/ldo_sky130.yaml --runner docker
+# P4 exit chain on the pinned image: gate -> layout -> DRC -> LVS. Exit 1 = ran, criterion not met; 2 = preflight failed.
+analog-signoff: image
+	PYTHONPATH=.:services/analog python -m analog_flow.signoff --spec tools/analog/ldo_sky130.yaml --out analog_signoff.json
 sram-sky130: image
 	PYTHONPATH=.:services/analog python -m analog_flow.sram --name sram_16x16 --word-size 16 --num-words 16 $(ARGS)
 fab-demo:
