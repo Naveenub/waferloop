@@ -100,3 +100,21 @@ def test_server_module_has_no_allow_all_hook():
     from mcp_fab import server
 
     assert "lambda *_: True" not in inspect.getsource(server)
+
+
+def test_pentest_hostile_arguments_are_value_errors_not_crashes():
+    """PT-08: unhashable/huge/non-finite arguments reached pandas/numpy unchecked."""
+    big = [0.0] * 100_001
+    for tool, args in (
+        ("rank_root_causes", {"table": ["t"], "flag_col": "f", "factors": ["x"]}),
+        ("rank_root_causes", {"table": {"a": 1}, "flag_col": "f", "factors": ["x"]}),
+        ("spc_evaluate", {"values": big, "baseline_n": 10, "rules": ["r1"]}),
+        ("spc_evaluate", {"values": [1.0, float("nan")], "baseline_n": 8, "rules": ["r1"]}),
+        ("spc_evaluate", {"values": [1.0] * 20, "baseline_n": True, "rules": ["r1"]}),
+        ("spc_evaluate", {"values": [1.0] * 20, "baseline_n": 8, "rules": "r1"}),
+        ("sop_search", {"question": "x" * 5000}),
+    ):
+        with pytest.raises(ValueError):
+            dispatch(_svc(), "a", tool, args, **ALLOW)
+    with pytest.raises(ValueError):
+        dispatch(_svc(), "a", "sop_search", ["x"], **ALLOW)
