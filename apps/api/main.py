@@ -1,4 +1,3 @@
-"""FastAPI gateway placeholder (P0). Health endpoint only until services land."""
 """FastAPI gateway (P7): read-only status API plus the static web UI in apps/web.
 
 Serves repo metadata only (PDKs, phase checklists). It touches no tenant data and no database, so
