@@ -26,7 +26,8 @@ Exit: pen test closed, DR drill passed, air-gapped install in under 1 day. **Not
 - [ ] Air-gap: pin digests, add the tool image and models (licence check), write the install script, then time a clean         install. Target is under 1 day.
 - [ ] SLOs: services must emit the metrics in `infra/slo/slos.yaml`; mount the rules in Prometheus; Alertmanager routing.
 - [ ] DR: Postgres HA + PITR (CloudNativePG/pgBackRest), S3 replication, decide the RTO/RPO (the drill has no default RTO on   purpose), run the drill and paste the report here.
-- [ ] Pen test: engage a tester, run `docs/pentest-scope.md`, fix and retest every finding.
+- [ ] Pen test: internal code-level pass done and fixed, see `docs/pentest-findings.md` (PT-01 to PT-09, each with a
+  regression test). Still open: engage an external tester, run `docs/pentest-scope.md` against staging, fix and retest.
 - [x] Multi-tenant provisioning rendered and unit-tested (`tools/tenancy/provision.py`): namespace `wl-t-<slug>` (Pod          Security `restricted`), default-deny network policy with DNS, same-namespace and data-plane allows only,                     ResourceQuota/LimitRange (compute, PVC and ephemeral disk), no-token service account, bucket-scoped S3 identity, Qdrant      collection and JWT claim, OpenBao key paths.
 - [ ] Multi-tenant, still open: apply to a real cluster and prove a CNI that enforces NetworkPolicy blocks tenant A ->         tenant B; load the identity into SeaweedFS and show tenant A cannot list or read tenant B's bucket; run Qdrant with          `service.jwt_rbac` and show a tenant token is refused on another collection; create the OpenBao transit keys and set SSE     on the buckets (nothing creates them yet); external-secrets wiring; a Qdrant-per-tenant option if JWT scoping is not         enough.
 - [ ] GA docs.
