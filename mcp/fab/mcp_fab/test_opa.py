@@ -115,3 +115,16 @@ def test_rego_policy_and_unit_tests_with_real_opa():
                 input=inp, capture_output=True, text=True,
             )  # fmt: skip
             assert out.stdout.strip() == str(tool in tools).lower(), (agent, tool)
+
+
+def test_pentest_opa_required_spellings_fail_closed():
+    """PT-06: WL_OPA_REQUIRED=true used to start the server without OPA."""
+    import pytest
+
+    for v in ("1", "true", "True", "yes", "on"):
+        with pytest.raises(RuntimeError):
+            build_authorizer("fab_analyst", env={"WL_OPA_REQUIRED": v})
+    with pytest.raises(RuntimeError):
+        build_authorizer("fab_analyst", env={"WL_OPA_REQUIRED": "ture"})  # typo is an error
+    for v in ("", "0", "false"):
+        build_authorizer("fab_analyst", env={"WL_OPA_REQUIRED": v})
