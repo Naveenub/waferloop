@@ -54,7 +54,7 @@ def parse_mag(text: str) -> list[tuple]:
             layer = t[1]
         elif t[:1] == ["rect"] and layer and layer != "checkpaint":
             rects.append((layer, *map(int, t[1:5])))
-        return rects
+    return rects
 
 
 def cell_pins(kind: str, shapes: list[tuple], u: float):
@@ -235,32 +235,40 @@ def pass2_tcl(insts, rects: list[Rect], ports=PORTS) -> str:
     return "\n".join([*out, "save ldo", "gds write ldo.gds", "quit -noprompt", ""])
 
 
-def _magic(tcl: str, d: Path) -> None:
+def _magic(tcl: str, d: Path, runner=None) -> None:
     (d / "s.tcl").write_text(tcl)
+    if runner is not None:  # sandboxed: the image's Magic, d mounted at /work
+        out = runner.run(
+            ["ll", "magic", "-dnull", "-noconsole", "-rcfile", MAGICRC, "/work/s.tcl"],
+            d, 1800, "magic.log",
+        )  # fmt: skip
+        if out.timed_out or out.exit_code != 0:
+            raise RuntimeError(f"magic exited {out.exit_code} (timed_out={out.timed_out})")
+        return    
     subprocess.run(
         ["magic", "-dnull", "-noconsole", "-rcfile", MAGICRC, str(d / "s.tcl")],
         check=True, capture_output=True, timeout=1800, cwd=d,
     )  # fmt: skip
 
 
-def main(outdir: str) -> int:
-    if shutil.which("magic") is None:
+def main(outdir: str, runner=None) -> int:
+    if runner is None and shutil.which("magic") is None:
         print("magic not found", file=sys.stderr)
         return 2
     d = Path(outdir)
     d.mkdir(parents=True, exist_ok=True)
     devs = parse_devices((HERE / "ldo.spice").read_text(), "ldo")
     tcl, cells = pass1_tcl(devs)
-    _magic(tcl, d)
+    _magic(tcl, d, runner)
     cal = (d / "wl_cal.mag").read_text()
     mags = {p.stem: p.read_text() for p in d.glob("wl_dev_*_f.mag")}
-    _magic(fix_tcl(cells, mags, cal), d)
+    _magic(fix_tcl(cells, mags, cal), d, runner)
     mags = {p.stem: p.read_text() for p in d.glob("wl_dev_*_f.mag")}
     insts, rects, obstacles = plan(devs, cells, mags, cal)
     if bad := conflicts(rects, obstacles):
         print("\n".join(bad[:20]), file=sys.stderr)
         return 1
-    _magic(pass2_tcl(insts, rects), d)
+    _magic(pass2_tcl(insts, rects), d, runner)
     print(d / "ldo.gds")
     return 0
 
