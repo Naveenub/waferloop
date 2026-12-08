@@ -19,7 +19,7 @@ from mcp_fab.tools import Authorizer, FabServices, dispatch
 Llm = Callable[[str], str]
 
 # The fab tool policy (POLICY, policy) lives in mcp_fab.policy, next to the server that enforces it,
-so the agents and the server cannot disagree. Re-exported here for the graphs and tests.
+# so the agents and the server cannot disagree. Re-exported here for the graphs and tests.
 
 TOOL_ERRORS = (KeyError, ValueError, RuntimeError, IndexError)  # PermissionError is not caught
 
