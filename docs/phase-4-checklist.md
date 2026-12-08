@@ -1,6 +1,6 @@
 # P4 checklist: analog and mixed (blueprint section 2)
 
-Exit: one analog block (bandgap or LDO) through sim and DRC/LVS. **Not met: LDO layout passes DRC/LVS on dev tools only, not yet on the pinned image.** Block: LDO (`tools/analog/ldo/ldo.spice`): PMOS pass, NMOS-input 5T amp with PMOS mirror load, 1:3 unit-resistor divider. Reference 0.9 V, ibias 2 uA and the 1 uF / 0.1 ohm load are testbench-supplied.
+Exit: one analog block (bandgap or LDO) through sim and DRC/LVS. **Not met: LDO layout passes DRC/LVS on dev tools only; `make analog-signoff` (gate, layout, DRC, LVS in one sandboxed run) has not run on the pinned image.** Block: LDO (`tools/analog/ldo/ldo.spice`): PMOS pass, NMOS-input 5T amp with PMOS mirror load, 1:3 unit-resistor divider. Reference 0.9 V, ibias 2 uA and the 1 uF / 0.1 ohm load are testbench-supplied.
 
 ## Done and verified
 - [x] Sim-corner gate (`services/analog/analog_flow`): 45 corners (5 process x 3 temp x 3 supply), limits in the spec yaml.
@@ -8,7 +8,7 @@ Exit: one analog block (bandgap or LDO) through sim and DRC/LVS. **Not met: LDO 
   (subckt/param/model devices only, continuations checked, the exact linted text is what gets simulated).
   `require_gate_pass` blocks layout; a surrogate pass never unlocks it. `make analog-gate` (CI, surrogate).
 - [x] **Real SKY130 gate: 45/45 pass** with the pinned PDK (open_pdks 8afc834) on ngspice 42, run on the host through the
-  local runner (re-run through the sandbox: next item). Thinnest margins: load regulation 8.5 of 25 mV (sf, -40 C, 1.62 V),    peaking 2.31 of 3 dB (fs, -40 C, 1.98 V), line regulation 4.06 of 5 mV/V, quiet current 37.3 of 40 uA, vout inside 1.17-     1.23 V at every corner. Original limits (25 mV, 3 dB, 40 uA) are kept; they were met by shortening the pass device (L 0.5    -> 0.3 um) rather than by loosening the spec. Reproduced with ngspice 42 and the public SKY130 fd_pr models.
+  local runner (re-run through the sandbox: next item). Thinnest margins: load regulation 8.5 of 25 mV (sf, -40 C, 1.62 V),   peaking 2.31 of 3 dB (fs, -40 C, 1.98 V), line regulation 4.06 of 5 mV/V, quiet current 37.3 of 40 uA, vout inside 1.17-    1.23 V at every corner. Original limits (25 mV, 3 dB, 40 uA) are kept; they were met by shortening the pass device (L 0.5   -> 0.3 um) rather than by loosening the spec. Reproduced with ngspice 42 and the public SKY130 fd_pr models.
 - [x] **Gate through the sandboxed `DockerRunner`** (2026-12-01): every corner is a real `docker run` under the full policy
   (runc, non-root, `--read-only`, `--network=none`, `--cap-drop=ALL`, tmpfs `/tmp`). Surrogate spec 45/45 (`layout_allowed`
   false); real SKY130 spec 45/45 (`layout_allowed` true), same thinnest margins as the host run (load regulation 8.47 of
@@ -43,16 +43,19 @@ gm. Cost: line regulation rises 3.4 -> 4.06 of 5 mV/V; going below L=0.3 um erod
   Not run here: Xschem itself (not installed), so the symbol pin offsets are taken from the sky130 symbols, not exercised.
 - [x] OpenRAM runs on the host from a git checkout (1.2.50) with the sky130 SRAM cells: a 16x16 macro compiles to
   GDS/LEF/SPICE through `AnalogBackend.openram` with a config from `openram_cfg.py`. Smaller sizes fail OpenRAM's
-  even-column check. pip's `openram` is unusable. `analog_flow.sram.compile_sram` (and `make sram-sky130`) now
-  chain config rendering into the backend run, so `openram_cfg.py` is no longer a dead-end config writer.
+  even-column check. pip's `openram` is unusable. `analog_flow.sram.compile_sram` (and `make sram-sky130`) now chain config   rendering into the backend run, so `openram_cfg.py` is no longer a dead-end config writer.
 - [x] Forging: duplicate conflicting measurements become NaN (fail). The nonce is still readable in the deck, so the lint
   remains the real barrier.
 - [x] Image pins: the image's Magic and Netgen come from LibreLane 3.0.17 -> nix-eda 8f990fb: Magic 8.3.623, Netgen 1.5.316.
   I tested with Magic 8.3.709 and Netgen 1.5.133. Magic is now pinned (`MAGIC_VERSION=8.3.623`, from nix-eda's
   `nix/magic.nix` at the locked rev) and the image build asserts it, refuses an apt Magic (8.3.105 segfaults on the sky130A
-  tech) and runs `images/magic-smoke.tcl` (gencell, GDS write/read, extract) on the baked sky130A. Not run yet: that
-  smoke on 8.3.623 (only 8.3.709 has been exercised on the host), so 8.3.623 stays unverified until `make image` passes.
+  tech) and runs `images/magic-smoke.tcl` (gencell, GDS write/read, extract) on the baked sky130A. Not run yet: that smoke    on 8.3.623 (only 8.3.709 has been exercised on the host), so 8.3.623 stays unverified until `make image` passes.
 - [x] OpenRAM and its sky130 SRAM cells pinned in `images/tools.lock.env` and added to the Dockerfile.
+
+## Exit chain (added)
+- [x] `analog_flow.signoff` / `make analog-signoff`: one run of gate -> layout -> DRC -> LVS on the sandboxed `DockerRunner`, written to `analog_signoff.json`. `exit_criterion_met` is true only if the real (non-surrogate) gate unlocked layout, the layout was made through the same sandbox (`gen_layout.main(outdir, runner)`), DRC is 0, LVS matches the exact netlist the gate simulated (sha256 checked before and after), an LVS negative control (first MOS width doubled) is rejected, and Magic/Netgen versions equal the `images/tools.lock.env` pins (`MAGIC_VERSION`, new `NETGEN_VERSION=1.5.316`; unreadable counts as a mismatch). Exit 0 met, 1 ran but not met, 2 preflight (image not built). Tests use a fake sandbox (`test_signoff.py`: each failure path is a test); **it has not run on a real image**, so the exit criterion stays **not met** until `make image && make analog-signoff` exits 0.
+- [x] Bugs found while wiring it: `gen_layout.parse_mag` returned after its first line (`return` inside the loop), so every plan failed with an empty-list error and 3 `test_layout.py` tests were red; `ldo.sch` was out of date against `gen_sch.build()` (missing the `V/S/E` header lines), so `test_schematic.py` was red. Both fixed; `services/analog` is green apart from skips.
+- Not enforced by the image build: `NETGEN_VERSION` (checked only at signoff run time; the banner format `Netgen X.Y.Z` is assumed).
 
 ## Open
 - [ ] **LDO layout**: run on real Magic 8.3.623 + sky130A (open_pdks 1.0.427 conda build, Netgen 1.5.271) in the dev
