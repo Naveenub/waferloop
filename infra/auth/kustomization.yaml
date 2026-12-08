@@ -8,6 +8,8 @@ generatorOptions:
 configMapGenerator:
   - name: keycloak-realm
     files: [keycloak-realm.json]
+  - name: keycloak-dev-realm
+    files: [dev_realm.py]
   - name: openfga-config
     files: [openfga-model.json, openfga-dev-tuples.json]
   - name: openfga-bootstrap-script
