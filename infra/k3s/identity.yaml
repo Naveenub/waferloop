@@ -39,18 +39,14 @@ spec:
               psql -v ON_ERROR_STOP=1 -h postgres -d postgres <<SQL
               select 'create database $DB' where not exists (select from pg_database where datname='$DB')\gexec
               SQL
-        # DEV ONLY: the committed realm has sslRequired=all and a placeholder redirect URI. In-cluster
-        # HTTP needs "external" (TLS is still required from public addresses).
+        # DEV ONLY: the committed realm has sslRequired=all, a placeholder redirect URI and no users.
+        # infra/auth/dev_realm.py relaxes TLS for in-cluster HTTP and adds a test user with tenant_id.
         - name: dev-realm
-          image: busybox:1.36.1
-          command: [sh, -c]
-          args:
-            - >-
-              sed -e 's/"sslRequired": "all"/"sslRequired": "external"/'
-              -e 's#https://REPLACE-ME/\*#http://localhost:8000/*#'
-              /realm-src/keycloak-realm.json > /import/waferloop-realm.json
+          image: python:3.12.7-slim
+          command: [python, /scripts/dev_realm.py, /realm-src/keycloak-realm.json, /import/waferloop-realm.json]
           volumeMounts:
             - {name: realm-src, mountPath: /realm-src}
+            - {name: dev-realm-script, mountPath: /scripts}
             - {name: import, mountPath: /import}
       containers:
         - name: keycloak
@@ -84,6 +80,8 @@ spec:
       volumes:
         - name: realm-src
           configMap: {name: keycloak-realm}
+        - name: dev-realm-script
+          configMap: {name: keycloak-dev-realm}
         - name: import
           emptyDir: {}
 ---
