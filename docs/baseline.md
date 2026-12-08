@@ -7,7 +7,7 @@ refuses to invent missing metrics).
 
 To produce it on a machine with Docker (about 4 cores, 12 GB RAM, expect minutes to an hour):
 
-    make image-digest      # paste the sha256 into images/tools.lock.env (BASE_IMAGE_DIGEST)
+    make image-digest      # BASE_IMAGE_DIGEST is already pinned in images/tools.lock.env; this must print the same sha256
     make image             # builds waferloop/tools-multipdk:p1
     make baseline          # runs sandboxed: --network=none --read-only --cap-drop=ALL
     git add docs/baseline.md docs/baseline.json images/tools.lock.env
