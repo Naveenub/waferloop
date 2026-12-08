@@ -13,6 +13,7 @@ test:
 eval:
 	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml
 image:
+	@test -n "$(BASE_IMAGE_DIGEST)" || { echo "BASE_IMAGE_DIGEST is empty in images/tools.lock.env (run make image-digest); the image would not be reproducible" >&2; exit 2; }
 	@test -n "$(NIXPKGS_FORMAL_REV)" || { echo "NIXPKGS_FORMAL_REV is empty in images/tools.lock.env (no sby, so formal would return tool_error)" >&2; exit 2; }
 	docker build -t $(IMAGE_TAG) -f images/tools-sky130.Dockerfile \
 		--build-arg BASE_IMAGE=$(BASE_IMAGE) --build-arg BASE_IMAGE_DIGEST=$(BASE_IMAGE_DIGEST) \
