@@ -3,7 +3,10 @@
 save   docker save every image in the manifest into SRC (needs Docker and network; not tested here)
 build  copy the manifest's files from SRC into OUT, write bundle.json  SHA256SUMS. Refuses images
        without a pinned digest and any missing file.
-verify recompute every hash in OUT (run this inside the air gap before installing)
+verify recompute every hash in OUT (run this inside the air gap before installing). bundle.json and
+       SHA256SUMS live inside the bundle, so an attacker who swaps a file can rewrite both: verify
+       therefore needs `--root <sha256 of bundle.json>`, which `build` prints and the operator
+       carries separately (signed release note, ticket). `--allow-unanchored` is for dev only.
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -27,10 +31,18 @@ def sha256(p: Path) -> str:
     return h.hexdigest()
 
 
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+
+
+def root_hash(bundle: Path) -> str:
+    """The value to record out of band: sha256 of bundle.json, which pins every file's hash."""
+    return sha256(bundle / "bundle.json")
+
+
 def _load(manifest: Path) -> list[dict]:
     arts = yaml.safe_load(manifest.read_text())["artifacts"]
     names = [a["file"] for a in arts]
-    if len(set(names)) != len(names) or any("/" in n or n.startswith(".") for n in names):
+    if len(set(names)) != len(names) or not all(_NAME.fullmatch(n) for n in names):
         raise ValueError("artifact files must be unique plain file names")
     return arts
 
@@ -55,20 +67,37 @@ def build(manifest: Path, src: Path, out: Path, allow_unpinned: bool = False) ->
     return {"artifacts": entries}
 
 
-def verify(bundle: Path) -> list[str]:
-    """Problems found; empty means the bundle is intact and complete."""
-    meta = json.loads((bundle / "bundle.json").read_text())["artifacts"]
+def verify(bundle: Path, root: str | None = None, allow_unanchored: bool = False) -> list[str]:
+    """Problems found; empty means the bundle is intact and complete.
+
+    `root` is the out-of-band sha256 of bundle.json. Without it (and without allow_unanchored) the
+    bundle cannot be trusted: it would only prove that it agrees with itself.
+    """
+    if root is None and not allow_unanchored:
+        return ["no --root given: bundle.json is not anchored to anything outside the bundle"]
+    if root is not None and sha256(bundle / "bundle.json") != root.strip().lower():
+        return ["bundle.json does not match the expected root hash"]
+    try:
+        meta = json.loads((bundle / "bundle.json").read_text())["artifacts"]
+        entries = {e["file"]: e["sha256"] for e in meta}
+        sums = {}
+        for ln in (bundle / "SHA256SUMS").read_text().splitlines():
+            digest, name = ln.split("  ", 1)
+            sums[name] = digest
+    except (OSError, ValueError, KeyError, TypeError):
+        return ["bundle.json or SHA256SUMS is missing or malformed"]
     problems = []
-    for e in meta:
-        p = bundle / e["file"]
-        if not p.is_file():
-            problems.append(f"{e['file']}: missing")
-        elif sha256(p) != e["sha256"]:
-            problems.append(f"{e['file']}: hash mismatch")
-    sums = {ln.split("  ", 1)[1]: ln.split("  ", 1)[0] for ln in (bundle / "SHA256SUMS").read_text().splitlines()}
-    if sums != {e["file"]: e["sha256"] for e in meta}:
-        problems.append("SHA256SUMS does not match bundle.json")
-    known = {e["file"] for e in meta} | {"bundle.json", "SHA256SUMS"}
+    for name, want in entries.items():
+        p = bundle / name
+        if not isinstance(name, str) or not _NAME.fullmatch(name):
+            problems.append(f"{name!r}: not a plain file name")
+        elif p.is_symlink() or not p.is_file():
+            problems.append(f"{name}: missing or not a regular file")
+        elif sha256(p) != want:
+            problems.append(f"{name}: hash mismatch")
+    if sums != entries:
+       problems.append("SHA256SUMS does not match bundle.json")
+    known = set(entries) | {"bundle.json", "SHA256SUMS"}
     problems += [f"{p.name}: not in manifest" for p in bundle.iterdir() if p.name not in known]
     return problems
 
@@ -91,15 +120,19 @@ def main(argv: list[str] | None = None) -> int:
         if name == "build":
             s.add_argument("--out", type=Path, required=True)
             s.add_argument("--allow-unpinned", action="store_true")
-    sub.add_parser("verify").add_argument("bundle", type=Path)
+    v = sub.add_parser("verify")
+    v.add_argument("bundle", type=Path)
+    v.add_argument("--root", help="expected sha256 of bundle.json, carried out of band")
+    v.add_argument("--allow-unanchored", action="store_true", help="dev only: self-check")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "save":
             save(a.manifest, a.src)
         elif a.cmd == "build":
             build(a.manifest, a.src, a.out, a.allow_unpinned)
+            print(f"root sha256 (record this out of band): {root_hash(a.out)}")
         else:
-            problems = verify(a.bundle)
+            problems = verify(a.bundle, a.root, a.allow_unanchored)
             if problems:
                 print("\n".join(problems), file=sys.stderr)
                 return 1
