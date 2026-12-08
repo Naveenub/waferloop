@@ -76,24 +76,44 @@ def test_opa_serves_the_package_the_fab_server_queries():
     assert files == ["policy/fab.rego", "policy/data.json"]  # not fab_test.rego
 
 
-def test_dev_realm_rewrite_matches_the_committed_realm():
+def test_dev_realm_patch_runs_from_the_mounted_script(tmp_path):
     init = next(c for c in _containers("keycloak") if c["name"] == "dev-realm")
-    realm = (ROOT / "infra/auth/keycloak-realm.json").read_text()
-    out = subprocess.run(
-        [
-            "sh",
-            "-c",
-            init["args"][0]
-            .replace("/realm-src/", str(ROOT / "infra/auth") + "/")
-            .replace("> /import/waferloop-realm.json", ""),
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    r = json.loads(out)
-    assert r["sslRequired"] == "external" and "REPLACE-ME" not in out
-    assert '"sslRequired": "all"' in realm  # the committed realm stays strict
+    assert init["command"] == [
+        "python",
+        "/scripts/dev_realm.py",
+        "/realm-src/keycloak-realm.json",
+        "/import/waferloop-realm.json",
+    ]
+    auth = yaml.safe_load((ROOT / "infra/auth/kustomization.yaml").read_text())
+    gen = next(g for g in auth["configMapGenerator"] if g["name"] == "keycloak-dev-realm")
+    assert gen["files"] == ["dev_realm.py"]
+    vols = {v["name"]: v for v in _deploy("keycloak")["spec"]["template"]["spec"]["volumes"]}
+    assert vols["dev-realm-script"]["configMap"]["name"] == "keycloak-dev-realm"
+    src = ROOT / "infra/auth/keycloak-realm.json"
+    dst = tmp_path / "out.json"
+    subprocess.run(
+        ["python3", str(ROOT / "infra/auth/dev_realm.py"), str(src), str(dst)], check=True
+    )
+    r = json.loads(dst.read_text())
+    assert r["sslRequired"] == "external" and "REPLACE-ME" not in dst.read_text()
+    assert json.loads(src.read_text())["sslRequired"] == "all"  # the committed realm stays strict
+    assert "users" not in json.loads(src.read_text())
+
+
+def test_dev_user_matches_authz_and_openfga_fixtures():
+    from importlib.machinery import SourceFileLoader
+
+    from authz import ROLE_PERMISSIONS
+
+    dev = SourceFileLoader("dev_realm", str(ROOT / "infra/auth/dev_realm.py")).load_module()
+    realm = json.loads((ROOT / "infra/auth/keycloak-realm.json").read_text())
+    (u,) = dev.patch(realm)["users"]
+    fx = json.loads((ROOT / "infra/auth/openfga-dev-tuples.json").read_text())["tuples"]
+    assert u["id"] == u["username"] == "dev-engineer"  # token `sub` is what OpenFGA is asked about
+    assert {"user": "user:" + u["id"], "relation": "member", "object": "tenant:acme"} in fx
+    assert u["attributes"]["tenant_id"] == ["acme"]
+    assert set(u["realmRoles"]) <= set(ROLE_PERMISSIONS)
+    assert u["emailVerified"] and not u.get("requiredActions")  # else password grant is refused
 
 
 def test_kustomization_lists_the_identity_pieces():
