@@ -1,6 +1,9 @@
 v {xschem version=3.4.4 file_version=1.2}
 G {}
 K {}
+V {}
+S {}
+E {}
 C {sky130_fd_pr/nfet_01v8.sym} 60 230 0 0 {name=M6 L=1 W=2 nf=1 mult=1 model=nfet_01v8 spiceprefix=X}
 C {sky130_fd_pr/nfet_01v8.sym} 220 230 0 0 {name=M5 L=1 W=32 nf=16 mult=1 model=nfet_01v8 spiceprefix=X}
 C {sky130_fd_pr/nfet_01v8.sym} 100 100 0 0 {name=M1 L=1 W=10 nf=2 mult=1 model=nfet_01v8 spiceprefix=X}
