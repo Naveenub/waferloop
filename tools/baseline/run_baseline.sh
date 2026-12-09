@@ -6,6 +6,11 @@ cd "$(dirname "$0")/../.."
 source images/tools.lock.env
 source tools/sandbox/runtime.sh   # sets RUNTIME_FLAG; refuses a weak runtime when WAFERLOOP_TENANCY=multi
 
+# Fail before anything is deleted or fetched if this host cannot run the baseline at all.
+command -v docker >/dev/null || { echo "docker not found: make baseline needs a Docker host (the flow runs in $IMAGE_TAG)" >&2; exit 2; }
+docker image inspect "$IMAGE_TAG" >/dev/null 2>&1 \
+  || { echo "image $IMAGE_TAG is not built here (docker run uses --pull=never); run: make image" >&2; exit 2; }
+
 D=tools/baseline/picorv32
 RUN=tools/baseline/work
 rm -rf "$RUN" && mkdir -p "$RUN/src" "$RUN/runs"
