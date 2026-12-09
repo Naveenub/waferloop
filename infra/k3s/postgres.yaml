@@ -7,7 +7,8 @@ data:
     set -euo pipefail
     for db in temporal temporal_visibility langfuse; do
       echo "select 'create database $db' where not exists (select from pg_database where datname='$db')\\gexec" \
-        | psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres    done
+        | psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres
+      done
 ---
 apiVersion: v1
 kind: Service
