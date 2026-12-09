@@ -92,8 +92,15 @@ ci: lint test licence-check
 	PYTHONPATH=.:services/analog python -m analog_flow.cli --spec tools/analog/ldo_surrogate.yaml
 
 KUSTOMIZE ?= kubectl kustomize
+# Applies throwaway dev secrets and deletes Jobs: refuse to run against any cluster but the k3d dev one.
+DEV_CONTEXT := k3d-waferloop-dev
+.PHONY: require-dev-context
+require-dev-context:
+	@test "$$(kubectl config current-context 2>/dev/null)" = "$(DEV_CONTEXT)" || { echo "kubectl context is not $(DEV_CONTEXT); run make cluster-up (refusing to touch another cluster)" >&2; exit 2; }
+# Re-runnable: starts the cluster if it already exists instead of failing on create.
 cluster-up:
-	k3d cluster create --config infra/k3s/k3d-config.yaml
+	@if k3d cluster list waferloop-dev >/dev/null 2>&1; then k3d cluster start waferloop-dev; \
+	else k3d cluster create --config infra/k3s/k3d-config.yaml; fi
 cluster-down:
 	k3d cluster delete waferloop-dev
 tenant-render:
@@ -101,7 +108,7 @@ tenant-render:
 	python -m tools.tenancy.provision $(TENANT) --out build/tenants/$(TENANT)
 infra-validate:
 	$(KUSTOMIZE) infra/k3s | kubeconform -strict -summary -kubernetes-version 1.30.0
-infra-apply:
+infra-apply: require-dev-context
 	@# a Job's pod template cannot be changed in place; the bootstrap is idempotent, so recreate it
 	kubectl -n wl-identity delete job/openfga-bootstrap --ignore-not-found
 	kubectl apply -k infra/k3s
@@ -111,11 +118,11 @@ infra-apply:
 	kubectl -n wl-data wait --for=condition=complete job/s3-make-buckets --timeout=300s
 	kubectl -n wl-identity rollout status deploy/keycloak deploy/openfga deploy/opa deploy/apicurio --timeout=600s
 	kubectl -n wl-identity wait --for=condition=complete job/openfga-bootstrap --timeout=300s
-infra-status:
+infra-status: require-dev-context
 	kubectl get pods -A -l 'app in (postgres,seaweedfs,qdrant,temporal,temporal-ui,litellm,langfuse,prometheus,grafana,keycloak,openfga,opa,apicurio)'
-infra-smoke:
+infra-smoke: require-dev-context
 	bash infra/k3s/smoke.sh
-db-migrate:
+db-migrate: require-dev-context
 	bash infra/k3s/migrate.sh
 api:
 	uvicorn apps.api.main:app --port 8000
