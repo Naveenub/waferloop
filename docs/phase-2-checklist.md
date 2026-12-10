@@ -73,6 +73,11 @@ Exit criteria (fixer closes >=50% of DRC/LVS violations; coverage and formal age
    Still NOT run: Magic `drc listall why` / extract (needs the sky130 tech and Magic 8.3.x from the image), the
    Netgen LVS on a real extracted netlist with `sky130A_setup.tcl` (only a toy match/mismatch was run), the `.sby`
    with the image's sby 0.58 + Yosys 0.62, Verilator from the Nix closure, and OpenROAD `report_wns` output.
+   Static review of the three signoff invocations (no tools were run) aligned `signoff.drc`/`signoff.lvs` with the
+   dev-verified `analog.py` ones: DRC now runs `drc catchup` before `drc listall why` (without it the list can be
+   empty, a false clean) and refuses a top cell missing from the GDS; the extract calls `ext2spice -o` on the loaded
+   cell instead of `<top>.ext`. These are still unproven on the image: run `make eval-p2` and read the three stages'
+   logs (`drc.log`, `lvs.log`, `sta.log`).
    Debian's package installs Netgen as `netgen-lvs`; the image's Nix build provides `netgen`.
 3. Run `make eval-p2` (fetches the three signoff blocks via `make flow-uart_tx flow-fifo_sync flow-alu32`, then
    `python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml`; `ARGS=--llm` adds the gateway proposers, and is needed      for the coverage and formal criteria to be measured). It then records the result in the block above. A real run first       does a preflight and exits 2 without running if sby/Verilator/solvers are missing from the image, block sources were not    fetched, or the suite has fewer than 3 signoff cases. The gates then fail if fewer than 3 cases actually start dirty, or    if any stage ends as `tool_error` (`no_tool_errors`).
