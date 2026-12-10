@@ -183,6 +183,9 @@ class SignoffStages:
         if isinstance(g, StageResult):
             return g
         # Same sequence as LibreLane's scripts/magic/drc.tcl, writing the same report format.
+        # `drc catchup` is required: `drc check` only queues areas, so listing first can report 0.
+        # A top cell missing from the GDS would load as an empty cell (count 0): quit with no
+        # COUNT line instead, which maps to tool_error.
         (job / "drc.tcl").write_text(
             "\n".join(
                 [
@@ -192,6 +195,10 @@ class SignoffStages:
                     "gds noduplicates true",
                     "gds readonly true",
                     f"gds read {g}",
+                    f"if {{[lsearch -exact [cellname list allcells] {c.top}] < 0}} {{",
+                    '  puts "WL_DRC_FATAL no top cell"',
+                    "  quit -noprompt",
+                    "}",
                     "set fout [open /work/drc.rpt w]",
                     "set oscale [cif scale out]",
                     f"load {c.top}",
@@ -199,6 +206,7 @@ class SignoffStages:
                     "drc euclidean on",
                     "drc style drc(full)",
                     "drc check",
+                    "drc catchup",
                     "set drcresult [drc listall why]",
                     "set count 0",
                     f'puts $fout "{c.top}"',
@@ -283,7 +291,7 @@ class SignoffStages:
                     "extract unique notopports",
                     "extract",
                     "ext2spice lvs",
-                    f"ext2spice -o /work/{c.top}.spice {c.top}.ext",
+                    f"ext2spice -o /work/{c.top}.spice",
                     "quit -noprompt",
                     "",
                 ]
