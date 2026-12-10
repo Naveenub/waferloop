@@ -77,6 +77,13 @@ RUN . ~/.nix-profile/etc/profile.d/nix.sh \
 RUN grep -Eq "^Yosys ${YOSYS_VERSION}( |$)" /opt/tool-versions.txt \
     || { echo "Yosys in the LibreLane closure is not ${YOSYS_VERSION}; fix YOSYS_VERSION in images/tools.lock.env" >&2; exit 1; }
 
+# `/opt/pdk-liberty.txt` (written above by `ls` of the three paths) must equal the liberty paths in adapters/open/pdk.py.
+# Separate cheap layer: editing pdk.py must not rebuild the Nix closure.
+COPY --chown=runner:runner adapters/__init__.py /opt/wl-check/adapters/__init__.py
+COPY --chown=runner:runner adapters/open/__init__.py adapters/open/pdk.py adapters/open/pdk_excluded_cells.py /opt/wl-check/adapters/open/
+COPY --chown=runner:runner images/check_pdk_liberty.py /opt/wl-check/check_pdk_liberty.py
+RUN cd /opt/wl-check && python3 check_pdk_liberty.py /opt/pdk-liberty.txt
+
 # Magic: the version must be the pinned one from the closure (never apt's 8.3.105, which segfaults on the sky130A
 # tech), and it must actually load sky130A, generate a device, write GDS and extract. A segfault fails the build.
 COPY --chown=runner:runner images/magic-smoke.tcl /opt/magic-smoke.tcl
