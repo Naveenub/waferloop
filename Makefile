@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: sop-calibrate hsms-live licence-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real flow-run flow-repro flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
+.PHONY: sop-calibrate hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real flow-run flow-repro flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
 install:
 	pip install -e ".[all]"
 lint:
@@ -30,6 +30,12 @@ image-digest:
 	@echo BASE_IMAGE_DIGEST=$$(docker inspect --format '{{index .RepoDigests 0}}' $(BASE_IMAGE) | sed 's/.*@//')
 sandbox-smoke:
 	bash tools/sandbox/smoke.sh
+# Runs the smoke on RUNTIME (runsc|kata|kata-runtime|runc; multi-tenant policy for the strong ones) and records the row.
+sandbox-record:
+	python tools/sandbox/record.py --runtime $(or $(RUNTIME),runsc) $(if $(WL_SMOKE_IMAGE),--image $(WL_SMOKE_IMAGE))
+# Exit 1 until a gVisor/Kata PASS row and the human sign-off line are in docs/runtime-escape-review.md. Not part of `ci`.
+sandbox-signoff-check:
+	python tools/sandbox/record.py --check
 analog-gate:
 	PYTHONPATH=.:services/analog python -m analog_flow.cli --spec tools/analog/ldo_surrogate.yaml
 analog-gate-sky130: image
