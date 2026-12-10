@@ -169,3 +169,22 @@ def test_image_info_pins_the_image_id_and_refuses_an_unreadable_image(tmp_path, 
     b.run = lambda *a, **k: RunOutcome(exit_code=125)  # docker could not start the container
     with pytest.raises(RuntimeError, match="tool-versions"):
         image_info(b)
+
+
+def test_differing_treats_nan_metrics_as_equal():
+    nan = float("nan")
+    a = {"manifest": {}, "outputs": {"metrics": {"wns_ns": nan, "area_um2": 1.0}}}
+    b = {"manifest": {}, "outputs": {"metrics": {"wns_ns": nan, "area_um2": 1.0}}}
+    assert differing(a, b) == []
+    b["outputs"]["metrics"]["area_um2"] = 2.0
+    assert differing(a, b) == ["metrics"]
+
+
+def test_bare_flow_repro_has_a_default_design():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    mk = (root / "Makefile").read_text()
+    assert "flow-repro: RTL ?= tools/flows/repro/repro_counter.v" in mk
+    assert "flow-repro: TOP ?= repro_counter" in mk
+    assert "module repro_counter" in (root / "tools/flows/repro/repro_counter.v").read_text()
