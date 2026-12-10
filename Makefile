@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: sop-calibrate hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real flow-run flow-repro flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
+.PHONY: sop-calibrate hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real flow-run flow-repro flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
 install:
 	pip install -e ".[all]"
 lint:
@@ -92,6 +92,9 @@ eval-p1: image
 		python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --out eval_p1_llm.json || [ $$? -eq 1 ] || exit $$?; \
 	else echo "WL_GATEWAY_URL not set: skipping the with-LLM arm" >&2; fi
 	python -m eval.p1_baseline --no-llm eval_p1_nollm.json $$(test -f eval_p1_llm.json && echo --llm eval_p1_llm.json)
+# Elaborates ibex UNEDITED with the image's yosys-slang plugin; exit 0 = the p1 suite's `source_edits` entry can be dropped.
+ibex-slang-check: image
+	python -m tools.flows.ibex_slang_check
 licence-check:
 	python -m tools.licence_gate $(if $(REQUIRE_SIGNOFF),--require-signoff)
 ci: lint test licence-check
