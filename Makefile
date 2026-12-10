@@ -57,7 +57,9 @@ fab-real:
 	$(FABPATH) python -m tools.fab_real.run_real $(ARGS)
 flow-run:
 	python -m adapters.open.flow --rtl $(RTL) --top $(TOP) --clock-port $(or $(CLOCK),clk) --clock-period $(or $(PERIOD),10)
-# Runs the flow RUNS times (default 2) in the sandbox; exits non-zero unless manifest, netlist, GDS digest and metrics all match.
+# Bare `make flow-repro` uses the bundled tools/flows/repro/repro_counter.v. Runs the flow RUNS times (default 2) in the sandbox; exits non-zero unless manifest, netlist, GDS digest and metrics all match.
+flow-repro: RTL ?= tools/flows/repro/repro_counter.v
+flow-repro: TOP ?= repro_counter
 flow-repro:
 	python -m adapters.open.flow --rtl $(RTL) --top $(TOP) --clock-port $(or $(CLOCK),clk) --clock-period $(or $(PERIOD),10) --repeat $(or $(RUNS),2) --out flow_repro.json
 flow-all: image
