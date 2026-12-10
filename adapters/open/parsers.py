@@ -350,6 +350,11 @@ _SBY_ASSERT = re.compile(
 _SBY_COVER = re.compile(
     _SBY_ENGINE + r"(?P<r>Reached|Unreached) cover statement at (?P<file>[^\s:()]+)"
     r"(?::(?P<line>\d+)\S*?)?(?: in step (?P<step>\d+))?\.?\s*$"
+    # sby 0.58: `Reached cover statement in step N at <mod>: <file>:L.C-L.C (<name>)` and
+    # `Unreached cover statement at <mod>: <file>:L.C-L.C (<name>)`; older sby: `... at <file>:L.C in step N.`
+    _SBY_ENGINE + r"(?P<r>Reached|Unreached) cover statement(?: in step \d+)? at "
+    r"(?:[^\s:()]+: )?(?P<file>[^\s:()]+)(?::(?P<line>\d+)\S*?)?(?: in step \d+)?"
+    r"(?: \([^()\n]*\))?\.?\s*$"    
 )
 _SBY_MAX_VIOLATIONS = 50
 
