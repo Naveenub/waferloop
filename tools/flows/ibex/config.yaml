@@ -3,8 +3,10 @@
 # must equal the ibex block in eval/suites/rtl_to_gds_smoke.yaml (enforced by tools/flows/test_flows.py).
 # USE_SLANG: ibex is SystemVerilog with packages; the default Yosys frontend cannot read it.
 # prim_buf.sv replaces upstream's `sed prim_buf -> prim_generic_buf` step with a wrapper module.
-# RUN_LINTER is off: LibreLane's Verilator step treats warnings as errors; the file set was
-# instead checked with `verilator --lint-only --top-module ibex_top`.
+# source.patch (applied by run_block.sh): yosys-slang rejects `logic unused_scramble_inputs = <nets>` in
+# ibex_top.sv gen_noscramble ("reading net state during design initialization unsupported"); it becomes an assign.
+# RUN_LINTER is off: LibreLane's Verilator step errors on latches and syn/rtl/prim_clock_gating.v infers one
+# (LINTER_ERROR_ON_LATCH); the file set was instead checked with `verilator --lint-only --top-module ibex_top`.
 DESIGN_NAME: ibex_top
 USE_SLANG: true
 CLOCK_PORT: clk_i
