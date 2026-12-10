@@ -17,8 +17,13 @@ git -C "$RUN/src" init -q
 git -C "$RUN/src" fetch -q --depth 1 "$REPO_URL" "$REV"
 git -C "$RUN/src" checkout -q FETCH_HEAD
 [ "$(git -C "$RUN/src" rev-parse HEAD)" = "$REV" ] || { echo "fetched rev != pinned rev" >&2; exit 1; }
+# Optional per-block source patch, applied on top of the verified pinned rev (never on a different one).
+# ibex: yosys-slang rejects a variable initializer that reads nets (ibex_top.sv gen_noscramble).
+if [ -f "$B/source.patch" ]; then
+  git -C "$RUN/src" apply --whitespace=nowarn "$PWD/$B/source.patch" || { echo "$B/source.patch does not apply to $REV" >&2; exit 1; }
+fi
 rm -rf "$RUN/src/.git"
-find "$B" -maxdepth 1 -type f ! -name source.env -exec cp {} "$RUN/" \;
+find "$B" -maxdepth 1 -type f ! -name source.env ! -name source.patch -exec cp {} "$RUN/" \;
 
 rc=0
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --read-only --network=none --cap-drop=ALL --security-opt no-new-privileges \
