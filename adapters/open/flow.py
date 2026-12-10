@@ -83,11 +83,18 @@ def outputs(results: dict[str, StageResult]) -> dict[str, Any]:
     return out
 
 
+def _canon(v: Any) -> str:
+    """Comparison form: float NaN != NaN, but a metric that is NaN in both runs must match."""
+    return json.dumps(v, sort_keys=True)
+
+
 def differing(a: dict, b: dict) -> list[str]:
     """What differs between two run records: "manifest" and/or the `outputs` keys."""
-    diff = ["manifest"] if a["manifest"] != b["manifest"] else []
+    diff = ["manifest"] if _canon(a["manifest"]) != _canon(b["manifest"]) else []
     keys = a["outputs"].keys() | b["outputs"].keys()
-    return diff + sorted(k for k in keys if a["outputs"].get(k) != b["outputs"].get(k))
+    return diff + sorted(
+        k for k in keys if _canon(a["outputs"].get(k)) != _canon(b["outputs"].get(k))
+    )
 
 
 def image_info(backend: Any) -> dict[str, Any]:
@@ -167,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
         tool_info = image_info(backend)
     except (RuntimeError, SandboxPolicyError) as e:
         print(f"error: {e}", file=sys.stderr)
-        return 2    
+        return 2
     cp = None if a.clock_port.lower() == "none" else a.clock_port
     runs: list[dict[str, Any]] = []
     for _ in range(a.repeat):
@@ -194,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
                         "differing": diff}  # fmt: skip
         ok = out["repro"]["identical"]
         print("reproducible: yes" if ok else f"NOT reproducible: {diff or 'a run failed'}")
-    out["ok"] = ok    
+    out["ok"] = ok
     Path(a.out).write_text(json.dumps(out, indent=2))
     print(f"wrote {a.out}")
     return 0 if ok else 1
