@@ -348,8 +348,6 @@ _SBY_ASSERT = re.compile(
     r"(?: \((?P<name>[^()\s]+)\))?(?: in step (?P<step>\d+))?"
 )
 _SBY_COVER = re.compile(
-    _SBY_ENGINE + r"(?P<r>Reached|Unreached) cover statement at (?P<file>[^\s:()]+)"
-    r"(?::(?P<line>\d+)\S*?)?(?: in step (?P<step>\d+))?\.?\s*$"
     # sby 0.58: `Reached cover statement in step N at <mod>: <file>:L.C-L.C (<name>)` and
     # `Unreached cover statement at <mod>: <file>:L.C-L.C (<name>)`; older sby: `... at <file>:L.C in step N.`
     _SBY_ENGINE + r"(?P<r>Reached|Unreached) cover statement(?: in step \d+)? at "
