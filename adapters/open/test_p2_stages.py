@@ -227,6 +227,25 @@ def test_drc(tmp_path, f):
     assert backend(tmp_path).drc(f("d.gds"), {"top": "t"}).status == "error"
 
 
+def test_drc_script_catches_up_and_guards_the_top_cell(tmp_path, f):
+    backend(tmp_path, files={"drc.rpt": MAGIC}).drc(f("d.gds"), {"top": "t"})
+    tcl = next((tmp_path / "w").glob("drc-*/drc.tcl")).read_text()
+    assert tcl.index("drc check") < tcl.index("drc catchup") < tcl.index("drc listall why")
+    # a top cell absent from the GDS must quit before the report (no COUNT line -> tool_error)
+    assert "cellname list allcells] t] < 0" in tcl
+    assert tcl.index("WL_DRC_FATAL") < tcl.index("COUNT")
+
+
+def test_lvs_extract_script_uses_the_loaded_cell(tmp_path, f):
+    backend(tmp_path, files={"lvs.rpt": "Circuits match uniquely.\n"}).lvs(
+        f("d.gds"), f("n.v"), {"top": "t"}
+    )
+    tcl = next((tmp_path / "w").glob("lvs-*/extract.tcl")).read_text()
+    assert "ext2spice -o /work/t.spice\n" in tcl and ".ext" not in tcl
+    ng = next((tmp_path / "w").glob("lvs-*/lvs.tcl")).read_text()
+    assert "sky130A_setup.tcl" in ng
+
+
 def test_lvs(tmp_path, f):
     ok = backend(tmp_path, files={"lvs.rpt": "Circuits match uniquely.\n"}).lvs(
         f("d.gds"), f("n.v"), {"top": "t"}
