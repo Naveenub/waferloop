@@ -76,3 +76,14 @@ def test_makefile_dockerfile_exists():
     mk = (ROOT / "Makefile").read_text()
     m = re.search(r"-f (images/\S+\.Dockerfile)", mk)
     assert m and (ROOT / m.group(1)).is_file()
+
+
+def test_ibex_source_patch_is_wired_and_scoped():
+    patch = (D / "source.patch").read_text()
+    assert "--- a/rtl/ibex_top.sv" in patch and "+++ b/rtl/ibex_top.sv" in patch
+    assert "+    assign unused_scramble_inputs =" in patch
+    sh = (ROOT / "tools/flows/run_block.sh").read_text()
+    assert 'git -C "$RUN/src" apply' in sh and "! -name source.patch" in sh
+    # patch is applied only after the pinned-rev check and before .git is removed
+    assert sh.index("fetched rev != pinned rev") < sh.index("source.patch\"") < sh.index('rm -rf "$RUN/src/.git"')
+    assert not (ROOT / "tools/flows/uart_tx/source.patch").exists()
