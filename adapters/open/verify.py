@@ -85,7 +85,9 @@ class VerifyStages:
                 f"depth {c.depth}",
                 # abc pdr counterexamples are converted to traces with an SMT solver; sby's default
                 # (yices) is not in the image, z3 is (a real run died with "yices-smt2 not found").
-                "aigsmt z3",
+                # sby 0.58 only accepts `aigsmt` in bmc/prove/live; in cover mode it is an
+                # "Unused option" error, so every vacuity check would end as tool_error.
+                *(["aigsmt z3"] if c.mode != "cover" else []),
                 "",
                 "[engines]",
                 _ENGINES[c.engine],
