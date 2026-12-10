@@ -1,8 +1,8 @@
 # Runtime escape review (gVisor / Kata / Firecracker)
 
 Closes the "runtime escape review" item of `docs/sandbox-policy.md` and `docs/threat-model.md` as far as a desk review can. 
-**Status: findings fixed in code where possible; not signed off until the smoke run below is recorded on a gVisor or 
-Kata host.**
+**Status: findings fixed in code where possible; not signed off until a gVisor or Kata PASS row is in the smoke record 
++below and the `Sandbox sign-off:` line is filled in by the security reviewer (`make sandbox-signoff-check` is the gate).**
 
 ## Scope and method
 
@@ -64,10 +64,24 @@ Probes that gVisor/Kata may legitimately report differently (`Seccomp`, `NoNewPr
 on runc and only checked-if-present on a strong runtime. If a probe fails on `runsc`, treat it as a finding, not as a 
 test to loosen.
 
-## Smoke record (fill in; the review is not signed off until a strong-runtime row is PASS)
+## Smoke record
+
+Rows are written by `make sandbox-record RUNTIME=runsc` (or `kata`, `runc`), which runs the smoke and fills in host
+kernel, Docker, runtime version, image ID and PASS/FAIL from the host. Do not type or edit rows; a FAIL row stays as
+the record and the gate ignores it. CI job `sandbox-gvisor` produces the same row as the `sandbox-record` artifact and
+in the job summary; copy that row here by running the make target on the host, or paste the artifact row unchanged.
+Only a PASS on `runsc`, `kata` or `kata-runtime` counts; `runc` rows are informational.
 
 | Date | Host kernel | Docker | Runtime + version | Image | Result | Who |
 | --- | --- | --- | --- | --- | --- | --- |
 | _not run_ | | | runc | | | |
 | _not run_ | | | runsc | | | |
 | _not run_ | | | kata | | | |
+
+## Sign-off
+
+The reviewer writes this line themselves after reading the PASS row and findings 6-9 (say for each whether it is
+resolved or accepted risk, with the reviewer's name). `make sandbox-signoff-check` fails until it and a strong-runtime
+PASS row both exist.
+
+Sandbox sign-off: PENDING
