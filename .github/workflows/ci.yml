@@ -91,4 +91,14 @@ jobs:
           docker --version
           runsc --version
           docker info --format '{{json .Runtimes}}'
-      - run: WL_SMOKE_IMAGE=ubuntu:24.04 WAFERLOOP_TENANCY=multi WAFERLOOP_SANDBOX_RUNTIME=runsc make sandbox-smoke
+      - name: smoke on runsc and record the row
+        run: python tools/sandbox/record.py --runtime runsc --image ubuntu:24.04 --who "github-actions run ${{ github.run_id }}" --emit sandbox_record.md
+      - name: publish the record row
+        if: always()
+        run: |
+          { echo '### sandbox smoke record (runsc)'; cat sandbox_record.md 2>/dev/null || echo 'smoke did not produce a row'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sandbox-record
+          path: sandbox_record.md
