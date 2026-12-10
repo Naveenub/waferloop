@@ -76,6 +76,19 @@ def test_sby_cover_lines():
     assert p["violations"][0]["kind"] == "cover_unreached"
 
 
+def test_sby_cover_lines_058_format():
+    log = (
+        "SBY 19:19:17 [/work/prop] engine_0: ##   0:00:00  Reached cover statement in step 11 at "
+        "cov_formal: 001_cov.v:4.45-4.65 (_witness_.check_cover_001_cov_v_4_3)\n"
+        "SBY 19:19:17 [/work/prop] engine_0: ##   0:00:00  Unreached cover statement at "
+        "cov_formal: 001_cov.v:4.45-4.78 (_witness_.check_cover_001_cov_v_4_3)\n"
+        "SBY 19:19:17 [/work/prop] DONE (FAIL, rc=2)\n"
+    )
+    p = parse_sby_log(log)
+    assert p["reached"] == 1 and p["unreached"] == 1
+    assert p["violations"][0]["file"] == "001_cov.v" and p["violations"][0]["line"] == 4
+
+
 MAGIC = """top
 ----------------------------------------
 Metal1 spacing < 0.14um (met1.2)
@@ -142,6 +155,15 @@ def test_formal_never_passes_without_a_verdict(tmp_path, f):
     assert r.status == "error" and r.violations[0]["kind"] == "tool_error"
     r = backend(tmp_path, timed_out=True).formal([f("a.v")], f("p.v"), {"top": "t"})
     assert r.status == "error" and r.violations[0]["kind"] == "timeout"
+
+
+def test_sby_aigsmt_only_where_sby_accepts_it(tmp_path, f):
+    # sby 0.58 raises "Unused option: aigsmt" in cover mode (only bmc/prove/live read it).
+    b = backend(tmp_path, log="SBY DONE (PASS, rc=0)")
+    for mode, want in (("prove", True), ("bmc", True), ("cover", False)):
+        b.formal([f("a.v")], f("p.v"), {"top": "t", "mode": mode, "engine": "smtbmc_z3"})
+        newest = max((tmp_path / "w").glob("formal-*/prop.sby"), key=lambda p: p.stat().st_mtime_ns)
+        assert ("aigsmt z3" in newest.read_text()) is want, mode
 
 
 def test_formal_writes_sby_and_validates_cfg(tmp_path, f):
