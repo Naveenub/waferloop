@@ -1,8 +1,9 @@
 # fifo_sync (sfifo) on SKY130 (sky130_fd_sc_hd), LibreLane Classic flow, default Yosys frontend.
 # Sources are fetched at the pinned rev into src/ by tools/flows/run_block.sh; the file list must
 # equal this block in eval/suites/rtl_to_gds_smoke.yaml (enforced by tools/flows/test_flows.py).
-# RUN_LINTER is off until a real run shows the pinned sources lint clean under LibreLane's
-# warnings-as-errors Verilator step; flip it to true then.
+# RUN_LINTER is off until a real run shows the pinned sources lint clean. LibreLane's Verilator step runs
+# --Wall with --Wno-fatal, so only a latch or multi-driven net is an error (LINTER_ERROR_ON_LATCH/_MULTIDRIVEN);
+# flip it to true then.
 DESIGN_NAME: sfifo
 CLOCK_PORT: i_clk
 CLOCK_PERIOD: 10.0
