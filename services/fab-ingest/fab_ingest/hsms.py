@@ -1,16 +1,16 @@
 """Real SECS/GEM over HSMS (TCP) using `secsgem` (extra: `secs`; LGPL-2.1, imported as a library).
 
-Licence: secsgem is only ever *imported* here, never vendored, copied or patched; see
-docs/legal/secsgem-lgpl.md and `make licence-check`. Do not add `import secsgem` anywhere else.
+Licence: secsgem is only ever *imported* here, never vendored, copied or patched; see docs/legal/secsgem-lgpl.md and 
+`make licence-check`. Do not add `import secsgem` anywhere else.
 
 Wire layout comes from a per-tool `DataDictionary` (fab_ingest.dictionary), not from constants.
 The default dictionary is the demo convention:
   S6F11 CEID 1001 ProcessStart  RPT 1001: [clock, lot_id, wafer_id, step, recipe_id, chamber]
   S6F11 CEID 1002 ProcessEnd    RPT 1002: [clock, wafer_id, chamber]
   S6F1  trace data   TRID -> param, STIME = sample time, SV = [chamber, value]
-`clock` is an ISO-8601 timestamp with offset, carried in the report because S6F11 has no time of its
-own. Events with no timestamp or an unknown CEID/RPTID/TRID are rejected (dead-lettered), not
-guessed.
+`clock` is an ISO-8601 timestamp with offset, carried in the report because S6F11 has no time of its own. GEM's 12/16-digit 
+clock formats are read too (see `DataDictionary.parse_time`). With `request_online=True` the host sends S1F17 before report 
+setup. Events with no timestamp or an unknown CEID/RPTID/TRID are rejected (dead-lettered), not guessed.
 
 Report setup: with `setup_reports=True` the host configures each tool itself (S2F33 define report,
 S2F35 link event report, S2F37 enable event) from the dictionary and requires a zero ACK for each,
@@ -30,7 +30,6 @@ import socket
 import threading
 import time
 from collections.abc import Iterable
-from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -225,6 +224,7 @@ class HsmsCollector:
         allow_insecure: bool = False,
         setup_reports: bool = False,
         u4_ids: bool = False,
+        request_online: bool = False,
     ):
         if tls is None and not allow_insecure:
             remote = [n for n, (host, _) in endpoints.items() if not is_loopback(host)]
@@ -238,6 +238,7 @@ class HsmsCollector:
         self._default = default_dictionary or DataDictionary.default()
         self._setup_reports = setup_reports
         self._u4_ids = u4_ids
+        self._request_online = request_online
         self._endpoints, self._tls = dict(endpoints), tls      
         self._handlers: dict[str, secsgem.gem.GemHandler] = {}
         self._tunnels: dict[str, TlsEgress] = {}
@@ -269,6 +270,8 @@ class HsmsCollector:
                     f"HSMS session to {name} did not reach COMMUNICATING"
                     + (f" ({why})" if why else "")
                 )
+            if self._request_online:
+                self._go_online(name, h)
             if self._setup_reports:
                 self._configure_reports(name, h)
 
@@ -311,7 +314,16 @@ class HsmsCollector:
             _settings(LOOPBACK, _free_loopback_port(), True, secsgem.common.DeviceType.HOST)
         )
         return {label: m.encode() for label, m in self._setup_messages(name, h)}
-      
+
+    def _go_online(self, name: str, h) -> None:
+        """S1F17; ONLACK 0 (accepted) or 2 (already online)."""
+        reply = h.send_and_waitfor_response(h.stream_function(1, 17)())
+        if reply is None or reply.header.function != 18:
+            raise ConnectionError(f"{name}: no S1F18 reply to S1F17")
+        ack = int(h.settings.streams_functions.decode(reply).get())
+        if ack not in (0, 2):
+            raise ConnectionError(f"{name}: S1F17 refused, ONLACK={ack}")
+  
     def _configure_reports(self, name: str, h) -> None:
         """S2F33 (clear, then define) -> S2F35 link -> S2F37 enable; any non-zero ACK is fatal."""
         for label, msg in self._setup_messages(name, h):
@@ -357,7 +369,7 @@ class HsmsCollector:
             if len(vals) != len(names):
                 raise ValueError(f"report has {len(vals)} values, expected {len(names)}")
             fields = dict(zip(names, vals, strict=True))
-            ts = datetime.fromisoformat(fields.pop(CLOCK))
+            ts = d.parse_time(fields.pop(CLOCK))
             body = {"ceid": ceid, "role": ev.role, "event_name": ev.name, **fields}
         except (KeyError, ValueError, IndexError, TypeError) as e:
             self._reject(name, "S6F11", f"bad event report: {e!r}"[:200])
@@ -371,7 +383,7 @@ class HsmsCollector:
             f = handler.settings.streams_functions.decode(message)
             param = d.trace[int(f.TRID.get())]
             chamber, value = f.SV.get()
-            ts = datetime.fromisoformat(f.STIME.get())
+            ts = d.parse_time(f.STIME.get())
             body = {"chamber": str(chamber), "param": param, "value": float(value)}
         except (KeyError, ValueError, TypeError) as e:
             self._reject(name, "S6F1", f"bad trace data: {e!r}"[:200])
