@@ -36,6 +36,16 @@ def verdict(no_llm: dict, llm: dict | None) -> str:
     return f"Exit criterion (>={thr:.0%} clean on {MIN_BLOCKS} blocks, every PDK): NOT MET."
 
 
+def cause(r: dict) -> str:
+    """Why a (block, pdk) run is not clean, from tool-derived fields only."""
+    if r["flow_ok"] and r["drc_clean"] and r["lvs_clean"]:
+        return "clean"
+    if not r["flow_ok"]:
+        reason = (r.get("stop_reason") or "unknown").split(":")[0].strip() or "unknown"
+        return f"no GDS ({reason})"
+    return "+".join(k for k, ok in (("drc", r["drc_clean"]), ("lvs", r["lvs_clean"])) if not ok)
+
+
 def load(path: Path, llm: bool = False) -> dict:
     doc = json.loads(path.read_text())
     s, results = doc["summary"], doc["results"]
@@ -49,11 +59,14 @@ def load(path: Path, llm: bool = False) -> dict:
     if s["runs"] != len(results) or not results:
         raise ValueError(f"{path}: summary runs={s['runs']} but {len(results)} results")
     rates: dict[str, tuple[int, int]] = {}
+    causes: dict[str, dict[str, list[str]]] = {}
     for r in results:
+        if (c := cause(r)) != "clean":
+            causes.setdefault(r["pdk"], {}).setdefault(c, []).append(r.get("name", "?"))
         clean, n = rates.get(r["pdk"], (0, 0))
         clean_r = bool(r["flow_ok"] and r["drc_clean"] and r["lvs_clean"])
         rates[r["pdk"]] = (clean + clean_r, n + 1)
-    return {"rates": rates, "threshold": s["threshold"], "sha": s["suite_sha256"]}
+    return {"rates": rates, "causes": causes, "threshold": s["threshold"], "sha": s["suite_sha256"]}
 
 
 def render(no_llm: dict, llm: dict | None) -> str:
@@ -76,7 +89,13 @@ def render(no_llm: dict, llm: dict | None) -> str:
         "| --- | --- | --- |",
     ]
     lines += [f"| {p} | {cell(no_llm, p)} | {cell(llm, p)} |" for p in no_llm["rates"]]
-    lines += ["", verdict(no_llm, llm), END]
+    lines += ["", verdict(no_llm, llm)]
+    if any(no_llm["causes"].values()):
+        lines += ["", "Not clean, by cause (no LLM; fix the cause, not the threshold):", ""]
+        for pdk, by in no_llm["causes"].items():
+            for c, names in sorted(by.items(), key=lambda kv: -len(kv[1])):
+                lines.append(f"- {pdk}: {c}: {len(names)} ({', '.join(sorted(names))})")
+    lines.append(END)    
     return "\n".join(lines)
 
 
