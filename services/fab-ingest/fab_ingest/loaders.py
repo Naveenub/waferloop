@@ -4,6 +4,7 @@ SECOM:  https://archive.ics.uci.edu/dataset/179/secom  (secom.data, secom_labels
 WM-811K: Kaggle 'WM-811K wafer map' (LSWMD.pkl)
 """
 
+import pickle
 from pathlib import Path
 
 import numpy as np
@@ -44,17 +45,34 @@ def load_secom(data_path: Path, labels_path: Path) -> tuple[pd.DataFrame, pd.Ser
     return x, y
 
 
+class _LegacyUnpickler(pickle.Unpickler):
+    """LSWMD.pkl was written by Python 2 with pandas < 0.20, which pandas 3 no longer reads."""
+
+    def find_class(self, module: str, name: str):
+        if module.startswith("pandas.indexes."):
+            module = module.replace("pandas.indexes", "pandas.core.indexes", 1)
+        return super().find_class(module, name)
+
+
+def _read_wm811k_pickle(path: Path) -> pd.DataFrame:
+    try:
+        return pd.read_pickle(path)  # noqa: S301
+    except (ImportError, UnicodeDecodeError):
+        with open(path, "rb") as f:
+            return _LegacyUnpickler(f, encoding="latin1").load()  # noqa: S301
+
+
 def load_wm811k(path: Path, trusted: bool = False) -> tuple[list[np.ndarray], list[str]]:
     """Labelled wafer maps only. `.pkl` is executable on load, so it needs trusted=True."""
     if not trusted:
         raise PermissionError("LSWMD.pkl is a pickle: pass trusted=True only for a file you vetted")
-    df = pd.read_pickle(path)  # noqa: S301
+    df = _read_wm811k_pickle(path)
     maps, labels = [], []
     for wm, ft in zip(df["waferMap"], df["failureType"], strict=True):
         arr = np.ravel(ft)
         if arr.size == 0:
             continue
-        lab = str(arr[0])
+        lab = arr[0].decode() if isinstance(arr[0], bytes) else str(arr[0])
         if lab in WM_CLASSES:
             maps.append(np.asarray(wm, dtype=np.int8))
             labels.append(lab)
