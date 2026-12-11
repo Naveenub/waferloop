@@ -40,12 +40,12 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = [
-  "adapters", "eval", "mcp/eda", "mcp/fab", "data", "services/design",
+  "adapters", "eval", "mcp/eda", "mcp/fab", "mcp/knowledge", "data", "services/design",
   "services/fab-ingest", "services/fab-analytics", "agents", "tools",
   "services/analog", "services/verify", "infra", "apps",
 ]
 pythonpath = [
-  ".", "mcp/eda", "mcp/fab", "services/design", "services/fab-ingest", "services/fab-analytics",
+  ".", "mcp/eda", "mcp/fab", "mcp/knowledge", "services/design", "services/fab-ingest", "services/fab-analytics",
   "agents", "services/analog", "services/verify", "data",
 ]
 
