@@ -15,7 +15,7 @@ Exit: public datasets (SECOM, WM-811K) plus a simulated SECS/GEM line demo.
   documented in `fab_ingest/test_hsms_vendor_live.py`); paste its `HSMS-LIVE {...}` line here. The test is skipped without
   those variables and has only been run against the in-repo simulator. `HsmsCollector(u4_ids=True)` now sends
   DATAID/RPTID/VID/CEID as U4 (wire format tested, not yet against a tool that demands it). Still open: the real run,
-  vendor S1F13/S1F17 handshake quirks, reconnect/back-pressure tuning
+  vendor S1F13/S1F17 handshake quirks (S1F17 and GEM clock formats are handled, tested on the simulator only),                 reconnect/back-pressure tuning
 - [ ] **Counsel sign-off on secsgem** before it is shipped inside any image or installer: answer the questions in
   `docs/legal/secsgem-lgpl.md`, replace `Counsel sign-off: PENDING` with `APPROVED by <name> on <date>`, and run
   `make licence-check REQUIRE_SIGNOFF=1` in the release pipeline. Only a person can do this. Engineering has drafted the
