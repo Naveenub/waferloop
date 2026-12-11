@@ -239,3 +239,30 @@ def test_pnr_every_pdk_needs_every_required_drc_engine(tmp_path, rtl):
             rtl, {"pdk": pdk, "design_name": "t", "clock_period_ns": 10}
         )
         assert res.status == "fail" and res.metrics["drc_clean"] == 0.0, pdk
+
+
+def _synth_lines(tmp_path, rtl, pdk):
+    r = FakeRunner(files={"t.synth.v": "module t; endmodule", "stat.rpt": "1 cells\n"})
+    OpenBackend(r, tmp_path / "w").synthesize([rtl], "t", {"pdk": pdk})
+    job = next((tmp_path / "w").glob("synth-*"))
+    return job, (job / "synth.ys").read_text().splitlines()
+
+
+def test_synth_ties_undefined_low_before_hilomap(tmp_path, rtl):
+    _, s = _synth_lines(tmp_path, rtl, "sky130")
+    assert s.index("setundef -zero") < next(i for i, ln in enumerate(s) if ln.startswith("hilomap"))
+
+
+@pytest.mark.parametrize(("pdk", "cell"), [("sky130", "sky130_fd_sc_hd__dlxtn_1"),
+                                           ("ihp_sg13g2", "sg13g2_dllrq_1")])  # fmt: skip
+def test_synth_maps_latches_before_dfflibmap(tmp_path, rtl, pdk, cell):
+    job, s = _synth_lines(tmp_path, rtl, pdk)
+    assert s.index("techmap -map /work/latch_map.v") < next(
+        i for i, ln in enumerate(s) if ln.startswith("dfflibmap")
+    )
+    assert cell in (job / "latch_map.v").read_text()
+
+
+def test_gf180_has_no_latch_map_yet(tmp_path, rtl):
+    job, s = _synth_lines(tmp_path, rtl, "gf180")
+    assert not any("latch_map" in ln for ln in s) and not (job / "latch_map.v").exists()
