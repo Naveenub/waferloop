@@ -251,3 +251,21 @@ def test_verify_text_number_matching_rules():
     assert common.verify_text("22 wafers [E1]", {"E1"}, pool) is None
     assert "not in evidence" in common.verify_text("23 wafers [E1]", {"E1"}, pool)
     assert common.verify_text("7 only [E1]", {"E1"}, []) is not None
+
+
+def test_verifier_accepts_real_model_formatting():
+    pool = [22.0]
+    assert common.verify_text("22 wafers [E1, E2].", {"E1", "E2"}, pool) is None
+    assert "unknown" in common.verify_text("22 wafers [E1, E3].", {"E1", "E2"}, pool)
+    assert common.clean_llm_text("<think>I count 99 wafers</think>\n22 wafers [E1].") == (
+        "22 wafers [E1]."
+    )
+    assert common.clean_llm_text("reasoning...\n</think>\nok [E1]") == "ok [E1]"
+
+
+def test_reasoning_preamble_is_stripped_before_verification():
+    q = "how many wafers do I season after a wet clean?"
+    res = run_sop_copilot(
+        _sop_svc(), q, lambda p: "<think>maybe 30?</think>Run SEASON-03 on 25 wafers [C1]."
+    )
+    assert res["answer_source"] == "llm" and "think" not in res["answer"]
