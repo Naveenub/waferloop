@@ -22,7 +22,7 @@ TLS and the data dictionary are implemented in Waferloop code (`fab_ingest/tls.p
 
 ## Before we ship secsgem inside anything (image, installer, SaaS artifact handed to a customer)
 
-Counsel must decide, and this file must then say so:
+Counsel must decide, and this file must then say so (review packet: `secsgem-counsel-request.md`):
 
 1. Is distributing a container image that contains secsgem alongside proprietary code acceptable,
    and which LGPL-2.1 section 6 option applies (written offer for source vs. shipping the source)?
