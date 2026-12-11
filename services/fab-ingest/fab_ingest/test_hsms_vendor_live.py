@@ -8,6 +8,7 @@ Skipped unless WL_HSMS_LIVE_ENDPOINT and WL_HSMS_LIVE_DICT are set:
     WL_HSMS_LIVE_TLS_NAME=name               optional: hostname on the tool's certificate
     WL_HSMS_LIVE_PLAINTEXT=1                 a non-loopback tool with no TLS (lab only)
     WL_HSMS_LIVE_U4=1                        the tool demands U4-width DATAID/RPTID/VID/CEID
+    WL_HSMS_LIVE_ONLINE=1                    send S1F17 (the tool boots host-offline)
     WL_HSMS_LIVE_EVENTS=2                    event reports to wait for (default 2)
     WL_HSMS_LIVE_TIMEOUT=120                 seconds to wait for them (default 120)
 
@@ -71,6 +72,7 @@ def test_real_tool_accepts_host_report_setup_and_every_event_decodes():
         allow_insecure=os.environ.get("WL_HSMS_LIVE_PLAINTEXT") == "1",
         setup_reports=True,
         u4_ids=os.environ.get("WL_HSMS_LIVE_U4") == "1",
+        request_online=os.environ.get("WL_HSMS_LIVE_ONLINE") == "1",
     )
     try:
         col.start()  # raises ConnectionError on TLS failure, no COMMUNICATING, or a non-zero ACK
