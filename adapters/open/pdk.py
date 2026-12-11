@@ -43,7 +43,11 @@ class Pdk:
     drc_metrics: tuple[str, ...]
     lvs_metrics: tuple[str, ...] = ("lvs_error_count",)
     # Dont-use cells LibreLane drops from the liberty (SYNTH_/PNR_EXCLUDED_CELL_FILE).
-    excluded_cells: tuple[str, ...] = ()  
+    excluded_cells: tuple[str, ...] = ()
+    # File under adapters/open/latch_maps/ mapping $_DLATCH_* to the PDK's latch cells (LibreLane's
+    # SYNTH_LATCH_MAP). None: the PDK has no map we could verify, so latches stay unmapped and the
+    # run fails loudly in synthesis (see `synthesize`) instead of reaching P&R.
+    latch_map: str | None = None
     default_core_util: int = 40
     default_density_pct: int = 50
 
@@ -58,6 +62,7 @@ PDKS: dict[str, Pdk] = {
         buf="sky130_fd_sc_hd__buf_2 A X",
         drc_metrics=("drc_count", "klayout_drc_count"),
         excluded_cells=SKY130_EXCLUDED_CELLS,
+        latch_map="sky130.v",
     ),
     "gf180": Pdk(
         key="gf180",
@@ -84,6 +89,7 @@ PDKS: dict[str, Pdk] = {
         # IHP ships a Magic tech file, so Magic.DRC runs by default (it is not KLayout-only).
         drc_metrics=("drc_count", "klayout_drc_count"),
         excluded_cells=IHP_SG13G2_EXCLUDED_CELLS,
+        latch_map="ihp_sg13g2.v",
         default_core_util=35,
         default_density_pct=45,
     ),
