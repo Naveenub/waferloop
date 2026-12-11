@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 BEGIN, END = "<!-- p2-results:begin -->", "<!-- p2-results:end -->"
-NEEDED = ("mode", "metrics", "gates", "cases", "thresholds", "suite_sha256", "llm", "suite")
+NEEDED = ("mode", "metrics", "gates", "cases", "thresholds", "suite_sha256", "llm", "suite", "arms")
 
 
 def load(path: Path) -> dict:
@@ -44,15 +44,17 @@ def criteria(doc: dict) -> dict[str, tuple[str, bool | None]]:
         detail = f"{c}/{n} = {c / n:.0%} over {m['signoff_dirty_cases']} dirty cases"
         out[name] = (detail, g["fixer_closure_rate"])
 
-    for name, ok, detail in (
+    for name, arm, ok, detail in (
         (
             "Coverage agent beats baseline",
+            "coverage",
             g["coverage_beats_baseline"],
             f"mean line coverage {m['coverage_baseline_mean']} -> {m['coverage_agent_mean']}, "
             f"{m['coverage_regressions']} regressions",
         ),
         (
             "Formal agent beats baseline",
+            "formal",
             g["formal_beats_baseline"],
             f"{m['formal_baseline_decided']} -> {m['formal_agent_decided']} of "
             f"{m['formal_cases']} decided, {m['formal_wrong_verdicts']} wrong",
@@ -60,11 +62,14 @@ def criteria(doc: dict) -> dict[str, tuple[str, bool | None]]:
     ):
         if infra:
             out[name] = (why, None)
+        elif arm not in doc["arms"]:
+            out[name] = (f"arm not run (--only {','.join(doc['arms'])})", None)
         elif not doc["llm"] or not doc["cases"]["coverage"]:
             out[name] = ("agent arm not run (needs `make eval-p2 ARGS=--llm`)", None)
         else:
             out[name] = (detail, ok)
-    out["No false proofs"] = (f"{m['false_proofs']}", None if infra else g["false_proofs"])
+    skipped = infra or "formal" not in doc["arms"]
+    out["No false proofs"] = (f"{m['false_proofs']}", None if skipped else g["false_proofs"])
     return out
 
 
@@ -87,6 +92,14 @@ def render(doc: dict) -> str:
         "| --- | --- | --- |",
     ]
     lines += [f"| {k} | {d} | {cell[met]} |" for k, (d, met) in criteria(doc).items()]
+    if doc["cases"]["signoff"]:
+        lines += ["", "| Signoff case | Start | Best | Closed | Outcome |", "| --- | --- | --- | --- | --- |"]
+        for c in doc["cases"]["signoff"]:
+            lines.append(
+                f"| {c['name']} | {c.get('initial_total', '-')} | {c.get('best_total', '-')} "
+                f"| {c.get('closed', '-')} | {c.get('outcome', '-')}"
+                f"{' (' + c['reason'] + ')' if c.get('reason') else ''} |"
+            )    
     lines += ["", verdict(doc), END]
     return "\n".join(lines)
 
