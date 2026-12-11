@@ -366,9 +366,15 @@ def run_signoff_fix(
             on_event(ev)
     initial = final.get("initial_total")
     best = final.get("best_total")
+    outcome = final.get("outcome")
     closed = max(0, initial - best) if initial is not None and best is not None else 0
+    # A report-only run that read zero is a claim until the confirming run (flow's own checkers on)
+    # agrees. If it did not, or errored, nothing was closed: counting it would inflate the rate.
+    if best == 0 and outcome not in ("clean", "closed"):
+        closed = 0
     return {
-        "outcome": final.get("outcome"),
+        "outcome": outcome,
+        "confirmed": outcome in ("clean", "closed"),
         "reason": final.get("reason", ""),
         "initial_total": initial,
         "best_total": best,
