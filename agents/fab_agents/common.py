@@ -24,7 +24,18 @@ Llm = Callable[[str], str]
 TOOL_ERRORS = (KeyError, ValueError, RuntimeError, IndexError)  # PermissionError is not caught
 
 _NUM = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?:[eE]-?\d+)?(?!\w)")
-_CITE = re.compile(r"\[([EC]\d+)\]")
+_CITE_GROUP = re.compile(r"\[\s*((?:[EC]\d+)(?:\s*[,;]\s*[EC]\d+)*)\s*\]")
+_THINK = re.compile(r"<think>.*?</think>|^.*?</think>", re.S)  # reasoning models (Qwen3, ...)
+
+
+def clean_llm_text(text: str) -> str:
+    """Drop a reasoning preamble; real models emit it, fakes never do."""
+    return _THINK.sub("", text).strip()
+
+
+def _cites(text: str) -> list[str]:
+    """Evidence ids cited in the text; '[E1, E2]' counts as two citations."""
+    return [i for g in _CITE_GROUP.findall(text) for i in re.findall(r"[EC]\d+", g)]
 
 
 def call_tool(
@@ -66,12 +77,12 @@ def _decimals(tok: str) -> int:
 
 def verify_text(text: str, valid_ids: set[str], pool: list[float]) -> str | None:
     """None if the text is supported by the evidence, else the reason it was rejected."""
-    cites = _CITE.findall(text)
+    cites = _cites(text)
     if not cites:
         return "no evidence citation"
     if unknown := sorted(set(cites) - valid_ids):
         return f"cites unknown evidence {unknown}"
-    for tok in _NUM.findall(_CITE.sub("", text)):
+    for tok in _NUM.findall(_CITE_GROUP.sub("", text)):
         v, d = float(tok), _decimals(tok)
         if not any(round(a, d) == round(v, d) or round(a * 100, d) == round(v, d) for a in pool):
             return f"number {tok} not in evidence"
@@ -91,7 +102,7 @@ def explain(
         f"{fence('evidence', evidence)}"
     )
     try:
-        text = llm(prompt).strip()
+        text = clean_llm_text(llm(prompt))
     except Exception as e:  # noqa: BLE001 - gateway errors must not lose the deterministic result
         return template, "template", f"llm error: {type(e).__name__}"
     reason = verify_text(
