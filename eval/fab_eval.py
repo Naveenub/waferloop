@@ -205,7 +205,7 @@ def run(
     wm811k: Path | None = None,
     wm811k_model: str = "rf",
     do_calibrate: bool = False,
-    real_gates_path: Path = REAL_GATES_PATH,
+    real_gates_path: Path | None = None,
     hard_models: tuple[str, ...] = ("rf",),
 ) -> tuple[dict, bool]:
     m: dict[str, float] = {
