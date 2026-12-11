@@ -131,3 +131,12 @@ def test_run_subset_is_marked_partial_and_bad_suite_exits_2(tmp_path):
         "suite: b\nblocks: [{name: a, top: a, source: 'git:o/r', rev: main, files: [a.v]}]\n"
     )
     assert run(bad, dry_run=True) == 2
+
+
+def test_growth_suite_is_100_blocks_and_contains_p1():
+    from eval.harness import runnable, validate_suite
+
+    p1, cfg = load_suite(P1), load_suite(P1.with_name("rtl_to_gds_100.yaml"))
+    assert len(cfg["blocks"]) == 100 and all(runnable(b) and b["license"] for b in cfg["blocks"])
+    assert cfg["blocks"][:20] == p1["blocks"]
+    assert validate_suite(cfg) == []
