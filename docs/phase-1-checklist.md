@@ -60,6 +60,13 @@ flow-tuner. Exit: 20 benchmark blocks, >= 70% reach DRC/LVS-clean GDS with no hu
       failure, and a diff of the lists against the image's installed copies
 - [ ] If a PDK misses 70%, fix the cause (config, tuner ladder, RTL fixes), not the threshold
 
+## Public benchmarks and 100-block growth (2026-12-11)
+- [x] `eval/hdl_bench.py`: VerilogEval spec-to-RTL and RTLLM, pass@1. Reference RTL passes 153/156 and 46/50 on host
+      Verilator 5.020
+- [x] `eval/suites/rtl_to_gds_100.yaml`: 80 added blocks elaborate with `check -assert` on host Yosys 0.33
+- [ ] `make eval-hdl ARGS=--golden` on the tool image, then the first model run; set the thresholds from it
+- [ ] `make eval-100` (300 runs; needs the image). The P1 exit gate stays on the 20-block suite
+
 ## Deferred items, now built (not yet exercised on the tool image)
 - [x] Temporal wrapper: `services/design/design_wf/workflow.py`, one workflow per (block, pdk), the design graph as a
       single heartbeating activity, workflow id = idempotency key. Not split into per-stage activities. The
