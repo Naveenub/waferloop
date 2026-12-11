@@ -28,6 +28,11 @@ Exit: public datasets (SECOM, WM-811K) plus a simulated SECS/GEM line demo.
 - [x] Digital twin: SimPy line model, FIFO vs priority dispatch what-if (`fab_analytics/twin.py`)
 - [x] Copilots (tool layers): excursion commonality RCA + human confirmation gate, yield-loss attribution with bootstrap CI,   SOP retrieval that refuses without a source
 - [x] MCP fab server, read-only (`mcp/fab`): `dispatch` is default-deny and the server entrypoint (`mcp_fab/server.py`) now    enforces `mcp_fab.policy`: it refuses to start without `WL_MCP_AGENT` (one server per agent), authorizes only that agent's   tools, and rejects a request that names another agent. `classify_wafer_map` is in no agent's list. OPA is now wired in as    a second check (`WL_OPA_URL`, see phase-5-checklist.md); the pinned identity stays
+- [x] MCP knowledge server, read-only (`mcp/knowledge`): one tool, `knowledge_search`, returning cited chunks or a refusal
+  (same `SopRetriever` as `sop_search`). Same default-deny rules as `mcp/fab`: pinned `WL_MCP_AGENT` (only `sop_copilot` is
+  listed), refuses a request naming another agent, and refuses to start without `WL_KNOWLEDGE_DIR` or with no documents.
+  Serves the TF-IDF `SopIndex` over markdown files; the Qdrant retriever, OPA and audit-log wiring that `mcp/fab` has are
+  not connected yet, and `sop_copilot` still calls `sop_search` on `mcp/fab`
 - [x] Eval gates in CI: synthetic wafer-map accuracy, excursion injection detect / top-1 / false-alarm (`make fab-eval`)
 - [x] Demo: `make fab-demo` (in-process) and `make fab-demo-hsms` (over HSMS/TCP); The demo is exercised by                    `tools/fab_demo/test_demo.py` under `pytest`; `make ci` and the GitHub workflow run `fab-eval`, not `fab-demo` itself. The   secsgem library prints harmless `unexpected function received s01f14` lines to stderr during the HSMS run
 - [x] Extras: `secs`, `cnn`, `orch`, `clickhouse` are declared in `pyproject.toml` and included in `all`, so CI no longer      silently skips the HSMS, CNN, Dagster, Qdrant and embedded-ClickHouse tests
