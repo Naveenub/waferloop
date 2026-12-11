@@ -11,7 +11,7 @@ MD = f"intro\n{pb.BEGIN}\nNot recorded yet.\n{pb.END}\noutro\n"
 
 def report(tmp_path, name, clean_by_pdk, n=2, partial=False, llm=False):
     results = [
-        {"pdk": p, "flow_ok": i < c, "drc_clean": i < c, "lvs_clean": i < c}
+        {"name": f"b{i}", "stop_reason": "tune_exhausted", "pdk": p, "flow_ok": i < c, "drc_clean": i < c, "lvs_clean": i < c}
         for p, c in clean_by_pdk.items()
         for i in range(n)
     ]
@@ -79,3 +79,13 @@ def test_verdict_met_and_not_met(tmp_path):
     bad = report(tmp_path, "b.json", {"sky130": 13, "gf180": 20}, n=20)
     assert "MET (no LLM)" in pb.verdict(pb.load(ok), None)
     assert "NOT MET" in pb.verdict(pb.load(bad), None)
+
+
+def test_cause_breakdown_in_render(tmp_path):
+    a = report(tmp_path, "a.json", {"sky130": 1})
+    out = pb.render(pb.load(a), None)
+    assert "- sky130: no GDS (tune_exhausted): 1 (b1)" in out
+    base = {"flow_ok": True, "drc_clean": True, "lvs_clean": True}
+    assert pb.cause(base) == "clean"
+    assert pb.cause({**base, "drc_clean": False, "lvs_clean": False}) == "drc+lvs"
+    assert pb.cause({**base, "lvs_clean": False}) == "lvs"
