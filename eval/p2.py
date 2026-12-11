@@ -2,6 +2,7 @@
 
     python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml --dry-run   # CI: scripted fakes
     python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml --llm       # needs the tool image
+    python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml --only signoff   # fixer closure only
 
 Gates (blueprint section 2, P2 exit):
   fixer_closure_rate     sum(closed) / sum(initial) DRC+LVS violations over cases that start dirty
@@ -81,7 +82,7 @@ def run_signoff(case: dict[str, Any], backend: Any, proposer: Any, max_iters: in
         backend, proposer, syn.artifacts["netlist"], cfg, max_iters=max_iters,
         authorize=authorize,
     )  # fmt: skip
-    keys = ("outcome", "reason", "initial_total", "best_total", "closed", "attempts")
+    keys = ("outcome", "reason", "initial_total", "best_total", "closed", "attempts", "confirmed")
     return {"name": case["name"], **{k: r[k] for k in keys}}
 
 
@@ -129,9 +130,13 @@ def run_formal(case: dict[str, Any], backend: Any, lemmas: Any, work: Path) -> d
 
 # ---- preflight ----------------------------------------------------------------------------------
 IMAGE_TOOLS = ("sby", "boolector", "z3", "g++", "make", "verilator", "verilator_coverage", "yosys")
+SIGNOFF_TOOLS = ("yosys", "openroad", "magic", "klayout", "netgen")  # all the fixer arm needs
+ARMS = ("signoff", "coverage", "formal")
+# Gates that mean something when only some arms ran.
+ARM_GATES = {"signoff": ("fixer_closure_rate", "no_tool_errors")}
 
 
-def preflight(suite: dict[str, Any], backend: Any) -> list[str]:
+def preflight(suite: dict[str, Any], backend: Any, arms: tuple[str, ...] = ARMS) -> list[str]:
     """Reasons a real run cannot produce meaningful gates (empty list = go)."""
     problems: list[str] = []
     need = suite["thresholds"]["min_dirty_signoff_cases"]
@@ -148,7 +153,8 @@ def preflight(suite: dict[str, Any], backend: Any) -> list[str]:
         if missing := [f for f in rtl if not Path(f).is_file()]:
             problems.append(f"{block}: sources missing ({missing[0]}); run `make flow-{block}`")
     job = Path(tempfile.mkdtemp(prefix="wl-p2-pre-"))
-    probe = "for t in " + " ".join(IMAGE_TOOLS) + '; do command -v "$t" >/dev/null || echo "MISSING:$t"; done'
+    tools = IMAGE_TOOLS if arms != ("signoff",) else SIGNOFF_TOOLS
+    probe = "for t in " + " ".join(tools) + '; do command -v "$t" >/dev/null || echo "MISSING:$t"; done'
     out = backend.runner.run(["bash", "-c", probe], job, 120, "tools.log")
     log = (job / "tools.log").read_text(errors="replace") if (job / "tools.log").is_file() else ""
     if out.exit_code in (125, 126, 127):
@@ -291,6 +297,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--suite", type=Path, required=True)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--llm", action="store_true", help="use the model gateway for all proposers")
+    ap.add_argument(
+        "--only", choices=("signoff",), default=None,
+        help="run one arm only; `signoff` measures fixer closure without sby, Verilator or an LLM",
+    )  # fmt: skip
     ap.add_argument("--max-iters", type=int, default=4)
     ap.add_argument(
         "--mutants", type=int, default=0, help="mutants per testbench to score (0 = off; slow)"
@@ -298,6 +308,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, default=None, help="default: eval/reports/p2_report.json")
     a = ap.parse_args(argv)
     suite = load_suite(a.suite)
+    arms: tuple[str, ...] = (a.only,) if a.only else ARMS
     work = Path(tempfile.mkdtemp(prefix="wl-p2-"))
 
     from wl_verify.signoff_fix import PlaybookProposer
@@ -312,12 +323,12 @@ def main(argv: list[str] | None = None) -> int:
         from adapters.open.backend import OpenBackend
 
         backend = OpenBackend()
-        if problems := preflight(suite, backend):
+        if problems := preflight(suite, backend, arms):
             print("p2 preflight failed, nothing was run:", file=sys.stderr)
             for pr in problems:
                 print(f"  - {pr}", file=sys.stderr)
             return 2
-        if a.llm:  # coverage and formal can only improve on the baseline with a model behind them
+        if a.llm and arms == ARMS:  # coverage and formal can only improve on the baseline with a model behind them
             from rtl_fix.gateway import gateway_complete
             from wl_verify.llm import LLMLemmaWriter, LLMProposer, LLMTestbenchWriter
 
@@ -328,22 +339,29 @@ def main(argv: list[str] | None = None) -> int:
     sign = [run_signoff(c, backend, proposer, a.max_iters) for c in suite["signoff_cases"]]
     cov = (
         [run_coverage(c, backend, writer, work, a.mutants) for c in suite["coverage_cases"]]
-        if writer
+        if writer and "coverage" in arms
         else []
     )
-    formal = [run_formal(c, backend, lemmas, work) for c in suite["formal_cases"]]
+    formal = (
+        [run_formal(c, backend, lemmas, work) for c in suite["formal_cases"]]
+        if "formal" in arms
+        else []
+    )
     report: dict[str, Any] = {"suite": suite["suite"], "mode": "dry-run" if a.dry_run else "real"}
     report |= {
+        "arms": list(arms),
         "llm": a.llm,
         "thresholds": suite["thresholds"],
         "suite_sha256": hashlib.sha256(a.suite.read_bytes()).hexdigest(),
     }    
     report |= aggregate(sign, cov, formal, suite["thresholds"])
+    if a.only:  # gates of arms that did not run are not failures; only the arm's own gates count
+        report["passed"] = all(report["gates"][k] for k in ARM_GATES[a.only])
     report["cases"] = {"signoff": sign, "coverage": cov, "formal": formal}
     out = a.out or (work if a.dry_run else ROOT / "eval/reports") / "p2_report.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=2))
-    summary = {k: report[k] for k in ("suite", "mode", "metrics", "gates", "passed")}
+    summary = {k: report[k] for k in ("suite", "mode", "arms", "metrics", "gates", "passed")}
     print(json.dumps(summary, indent=2))
     # A dry run exercises plumbing only; its numbers come from scripted fakes and gate nothing.
     return 0 if a.dry_run or report["passed"] else 1
