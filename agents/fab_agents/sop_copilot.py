@@ -13,7 +13,16 @@ import re
 from collections.abc import Callable
 from typing import Any, Literal, TypedDict
 
-from fab_agents.common import TOOL_ERRORS, Llm, call_tool, fence, numbers_in, policy, verify_text
+from fab_agents.common import (
+    TOOL_ERRORS,
+    Llm,
+    call_tool,
+    clean_llm_text,
+    fence,
+    numbers_in,
+    policy,
+    verify_text,
+)
 from langgraph.graph import END, START, StateGraph
 from mcp_fab.tools import Authorizer, FabServices
 
@@ -74,7 +83,7 @@ def build_sop_copilot(
             f"{fence('question', s['question'][:MAX_QUESTION])}\n{fence('excerpts', chunks)}"
         )
         try:
-            text = llm(prompt).strip()
+            text = clean_llm_text(llm(prompt))
         except Exception as e:  # noqa: BLE001
             return {
                 "answer": f"{extractive} {src_line}", "answer_source": "extractive",
