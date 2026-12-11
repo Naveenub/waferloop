@@ -3,7 +3,7 @@
 import socket
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -195,3 +195,34 @@ def test_plaintext_to_a_non_loopback_tool_is_refused_unless_forced(tmp_path):
         HsmsCollector(ep, TENANT_ID, equipment_ids(), MemorySink())
     HsmsCollector(ep, TENANT_ID, equipment_ids(), MemorySink(), allow_insecure=True)
     HsmsCollector(ep, TENANT_ID, equipment_ids(), MemorySink(), tls=make_pki(tmp_path)["host"])
+
+
+def test_gem_clock_formats_need_a_declared_offset():
+    base = DataDictionary.default()
+    with pytest.raises(ValueError, match="no offset"):
+        base.parse_time("2026121109300050")
+    ist = timezone(timedelta(hours=5, minutes=30))
+    d = replace(base, tz=ist)
+    assert d.parse_time("2026121109300050") == datetime(2026, 12, 11, 9, 30, 0, 500000, ist)
+    assert d.parse_time("261211093000") == datetime(2026, 12, 11, 9, 30, tzinfo=ist)
+    assert d.parse_time("2026-12-11T09:30:00+00:00") == datetime(2026, 12, 11, 9, 30, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("onlack", [0, 2, 1])
+def test_host_requests_online(onlack):
+    port = _free_port()
+    eq = HsmsEquipment("T", port=port)
+    eq._h.register_stream_function(1, 17, lambda h, _m: h.stream_function(1, 18)(onlack))
+    eq.start()
+    col = HsmsCollector(
+        {"T": ("127.0.0.1", port)}, TENANT_ID, {}, MemorySink(), request_online=True
+    )
+    try:
+        if onlack == 1:
+            with pytest.raises(ConnectionError, match="ONLACK=1"):
+                col.start(timeout=8)
+        else:
+            col.start(timeout=8)
+    finally:
+        eq.stop(timeout=1.0)
+        col.stop()
