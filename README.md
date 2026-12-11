@@ -388,7 +388,7 @@ services/           design (Temporal wrapper, RTL fix loop, gateway client), ver
                     formal, PPA sweep), fab-ingest, fab-analytics, analog (corner gate, SRAM, layout hints);
                     flow is empty
 agents/             spec, rtl, testbench, flow_tuner, fab_agents, graphs (LangGraph), policy.py
-mcp/                MCP servers: eda, fab (knowledge is empty)
+mcp/                MCP servers: eda, fab, knowledge (read-only cited retrieval)
 adapters/           FlowBackend and AnalogBackend contracts, manifest, open/ (backend, sandboxed runner,
                     PDK table, log parsers)
 eval/               harness, P1 baseline, spec-to-RTL bench, P2 and fab eval, SOP calibration, suites and cases
