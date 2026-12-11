@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: sop-calibrate hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
+.PHONY: sop-calibrate hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
 install:
 	pip install -e ".[all]"
 lint:
@@ -62,6 +62,10 @@ hsms-live:
 	$(FABPATH) python -m pytest services/fab-ingest/fab_ingest/test_hsms_vendor_live.py -s -rs
 fab-real:
 	$(FABPATH) python -m tools.fab_real.run_real $(ARGS)
+# Copilots against a real model: needs WL_GATEWAY_URL (+ WL_GATEWAY_KEY). Prints the COPILOTS-LIVE line for the P3 checklist; ARGS=--require-llm fails if any text fell back.
+fab-copilots-live:
+	@test -n "$$WL_GATEWAY_URL" || { echo "usage: WL_GATEWAY_URL=http://host:4000 make fab-copilots-live" >&2; exit 2; }
+	PYTHONPATH=.:services/fab-ingest:services/fab-analytics:services/design:mcp/eda:mcp/fab:agents python -m tools.fab_real.run_copilots $(ARGS)
 flow-run:
 	python -m adapters.open.flow --rtl $(RTL) --top $(TOP) --clock-port $(or $(CLOCK),clk) --clock-period $(or $(PERIOD),10)
 # Bare `make flow-repro` uses the bundled tools/flows/repro/repro_counter.v. Runs the flow RUNS times (default 2) in the sandbox; exits non-zero unless manifest, netlist, GDS digest and metrics all match.
