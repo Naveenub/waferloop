@@ -268,8 +268,10 @@ SG13G2 PDKs. KLayout only runs inside LibreLane's own signoff steps.
   clean block, iterations to close, hallucinated-claim rate, latency.
 - **In the repo today:** `rtl_to_gds_smoke` (5 blocks, SKY130), `p1_rtl_to_gds` (20 blocks x 3 PDKs, gate
   0.70 per PDK), `p1_spec_to_rtl` (6 cases), `p2_verify_signoff` (3 signoff, 7 coverage and 10 formal
-  cases) and the fab eval (synthetic wafer maps, excursion injection, optional SECOM and WM-811K files).
-  VerilogEval, RTLLM and the growth to 100 blocks are not in the repo yet.
+  cases) and the fab eval (synthetic wafer maps, excursion injection, optional SECOM and WM-811K files),
+  `verilogeval` (156 cases) and `rtllm` (50 cases), fetched at pinned revs (`make eval-hdl`), and
+  `rtl_to_gds_100` (the P1 20 plus 80 more, `make eval-100`). No model or P&R run has been recorded for
+  these three.
 - **Gates:** every model, prompt or tool-version change runs the suite in CI; regressions over
   threshold block merge. Today CI runs the suites as `--dry-run` plus the synthetic fab gates; the real
   runs need the tool image (and the gateway for LLM passes).
