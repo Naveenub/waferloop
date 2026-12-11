@@ -367,8 +367,7 @@ runc) and `infra` (manifest validation) jobs. The dry runs:
 
 Targets that need Docker and the tool image: `make image-digest`, `make image`, `make baseline`,
 `make flow-<block>` (`ibex`, `uart_tx`, `fifo_sync`, `alu32`), `make flow-all`, `make eval-p1` (needs
-`WL_GATEWAY_URL` for the LLM pass), `make eval-p2` (`ARGS=--llm` adds the gateway proposers),
-`make eval-spec`, `make analog-gate-sky130`, `make sram-sky130`. `make sandbox-smoke` starts real
+`WL_GATEWAY_URL` for the LLM pass), `make eval-p2` (`ARGS=--llm` adds the gateway proposers), `make eval-p2-fixer` (fixer closure only), `make eval-spec`, `make analog-gate-sky130`, `make sram-sky130`. `make sandbox-smoke` starts real
 containers; set `WL_SMOKE_IMAGE` to any pulled image with `sh` and coreutils (CI uses `ubuntu:24.04`).
 
 Dev cluster (needs k3d and kubectl): `make cluster-up`, `make infra-apply`, `make db-migrate`,
