@@ -12,6 +12,8 @@ equipment, so the collector decodes by the tool's own layout instead of a hardco
     role = "process_start"  # process_start | process_end | omit for informational events
     rptid = 1001            # the report the host defines (S2F33) and links (S2F35) to this CEID
     vids = [1, 2, 3, 4, 5, 6]   # positional order of the report's values
+    [time]                 # needed only if the tool's timestamps carry no offset
+    utc_offset = "+05:30"  # the tool clock's offset
     [trace]                # TRID -> parameter name
     1 = "rf_power_W"
 
@@ -20,6 +22,7 @@ Anything not in the dictionary is rejected (dead-lettered) by the collector, nev
 
 import tomllib
 from dataclasses import dataclass
+from datetime import datetime, tzinfo
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +53,18 @@ class DataDictionary:
     variables: dict[int, str]
     events: dict[int, EventDef]
     trace: dict[int, str]
+    tz: tzinfo | None = None
+
+    def parse_time(self, text: str) -> datetime:
+        """ISO-8601, or GEM's YYMMDDhhmmss / YYYYMMDDhhmmsscc; no offset needs `[time]`."""
+        text = text.strip()
+        fmt = {12: "%y%m%d%H%M%S", 16: "%Y%m%d%H%M%S%f"}.get(len(text)) if text.isdigit() else None
+        ts = datetime.strptime(text, fmt) if fmt else datetime.fromisoformat(text)
+        if ts.tzinfo is None:
+            if self.tz is None:
+                raise ValueError(f"time {text!r} has no offset: set [time] utc_offset")
+            ts = ts.replace(tzinfo=self.tz)
+        return ts    
 
     def fields(self, ceid: int) -> tuple[str, ...]:
         """Field names of the event's report, in wire order."""
@@ -78,11 +93,13 @@ class DataDictionary:
                 if d.ceid in events:
                     raise DictionaryError(f"duplicate CEID {d.ceid}")
                 events[d.ceid] = d
+            offset = raw.get("time", {}).get("utc_offset")
+            tz = None if offset is None else datetime.strptime(offset, "%z").tzinfo
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             if isinstance(exc, DictionaryError):
                 raise
             raise DictionaryError(f"malformed data dictionary: {exc!r}") from exc
-        dd = cls(variables, events, trace)
+        dd = cls(variables, events, trace, tz)
         dd._validate()
         return dd
 
