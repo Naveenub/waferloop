@@ -1,0 +1,656 @@
+# Growth suite: the 20 P1 blocks (via `extends`) plus 80 more = 100. Not the P1 exit gate.
+# The 80 added blocks passed Yosys 0.33 `hierarchy -check; proc; flatten; check -assert` at these revs
+# and file lists on 2026-12-11. Synthesis and P&R have not run on any of them.
+suite: rtl_to_gds_100
+extends: p1_rtl_to_gds.yaml
+pdks: [sky130, gf180, ihp_sg13g2]
+thresholds: {gds_clean_rate: 0.7}
+blocks:
+- name: axixbar
+  top: axixbar
+  source: git:ZipCPU/wb2axip
+  rev: 2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b
+  files: [rtl/axixbar.v, rtl/skidbuffer.v, rtl/addrdecode.v]
+  clock_port: S_AXI_ACLK
+  clock_period_ns: 20.0
+  license: Apache-2.0 (repo README); public domain in file headers
+- name: axi_crossbar
+  top: axi_crossbar
+  source: git:alexforencich/verilog-axi
+  rev: 516bd5dadc3365b7f9e225d2af8fe0b8d804fe53
+  files: [rtl/axi_crossbar.v, rtl/axi_crossbar_wr.v, rtl/axi_register_wr.v, rtl/axi_crossbar_addr.v, rtl/arbiter.v,
+    rtl/priority_encoder.v, rtl/axi_crossbar_rd.v, rtl/axi_register_rd.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: axis_frame_length_adjust_fifo
+  top: axis_frame_length_adjust_fifo
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/axis_frame_length_adjust_fifo.v, rtl/axis_frame_length_adjust.v, rtl/axis_fifo.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: ip_64
+  top: ip_64
+  source: git:alexforencich/verilog-ethernet
+  rev: 77320a9471d19c7dd383914bc049e02d9f4f1ffb
+  files: [rtl/ip_64.v, rtl/ip_eth_tx_64.v, rtl/ip_eth_rx_64.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: lfsr_prbs_gen
+  top: lfsr_prbs_gen
+  source: git:alexforencich/verilog-lfsr
+  rev: c1f86d036745935f3812ec6ddc7821c70ef4c9de
+  files: [rtl/lfsr_prbs_gen.v, rtl/lfsr.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: axis_wb_master
+  top: axis_wb_master
+  source: git:alexforencich/verilog-wishbone
+  rev: d1fa24a0e5634160536c199eab42f1af720d14ff
+  files: [rtl/axis_wb_master.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: aes
+  top: aes
+  source: git:secworks/aes
+  rev: 422caf0c7099b00fff748d903e5494812d4a1dde
+  files: [src/rtl/aes.v, src/rtl/aes_core.v, src/rtl/aes_sbox.v, src/rtl/aes_key_mem.v, src/rtl/aes_encipher_block.v,
+    src/rtl/aes_decipher_block.v, src/rtl/aes_inv_sbox.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+- name: blake2s
+  top: blake2s
+  source: git:secworks/blake2s
+  rev: 743f6b209ba2ea8a8305df8d09537f62642a150a
+  files: [src/rtl/blake2s.v, src/rtl/blake2s_core.v, src/rtl/blake2s_m_select.v, src/rtl/blake2s_G.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+- name: prince
+  top: prince
+  source: git:secworks/prince
+  rev: 1c6aa524adcef2ece4c9f313545cae22d448e269
+  files: [src/rtl/prince.v, src/rtl/prince_core.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+  include_dirs: [src/rtl]
+- name: sha1
+  top: sha1
+  source: git:secworks/sha1
+  rev: f6221d41cbd4c33520866f773f1d69e9454c0f8f
+  files: [src/rtl/sha1.v, src/rtl/sha1_core.v, src/rtl/sha1_w_mem.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+- name: sha512
+  top: sha512
+  source: git:secworks/sha512
+  rev: 24b048915205a86a1900084c277a87c4eaa7290d
+  files: [src/rtl/sha512.v, src/rtl/sha512_core.v, src/rtl/sha512_w_mem.v, src/rtl/sha512_k_constants.v,
+    src/rtl/sha512_h_constants.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+- name: siphash
+  top: siphash
+  source: git:secworks/siphash
+  rev: 5e83b2914a53c53b5bf82b2e637a17f1669a4075
+  files: [src/rtl/siphash.v, src/rtl/siphash_core.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: BSD
+- name: axilxbar
+  top: axilxbar
+  source: git:ZipCPU/wb2axip
+  rev: 2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b
+  files: [rtl/axilxbar.v, rtl/skidbuffer.v, rtl/addrdecode.v]
+  clock_port: S_AXI_ACLK
+  clock_period_ns: 20.0
+  license: Apache-2.0 (repo README); public domain in file headers
+- name: axil_crossbar
+  top: axil_crossbar
+  source: git:alexforencich/verilog-axi
+  rev: 516bd5dadc3365b7f9e225d2af8fe0b8d804fe53
+  files: [rtl/axil_crossbar.v, rtl/axil_crossbar_wr.v, rtl/axil_register_wr.v, rtl/axil_crossbar_addr.v,
+    rtl/arbiter.v, rtl/priority_encoder.v, rtl/axil_crossbar_rd.v, rtl/axil_register_rd.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: axis_switch
+  top: axis_switch
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/axis_switch.v, rtl/axis_register.v, rtl/arbiter.v, rtl/priority_encoder.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: ip
+  top: ip
+  source: git:alexforencich/verilog-ethernet
+  rev: 77320a9471d19c7dd383914bc049e02d9f4f1ffb
+  files: [rtl/ip.v, rtl/ip_eth_tx.v, rtl/ip_eth_rx.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: lfsr
+  top: lfsr
+  source: git:alexforencich/verilog-lfsr
+  rev: c1f86d036745935f3812ec6ddc7821c70ef4c9de
+  files: [rtl/lfsr.v]
+  clock_port: null
+  clock_period_ns: 10.0
+  license: MIT
+- name: wb_adapter
+  top: wb_adapter
+  source: git:alexforencich/verilog-wishbone
+  rev: d1fa24a0e5634160536c199eab42f1af720d14ff
+  files: [rtl/wb_adapter.v, rtl/priority_encoder.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: aes_core
+  top: aes_core
+  source: git:secworks/aes
+  rev: 422caf0c7099b00fff748d903e5494812d4a1dde
+  files: [src/rtl/aes_core.v, src/rtl/aes_sbox.v, src/rtl/aes_key_mem.v, src/rtl/aes_encipher_block.v,
+    src/rtl/aes_decipher_block.v, src/rtl/aes_inv_sbox.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+- name: blake2s_core
+  top: blake2s_core
+  source: git:secworks/blake2s
+  rev: 743f6b209ba2ea8a8305df8d09537f62642a150a
+  files: [src/rtl/blake2s_core.v, src/rtl/blake2s_m_select.v, src/rtl/blake2s_G.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+- name: prince_core
+  top: prince_core
+  source: git:secworks/prince
+  rev: 1c6aa524adcef2ece4c9f313545cae22d448e269
+  files: [src/rtl/prince_core.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+  include_dirs: [src/rtl]
+- name: sha1_core
+  top: sha1_core
+  source: git:secworks/sha1
+  rev: f6221d41cbd4c33520866f773f1d69e9454c0f8f
+  files: [src/rtl/sha1_core.v, src/rtl/sha1_w_mem.v, src/rtl/sha1.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+- name: sha512_core
+  top: sha512_core
+  source: git:secworks/sha512
+  rev: 24b048915205a86a1900084c277a87c4eaa7290d
+  files: [src/rtl/sha512_core.v, src/rtl/sha512_w_mem.v, src/rtl/sha512_k_constants.v, src/rtl/sha512_h_constants.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+- name: siphash_core
+  top: siphash_core
+  source: git:secworks/siphash
+  rev: 5e83b2914a53c53b5bf82b2e637a17f1669a4075
+  files: [src/rtl/siphash_core.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: BSD
+- name: axisgdma
+  top: axisgdma
+  source: git:ZipCPU/wb2axip
+  rev: 2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b
+  files: [rtl/axisgdma.v, rtl/skidbuffer.v, rtl/axisgfsm.v, rtl/axilfetch.v, rtl/sfifo.v, rtl/axidma.v]
+  clock_port: S_AXI_ACLK
+  clock_period_ns: 20.0
+  license: Apache-2.0 (repo README); public domain in file headers
+- name: axi_crossbar_wr
+  top: axi_crossbar_wr
+  source: git:alexforencich/verilog-axi
+  rev: 516bd5dadc3365b7f9e225d2af8fe0b8d804fe53
+  files: [rtl/axi_crossbar_wr.v, rtl/axi_register_wr.v, rtl/axi_crossbar_addr.v, rtl/arbiter.v, rtl/priority_encoder.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: axis_frame_length_adjust
+  top: axis_frame_length_adjust
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/axis_frame_length_adjust.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: mac_ctrl_tx
+  top: mac_ctrl_tx
+  source: git:alexforencich/verilog-ethernet
+  rev: 77320a9471d19c7dd383914bc049e02d9f4f1ffb
+  files: [rtl/mac_ctrl_tx.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: wb_mux_2
+  top: wb_mux_2
+  source: git:alexforencich/verilog-wishbone
+  rev: d1fa24a0e5634160536c199eab42f1af720d14ff
+  files: [rtl/wb_mux_2.v]
+  clock_port: null
+  clock_period_ns: 10.0
+  license: MIT
+- name: aes_decipher_block
+  top: aes_decipher_block
+  source: git:secworks/aes
+  rev: 422caf0c7099b00fff748d903e5494812d4a1dde
+  files: [src/rtl/aes_decipher_block.v, src/rtl/aes_inv_sbox.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+- name: blake2s_m_select
+  top: blake2s_m_select
+  source: git:secworks/blake2s
+  rev: 743f6b209ba2ea8a8305df8d09537f62642a150a
+  files: [src/rtl/blake2s_m_select.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+- name: sha1_w_mem
+  top: sha1_w_mem
+  source: git:secworks/sha1
+  rev: f6221d41cbd4c33520866f773f1d69e9454c0f8f
+  files: [src/rtl/sha1_w_mem.v, src/rtl/sha1.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+- name: sha512_w_mem
+  top: sha512_w_mem
+  source: git:secworks/sha512
+  rev: 24b048915205a86a1900084c277a87c4eaa7290d
+  files: [src/rtl/sha512_w_mem.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+- name: axiperf
+  top: axiperf
+  source: git:ZipCPU/wb2axip
+  rev: 2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b
+  files: [rtl/axiperf.v, rtl/skidbuffer.v]
+  clock_port: S_AXI_ACLK
+  clock_period_ns: 20.0
+  license: Apache-2.0 (repo README); public domain in file headers
+- name: axi_crossbar_rd
+  top: axi_crossbar_rd
+  source: git:alexforencich/verilog-axi
+  rev: 516bd5dadc3365b7f9e225d2af8fe0b8d804fe53
+  files: [rtl/axi_crossbar_rd.v, rtl/axi_register_rd.v, rtl/axi_crossbar_addr.v, rtl/arbiter.v, rtl/priority_encoder.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: axis_cobs_encode
+  top: axis_cobs_encode
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/axis_cobs_encode.v, rtl/axis_fifo.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: ptp_td_leaf
+  top: ptp_td_leaf
+  source: git:alexforencich/verilog-ethernet
+  rev: 77320a9471d19c7dd383914bc049e02d9f4f1ffb
+  files: [rtl/ptp_td_leaf.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: wb_reg
+  top: wb_reg
+  source: git:alexforencich/verilog-wishbone
+  rev: d1fa24a0e5634160536c199eab42f1af720d14ff
+  files: [rtl/wb_reg.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: aes_key_mem
+  top: aes_key_mem
+  source: git:secworks/aes
+  rev: 422caf0c7099b00fff748d903e5494812d4a1dde
+  files: [src/rtl/aes_key_mem.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+- name: blake2s_G
+  top: blake2s_G
+  source: git:secworks/blake2s
+  rev: 743f6b209ba2ea8a8305df8d09537f62642a150a
+  files: [src/rtl/blake2s_G.v]
+  clock_port: null
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+- name: sha512_h_constants
+  top: sha512_h_constants
+  source: git:secworks/sha512
+  rev: 24b048915205a86a1900084c277a87c4eaa7290d
+  files: [src/rtl/sha512_h_constants.v]
+  clock_port: null
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+- name: axidma
+  top: axidma
+  source: git:ZipCPU/wb2axip
+  rev: 2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b
+  files: [rtl/axidma.v, rtl/skidbuffer.v, rtl/sfifo.v]
+  clock_port: S_AXI_ACLK
+  clock_period_ns: 20.0
+  license: Apache-2.0 (repo README); public domain in file headers
+- name: axil_crossbar_wr
+  top: axil_crossbar_wr
+  source: git:alexforencich/verilog-axi
+  rev: 516bd5dadc3365b7f9e225d2af8fe0b8d804fe53
+  files: [rtl/axil_crossbar_wr.v, rtl/axil_register_wr.v, rtl/axil_crossbar_addr.v, rtl/arbiter.v, rtl/priority_encoder.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: axis_cobs_decode
+  top: axis_cobs_decode
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/axis_cobs_decode.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: ip_eth_tx_64
+  top: ip_eth_tx_64
+  source: git:alexforencich/verilog-ethernet
+  rev: 77320a9471d19c7dd383914bc049e02d9f4f1ffb
+  files: [rtl/ip_eth_tx_64.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: aes_encipher_block
+  top: aes_encipher_block
+  source: git:secworks/aes
+  rev: 422caf0c7099b00fff748d903e5494812d4a1dde
+  files: [src/rtl/aes_encipher_block.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+- name: axim2wbsp
+  top: axim2wbsp
+  source: git:ZipCPU/wb2axip
+  rev: 2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b
+  files: [rtl/axim2wbsp.v, rtl/wbarbiter.v, rtl/aximwr2wbsp.v, rtl/skidbuffer.v, rtl/sfifo.v, rtl/axi_addr.v,
+    rtl/aximrd2wbsp.v]
+  clock_port: S_AXI_ACLK
+  clock_period_ns: 20.0
+  license: Apache-2.0 (repo README); public domain in file headers
+- name: axil_crossbar_rd
+  top: axil_crossbar_rd
+  source: git:alexforencich/verilog-axi
+  rev: 516bd5dadc3365b7f9e225d2af8fe0b8d804fe53
+  files: [rtl/axil_crossbar_rd.v, rtl/axil_register_rd.v, rtl/axil_crossbar_addr.v, rtl/arbiter.v, rtl/priority_encoder.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: axis_async_fifo_adapter
+  top: axis_async_fifo_adapter
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/axis_async_fifo_adapter.v, rtl/axis_async_fifo.v]
+  clock_port: s_clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: ip_eth_rx_64
+  top: ip_eth_rx_64
+  source: git:alexforencich/verilog-ethernet
+  rev: 77320a9471d19c7dd383914bc049e02d9f4f1ffb
+  files: [rtl/ip_eth_rx_64.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: aes_inv_sbox
+  top: aes_inv_sbox
+  source: git:secworks/aes
+  rev: 422caf0c7099b00fff748d903e5494812d4a1dde
+  files: [src/rtl/aes_inv_sbox.v]
+  clock_port: null
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+- name: axi2axilsub
+  top: axi2axilsub
+  source: git:ZipCPU/wb2axip
+  rev: 2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b
+  files: [rtl/axi2axilsub.v, rtl/skidbuffer.v, rtl/sfifo.v, rtl/axi_addr.v]
+  clock_port: S_AXI_ACLK
+  clock_period_ns: 10.0
+  license: Apache-2.0 (repo README); public domain in file headers
+- name: axi_dma
+  top: axi_dma
+  source: git:alexforencich/verilog-axi
+  rev: 516bd5dadc3365b7f9e225d2af8fe0b8d804fe53
+  files: [rtl/axi_dma.v, rtl/axi_dma_wr.v, rtl/axi_dma_rd.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: axis_stat_counter
+  top: axis_stat_counter
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/axis_stat_counter.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: ip_eth_rx
+  top: ip_eth_rx
+  source: git:alexforencich/verilog-ethernet
+  rev: 77320a9471d19c7dd383914bc049e02d9f4f1ffb
+  files: [rtl/ip_eth_rx.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: aes_sbox
+  top: aes_sbox
+  source: git:secworks/aes
+  rev: 422caf0c7099b00fff748d903e5494812d4a1dde
+  files: [src/rtl/aes_sbox.v]
+  clock_port: null
+  clock_period_ns: 20.0
+  license: BSD-2-Clause
+- name: axis2mm
+  top: axis2mm
+  source: git:ZipCPU/wb2axip
+  rev: 2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b
+  files: [rtl/axis2mm.v, rtl/skidbuffer.v, rtl/sfifo.v]
+  clock_port: S_AXI_ACLK
+  clock_period_ns: 10.0
+  license: Apache-2.0 (repo README); public domain in file headers
+- name: axi_dma_wr
+  top: axi_dma_wr
+  source: git:alexforencich/verilog-axi
+  rev: 516bd5dadc3365b7f9e225d2af8fe0b8d804fe53
+  files: [rtl/axi_dma_wr.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: axis_frame_join
+  top: axis_frame_join
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/axis_frame_join.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: xgmii_baser_enc_64
+  top: xgmii_baser_enc_64
+  source: git:alexforencich/verilog-ethernet
+  rev: 77320a9471d19c7dd383914bc049e02d9f4f1ffb
+  files: [rtl/xgmii_baser_enc_64.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: axidouble
+  top: axidouble
+  source: git:ZipCPU/wb2axip
+  rev: 2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b
+  files: [rtl/axidouble.v, rtl/skidbuffer.v, rtl/sfifo.v, rtl/axi_addr.v, rtl/addrdecode.v]
+  clock_port: S_AXI_ACLK
+  clock_period_ns: 10.0
+  license: Apache-2.0 (repo README); public domain in file headers
+- name: axi_interconnect
+  top: axi_interconnect
+  source: git:alexforencich/verilog-axi
+  rev: 516bd5dadc3365b7f9e225d2af8fe0b8d804fe53
+  files: [rtl/axi_interconnect.v, rtl/arbiter.v, rtl/priority_encoder.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: axis_fifo_adapter
+  top: axis_fifo_adapter
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/axis_fifo_adapter.v, rtl/axis_fifo.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: mac_ctrl_rx
+  top: mac_ctrl_rx
+  source: git:alexforencich/verilog-ethernet
+  rev: 77320a9471d19c7dd383914bc049e02d9f4f1ffb
+  files: [rtl/mac_ctrl_rx.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: axivcamera
+  top: axivcamera
+  source: git:ZipCPU/wb2axip
+  rev: 2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b
+  files: [rtl/axivcamera.v, rtl/skidbuffer.v, rtl/sfifo.v]
+  clock_port: S_AXI_ACLK
+  clock_period_ns: 10.0
+  license: Apache-2.0 (repo README); public domain in file headers
+- name: axi_vfifo_enc
+  top: axi_vfifo_enc
+  source: git:alexforencich/verilog-axi
+  rev: 516bd5dadc3365b7f9e225d2af8fe0b8d804fe53
+  files: [rtl/axi_vfifo_enc.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: axis_tap
+  top: axis_tap
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/axis_tap.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: ptp_clock_cdc
+  top: ptp_clock_cdc
+  source: git:alexforencich/verilog-ethernet
+  rev: 77320a9471d19c7dd383914bc049e02d9f4f1ffb
+  files: [rtl/ptp_clock_cdc.v]
+  clock_port: input_clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: aximm2s
+  top: aximm2s
+  source: git:ZipCPU/wb2axip
+  rev: 2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b
+  files: [rtl/aximm2s.v, rtl/skidbuffer.v, rtl/sfifo.v]
+  clock_port: S_AXI_ACLK
+  clock_period_ns: 10.0
+  license: Apache-2.0 (repo README); public domain in file headers
+- name: axi_cdma
+  top: axi_cdma
+  source: git:alexforencich/verilog-axi
+  rev: 516bd5dadc3365b7f9e225d2af8fe0b8d804fe53
+  files: [rtl/axi_cdma.v]
+  clock_port: clk
+  clock_period_ns: 20.0
+  license: MIT
+- name: axis_arb_mux
+  top: axis_arb_mux
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/axis_arb_mux.v, rtl/arbiter.v, rtl/priority_encoder.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: udp_ip_tx_64
+  top: udp_ip_tx_64
+  source: git:alexforencich/verilog-ethernet
+  rev: 77320a9471d19c7dd383914bc049e02d9f4f1ffb
+  files: [rtl/udp_ip_tx_64.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: axilsafety
+  top: axilsafety
+  source: git:ZipCPU/wb2axip
+  rev: 2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b
+  files: [rtl/axilsafety.v, rtl/skidbuffer.v]
+  clock_port: S_AXI_ACLK
+  clock_period_ns: 10.0
+  license: Apache-2.0 (repo README); public domain in file headers
+- name: axi_dma_rd
+  top: axi_dma_rd
+  source: git:alexforencich/verilog-axi
+  rev: 516bd5dadc3365b7f9e225d2af8fe0b8d804fe53
+  files: [rtl/axi_dma_rd.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: axis_pipeline_register
+  top: axis_pipeline_register
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/axis_pipeline_register.v, rtl/axis_register.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: arp_eth_rx
+  top: arp_eth_rx
+  source: git:alexforencich/verilog-ethernet
+  rev: 77320a9471d19c7dd383914bc049e02d9f4f1ffb
+  files: [rtl/arp_eth_rx.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: axi2axilite
+  top: axi2axilite
+  source: git:ZipCPU/wb2axip
+  rev: 2e8d3bc2d26ddc33d1881022a2a2b9d3f0c16b9b
+  files: [rtl/axi2axilite.v, rtl/skidbuffer.v, rtl/sfifo.v, rtl/axi_addr.v]
+  clock_port: S_AXI_ACLK
+  clock_period_ns: 10.0
+  license: Apache-2.0 (repo README); public domain in file headers
+- name: axil_interconnect
+  top: axil_interconnect
+  source: git:alexforencich/verilog-axi
+  rev: 516bd5dadc3365b7f9e225d2af8fe0b8d804fe53
+  files: [rtl/axil_interconnect.v, rtl/arbiter.v, rtl/priority_encoder.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: axis_demux
+  top: axis_demux
+  source: git:alexforencich/verilog-axis
+  rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+  files: [rtl/axis_demux.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
+- name: udp_ip_rx
+  top: udp_ip_rx
+  source: git:alexforencich/verilog-ethernet
+  rev: 77320a9471d19c7dd383914bc049e02d9f4f1ffb
+  files: [rtl/udp_ip_rx.v]
+  clock_port: clk
+  clock_period_ns: 10.0
+  license: MIT
