@@ -58,6 +58,7 @@ sop-calibrate:
 	$(FABPATH) python -m eval.sop_calibrate --sop-dir $(SOP_DIR) --questions $(QUESTIONS) --model $(MODEL) --out $(or $(OUT),sop_calibration.json)
 # HSMS against a real tool or its vendor simulator; see the env vars in test_hsms_vendor_live.py
 hsms-live:
+	@test -n "$$WL_HSMS_LIVE_ENDPOINT" -a -n "$$WL_HSMS_LIVE_DICT" || { echo "usage: WL_HSMS_LIVE_ENDPOINT=host:port WL_HSMS_LIVE_DICT=tool.toml make hsms-live" >&2; exit 2; }
 	$(FABPATH) python -m pytest services/fab-ingest/fab_ingest/test_hsms_vendor_live.py -s -rs
 fab-real:
 	$(FABPATH) python -m tools.fab_real.run_real $(ARGS)
