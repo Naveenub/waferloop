@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: eval-100 eval-hdl sop-calibrate hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real flow-run flow-repro flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
+.PHONY: sop-calibrate hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
 install:
 	pip install -e ".[all]"
 lint:
@@ -78,6 +78,13 @@ eval-p2: image
 	@rm -f eval/reports/p2_report.json
 	@# exit 1 = ran to completion but missed a gate (still recorded); 2 = preflight failed, nothing recorded
 	python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml $(ARGS) || [ $$? -eq 1 ]
+	python -m eval.p2_record eval/reports/p2_report.json
+# Fixer closure only (the >=50% DRC/LVS criterion): no sby, Verilator or LLM needed, so it can be measured
+# as soon as the image builds. Rewrites the same results block; the other rows read "arm not run".
+eval-p2-fixer: image
+	@for b in uart_tx fifo_sync alu32; do bash tools/flows/run_block.sh $$b || echo "flow $$b exited non-zero; eval.p2 preflight checks what it needs" >&2; done
+	@rm -f eval/reports/p2_report.json
+	python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml --only signoff || [ $$? -eq 1 ]
 	python -m eval.p2_record eval/reports/p2_report.json
 baseline: image
 	bash tools/baseline/run_baseline.sh
