@@ -1,0 +1,10 @@
+suite: rtllm
+kind: rtllm
+source: git:hkust-zhiyao/RTLLM
+rev: 51ed553d0ffd32797a1a0a13e051656bf302c81f
+license: MIT
+cases: 50
+# Reference RTL scored 46/50 under host Verilator 5.020 (2026-12-11, not the tool image). The 4
+# build failures (adder_pipe_64bit, multi_pipe_4bit, freq_divbyeven, alu) count as fails.
+# 0.0 = record only. Set a gate from the first measured model run.
+thresholds: {pass_rate: 0.0}
