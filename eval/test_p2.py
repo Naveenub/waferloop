@@ -189,3 +189,39 @@ def test_mutation_means_need_both_scores_and_bounded_is_counted_not_decided():
     assert aggregate(sign((10, 9), (10, 9)), cov((50, 80)), f, THR)["metrics"][
         "mutation_agent_mean"
     ] is None
+
+
+def test_only_signoff_runs_just_the_fixer_arm(tmp_path):
+    out = tmp_path / "r.json"
+    assert main(["--suite", str(SUITE), "--dry-run", "--only", "signoff", "--out", str(out)]) == 0
+    r = json.loads(out.read_text())
+    assert r["arms"] == ["signoff"] and r["cases"]["coverage"] == [] and r["cases"]["formal"] == []
+    assert r["passed"] is True and r["metrics"]["fixer_closure_rate"] >= 0.5
+    assert all("confirmed" in c for c in r["cases"]["signoff"])  # partial closures count unconfirmed
+
+
+def test_signoff_only_preflight_does_not_demand_sby_or_verilator(tmp_path, monkeypatch):
+    import eval.p2 as p2
+
+    suite = load_suite(SUITE)
+    monkeypatch.setattr(p2, "BLOCK_SRC", str(tmp_path / "{block}/src"))
+    for case in suite["signoff_cases"]:
+        for f in p2._block_rtl(case["block"])[0]:
+            Path(f).parent.mkdir(parents=True, exist_ok=True)
+            Path(f).write_text("module m; endmodule")
+
+    class Probe(_Backend):
+        def __init__(self):
+            super().__init__("")
+            self.argv = None
+            run = self.runner.run
+
+            def spy(argv, *a):
+                self.argv = argv
+                return run(argv, *a)
+
+            self.runner.run = spy
+
+    b = Probe()
+    assert preflight(suite, b, ("signoff",)) == []
+    assert "magic" in b.argv[-1] and "sby" not in b.argv[-1] and "verilator" not in b.argv[-1]
