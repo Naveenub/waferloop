@@ -1,0 +1,10 @@
+suite: verilogeval
+kind: verilogeval
+source: git:NVlabs/verilog-eval
+rev: c498220d0a52248f8e3fdffe279075215bde2da6
+license: MIT
+cases: 156
+# Reference RTL scored 153/156 under host Verilator 5.020 (2026-12-11, not the tool image). The 3
+# build failures (Prob099, Prob118, Prob153) count as fails.
+# 0.0 = record only. Set a gate from the first measured model run.
+thresholds: {pass_rate: 0.0}
