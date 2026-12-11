@@ -47,6 +47,12 @@ Exit criteria (fixer closes >=50% of DRC/LVS violations; coverage and formal age
   `--mutants N` on the eval also scores the seed and the final testbench (a drop means checks were weakened).
 - Sweeps are bounded by runs, wall clock and patience.
 
+To measure only the fixer criterion (it needs the image's Magic, OpenROAD, KLayout and Netgen, not sby, Verilator
+or a model), run `make eval-p2-fixer`. It writes the same block; the coverage, formal and false-proof rows read
+"arm not run". The rate counts only closures the confirming run (flow checkers on) agreed with; a report-only zero
+that fails to confirm closes nothing. If fewer than 3 stressed cases start dirty the row stays "unmeasured": retune
+`core_util`/`target_density_pct` in `signoff_cases` rather than lowering `min_dirty_signoff_cases`.
+
 ## Before the gates mean anything
 
 1. Build the image with `make image`. `NIXPKGS_FORMAL_REV` is now pinned in `images/tools.lock.env` (the nixpkgs rev
