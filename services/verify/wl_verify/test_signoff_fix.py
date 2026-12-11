@@ -253,3 +253,14 @@ def test_lvs_only_failure_is_closed_by_the_class_rung():
     r = go(LvsFlow(), max_iters=4)
     assert r["outcome"] == "closed" and r["best_total"] == 0 and r["initial_total"] == 4
     assert r["best_cfg"]["overrides"]["FP_TAPCELL_DIST"] == 9
+
+
+def test_unconfirmed_zero_is_not_counted_as_closed():
+    r = go(FakeFlow(confirm_ok=False))
+    assert r["outcome"] == "escalated" and r["reason"] == "unconfirmed"
+    assert r["best_total"] == 0 and r["initial_total"] > 0
+    assert r["closed"] == 0 and r["confirmed"] is False and r["closure_rate"] == 0.0
+
+
+def test_confirmed_closure_is_flagged_confirmed():
+    assert go(FakeFlow())["confirmed"] is True
