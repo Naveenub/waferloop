@@ -41,6 +41,7 @@ from adapters.open.runner import DockerRunner, Runner, RunOutcome
 from adapters.open.signoff import SignoffStages
 from adapters.open.verify import VerifyStages
 
+LATCH_MAP_DIR = Path(__file__).parent / "latch_maps"
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]{0,127}$")
 _DEFINE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}(=[A-Za-z0-9_.]{0,64})?$")
 _UNSAFE = re.compile(r"[^A-Za-z0-9_.-]")
@@ -357,10 +358,17 @@ class OpenBackend(VerifyStages, SignoffStages):
             script = [f"read_verilog -sv {' '.join(flags)} {' '.join(files)}"]
         # Same dont-use set LibreLane applies, so synthesis cannot pick cells that P&R/DRC reject.
         dont_use = "".join(f" -dont_use {cell}" for cell in pdk.excluded_cells)
-        script += [            
+        script += [
             f"hierarchy -check -top {top}",
             f"synth -top {top} -flatten",
             "opt -purge",
+        ]
+        if pdk.latch_map:
+            # Same as LibreLane's SYNTH_LATCH_MAP step, before dfflibmap: without it a latch
+            # (e.g. ibex's prim_clock_gating) stays a `$_DLATCH_*_` that OpenROAD cannot read.
+            shutil.copyfile(LATCH_MAP_DIR / pdk.latch_map, job / "latch_map.v")
+            script += ["techmap -map /work/latch_map.v", "simplemap"]
+        script += [
             f"dfflibmap -liberty {pdk.liberty}{dont_use}",
             "abc -liberty {}{}{}".format(
                 pdk.liberty,
@@ -371,6 +379,9 @@ class OpenBackend(VerifyStages, SignoffStages):
             # Same post-abc sequence as LibreLane's own synthesis: tie cells instead of constant
             # assigns, split vector nets, buffer direct wire-to-wire assigns. OpenROAD's Verilog
             # reader cannot take the `assign x = 1'h0;` form.
+            # LibreLane default (SYNTH_TIE_UNDEFINED=low): undriven bits tie low rather than float,
+            # since a floating input pin is a critical disconnected pin and aborts the flow.
+            "setundef -zero",
             f"hilomap -hicell {pdk.tiehi} -locell {pdk.tielo}",
             "splitnets",
             "opt_clean -purge",
