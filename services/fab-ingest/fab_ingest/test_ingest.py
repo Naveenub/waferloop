@@ -1,3 +1,5 @@
+import base64
+import zlib
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -112,3 +114,25 @@ def test_secom_length_mismatch(tmp_path):
 def test_wm811k_refuses_pickle_unless_trusted(tmp_path):
     with pytest.raises(PermissionError):
         load_wm811k(tmp_path / "LSWMD.pkl")
+
+
+# 3 rows written by Python 2.7 + pandas 0.19.2 (the LSWMD.pkl era), zlib + base64.
+LEGACY_PKL = (
+    "eNptU/tv0zAQTtqs67LCCoyN92M85vEIK4wxYBISICSwVqSBf6wiJ/XqijTtOQ6jEpXghxXtrx7nNEAzdpEd6+77"
+    "7vKdLz9K4YDHbZ54YV8Jb0/xnnDfcs3fZSew135CaQRlwub8ntC8jSFwWjDDHF8PB1Bhc8aV8WCWzfgZoFpI2o21"
+    "UDGPEvd11A+/7PCYd4RyYQ5zu6QF8+QPvBu3xTeReAFPhOvHYt9/bzwu1E5E5MFTIzhNmJNVXgjjtDcYTgr30kh3"
+    "uVJ86PpKhP040SoNtQv1CcrFlFkUzlDrgNnBr104S6hNywc5oI0asQvnWOnjFrWojYBFQsvM/t5sNj8coWUbfaWD"
+    "wxacJ2x+j3ejVInPyIMlNhv1ddO0ZplV9/meUDt8ABeEDpgTG/fFZjrehUvyP32Kxx3h7po9V3l5BFcIm0k0Vxqu"
+    "Uos5iRYDuEZtc+oP4Doty0m+G6IFN2Vd/lO1kqmi5bFcxO+8RQrB2yaIz1iizk+buc47f3XSCkYtVMgqb4S5Sx0U"
+    "+HcN36JWxk8bOX/1pD5lWaxjfDJdn23k/LWMv23q16lDq4ZZjy3L6uMyb4ELG2lzzMLso0LKexO9zliuHrJaacqO"
+    "1b5fAFpTdgz4oAC0p0wHeJ+8BQ9lTeIoekQuFJiPJhOVdX6dyCW5LM0E5HfV4CN4zCrrXmPDa8CTEWzgKHMcAXgq"
+    "51klMH9MApsteDaCLcKqvY7y0ZfA89D3g7SLEx77vptE3RAH9QU2r5y17yWrfOVRinm25UrK00QHaeD9BkayNFo="
+)
+
+
+def test_wm811k_reads_python2_era_pickle(tmp_path):
+    pkl = tmp_path / "LSWMD.pkl"
+    pkl.write_bytes(zlib.decompress(base64.b64decode(LEGACY_PKL)))
+    maps, labels = load_wm811k(pkl, trusted=True)
+    assert labels == ["Center", "none"]  # unlabelled row dropped
+    assert [m.shape for m in maps] == [(3, 4), (3, 4)] and maps[0].max() == 2
