@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -75,3 +76,12 @@ def test_calibration_for_another_model_or_too_little_data_is_refused(tmp_path):
     p, _ = _record(tmp_path, enough_data=False)
     with pytest.raises(ValueError, match="too few"):
         load_calibrated_min_score(p, "/models/bge-m3")
+
+
+def test_seed_set_has_enough_questions_and_calibrates():
+    d = Path(__file__).parent / "sop_calibration"
+    qs = load_questions(d / "questions.jsonl")
+    docs = {p.name: p.read_text() for p in sorted((d / "sops").glob("*.md"))}
+    r = calibrate(docs, qs, HashEmbedder())
+    assert r["n_answerable"] >= 50 and r["n_unanswerable"] >= 50 and r["enough_data"]
+    assert r["false_answer_rate"] == 0.0 and r["wrong_doc"] == []
