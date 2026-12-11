@@ -208,6 +208,7 @@ def run(
     real_gates_path: Path | None = None,
     hard_models: tuple[str, ...] = ("rf",),
 ) -> tuple[dict, bool]:
+    real_gates_path = real_gates_path or REAL_GATES_PATH  # None would crash after the long run
     m: dict[str, float] = {
         "wafermap_synth_acc": wafermap_synth_acc(),
         **wafermap_hard(hard_models),
