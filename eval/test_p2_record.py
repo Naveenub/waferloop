@@ -17,10 +17,11 @@ COV = [{"name": "c", "baseline_cov": 50.0, "final_cov": 80.0}]
 FORMAL = [{"name": "f", "expect": "proved", "baseline": "inconclusive", "agent": "proved"}]
 
 
-def report(sign=SIGN, cov=COV, mode="real", llm=True):
+def report(sign=SIGN, cov=COV, mode="real", llm=True, arms=("signoff", "coverage", "formal")):
     r = {"suite": "p2", "mode": mode, "llm": llm, "thresholds": THR, "suite_sha256": "ab" * 32}
-    r |= aggregate(sign, cov, FORMAL, THR)
-    r["cases"] = {"signoff": sign, "coverage": cov, "formal": FORMAL}
+    formal = FORMAL if "formal" in arms else []
+    r |= aggregate(sign, cov, formal, THR) | {"arms": list(arms)}
+    r["cases"] = {"signoff": sign, "coverage": cov, "formal": formal}
     return r
 
 
@@ -83,3 +84,14 @@ def test_main_writes_md(tmp_path):
     assert rec.main([str(write(tmp_path, report())), "--md", str(md)]) == 0
     assert "old" not in md.read_text()
     assert rec.main([str(write(tmp_path, report(mode="dry-run"))), "--md", str(md)]) == 2
+
+
+def test_signoff_only_records_fixer_and_marks_other_arms_not_run():
+    r = report(cov=[], llm=False, arms=("signoff",))
+    c = rec.criteria(r)
+    assert c["Fixer closes >=50% of DRC/LVS violations"][1] is True
+    assert "arm not run" in c["Coverage agent beats baseline"][0]
+    assert c["Formal agent beats baseline"][1] is None and c["No false proofs"][1] is None
+    out = rec.render(r)
+    assert "| a | 10 | - | 6 | - |" in out  # per-case table renders even for sparse rows
+    assert "unmeasured" in rec.verdict(r)
