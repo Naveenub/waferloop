@@ -1,0 +1,104 @@
+{"question": "how many dummy wafers to run for seasoning after a wet clean", "answerable": true, "doc": "etch.md"}
+{"question": "what recipe do I run to season the chamber", "answerable": true, "doc": "etch.md"}
+{"question": "pressure limit during main etch", "answerable": true, "doc": "etch.md"}
+{"question": "what to do when chamber pressure is above 20.5 mTorr", "answerable": true, "doc": "etch.md"}
+{"question": "endpoint not detected what happens to the wafer", "answerable": true, "doc": "etch.md"}
+{"question": "how long to wait for endpoint before aborting", "answerable": true, "doc": "etch.md"}
+{"question": "reflected RF power limit", "answerable": true, "doc": "etch.md"}
+{"question": "RF reflected over 40 W for 3 seconds action", "answerable": true, "doc": "etch.md"}
+{"question": "helium backside leak limit", "answerable": true, "doc": "etch.md"}
+{"question": "wafer not clamped high helium leak what to inspect", "answerable": true, "doc": "etch.md"}
+{"question": "overlay limit that triggers rework", "answerable": true, "doc": "litho.md"}
+{"question": "overlay above 6 nm what do we do with the lot", "answerable": true, "doc": "litho.md"}
+{"question": "resist thickness target and tolerance", "answerable": true, "doc": "litho.md"}
+{"question": "coat thickness out of window action", "answerable": true, "doc": "litho.md"}
+{"question": "how often is the focus exposure matrix run", "answerable": true, "doc": "litho.md"}
+{"question": "when to update dose after FEM", "answerable": true, "doc": "litho.md"}
+{"question": "how many times can a lot be reworked at litho", "answerable": true, "doc": "litho.md"}
+{"question": "third litho rework who approves", "answerable": true, "doc": "litho.md"}
+{"question": "hot plate temperature spec", "answerable": true, "doc": "litho.md"}
+{"question": "track stops for hot plate temperature drift", "answerable": true, "doc": "litho.md"}
+{"question": "when to replace slurry drum", "answerable": true, "doc": "cmp.md"}
+{"question": "monitor wafers after slurry change", "answerable": true, "doc": "cmp.md"}
+{"question": "pad conditioning time after pad replacement", "answerable": true, "doc": "cmp.md"}
+{"question": "diamond disk conditioning duration", "answerable": true, "doc": "cmp.md"}
+{"question": "scratch count that puts polisher on hold", "answerable": true, "doc": "cmp.md"}
+{"question": "post CMP scratches per wafer threshold", "answerable": true, "doc": "cmp.md"}
+{"question": "oxide removal rate target", "answerable": true, "doc": "cmp.md"}
+{"question": "removal rate out of 5 percent what to requalify", "answerable": true, "doc": "cmp.md"}
+{"question": "retaining ring replacement interval", "answerable": true, "doc": "cmp.md"}
+{"question": "how many polishing hours before changing the retaining ring", "answerable": true, "doc": "cmp.md"}
+{"question": "beam current drift limit during scan", "answerable": true, "doc": "implant.md"}
+{"question": "beam current drifting 3 percent action", "answerable": true, "doc": "implant.md"}
+{"question": "how to verify implant dose each shift", "answerable": true, "doc": "implant.md"}
+{"question": "four point probe monitor wafer frequency", "answerable": true, "doc": "implant.md"}
+{"question": "ion source filament replacement hours", "answerable": true, "doc": "implant.md"}
+{"question": "when to change the filament", "answerable": true, "doc": "implant.md"}
+{"question": "charging alarm during high current implant action", "answerable": true, "doc": "implant.md"}
+{"question": "flood gun inspection when", "answerable": true, "doc": "implant.md"}
+{"question": "end station pressure interlock limit", "answerable": true, "doc": "implant.md"}
+{"question": "can I bypass the vacuum interlock on the implanter", "answerable": true, "doc": "implant.md"}
+{"question": "what is the seasoning recipe name for the etcher", "answerable": true, "doc": "etch.md"}
+{"question": "etch tool on hold because of pressure how high is too high", "answerable": true, "doc": "etch.md"}
+{"question": "scrap decision when endpoint missing who reviews", "answerable": true, "doc": "etch.md"}
+{"question": "what to check on the match network", "answerable": true, "doc": "etch.md"}
+{"question": "rework by stripping and recoating resist when", "answerable": true, "doc": "litho.md"}
+{"question": "weekly litho qualification day", "answerable": true, "doc": "litho.md"}
+{"question": "what percent dose shift needs a dose update", "answerable": true, "doc": "litho.md"}
+{"question": "what to do when slurry level low", "answerable": true, "doc": "cmp.md"}
+{"question": "head pressure requalification trigger", "answerable": true, "doc": "cmp.md"}
+{"question": "implant abort condition beam", "answerable": true, "doc": "implant.md"}
+{"question": "cafeteria menu for friday", "answerable": false}
+{"question": "who won the cricket match yesterday", "answerable": false}
+{"question": "how do I reset my email password", "answerable": false}
+{"question": "what is the parking policy for the fab visitors", "answerable": false}
+{"question": "how many vacation days do new hires get", "answerable": false}
+{"question": "where is the nearest bus stop", "answerable": false}
+{"question": "what is the capital of France", "answerable": false}
+{"question": "how to book a meeting room", "answerable": false}
+{"question": "when is the company holiday party", "answerable": false}
+{"question": "best pizza near the fab", "answerable": false}
+{"question": "how do I submit an expense report", "answerable": false}
+{"question": "what is the wifi password for guests", "answerable": false}
+{"question": "who is the CEO of the company", "answerable": false}
+{"question": "how to file a travel request", "answerable": false}
+{"question": "what is the dress code in the gowning room", "answerable": false}
+{"question": "how do I order office supplies", "answerable": false}
+{"question": "stock price of the company today", "answerable": false}
+{"question": "what is the weather tomorrow", "answerable": false}
+{"question": "python list sort example", "answerable": false}
+{"question": "how to cook rice", "answerable": false}
+{"question": "what is the wet bench acid concentration for piranha clean", "answerable": false}
+{"question": "what is the CVD chamber clean frequency", "answerable": false}
+{"question": "what is the PVD target lifetime", "answerable": false}
+{"question": "how long should the furnace anneal run for gate oxide", "answerable": false}
+{"question": "what is the metrology tool calibration interval for ellipsometer", "answerable": false}
+{"question": "what is the wafer bake time for HMDS priming", "answerable": false}
+{"question": "how to troubleshoot a robot arm wafer drop in the transfer chamber", "answerable": false}
+{"question": "what is the spec for CD-SEM sidewall angle", "answerable": false}
+{"question": "what is the etch rate of polysilicon in the main etch", "answerable": false}
+{"question": "what is the gas flow of chlorine in the metal etch", "answerable": false}
+{"question": "what is the exposure wavelength of the stepper lens", "answerable": false}
+{"question": "what is the developer normality for puddle develop", "answerable": false}
+{"question": "what is the epitaxial growth temperature", "answerable": false}
+{"question": "what is the sputter pressure for aluminium deposition", "answerable": false}
+{"question": "what is the lamp replacement interval on the RTP tool", "answerable": false}
+{"question": "what is the cleanroom humidity setpoint", "answerable": false}
+{"question": "how do I change the dilution of the CMP cleaning brush chemical", "answerable": false}
+{"question": "what is the implant energy for boron well", "answerable": false}
+{"question": "what is the ash tool recipe for resist strip", "answerable": false}
+{"question": "what is the particle count limit for the cleanroom class", "answerable": false}
+{"question": "how to handle a wafer breakage in the load lock", "answerable": false}
+{"question": "who is on call for the etch tool this weekend", "answerable": false}
+{"question": "what is the lot hold release procedure in MES", "answerable": false}
+{"question": "what is the SPC rule for out of control points", "answerable": false}
+{"question": "how many wafers per FOUP", "answerable": false}
+{"question": "how to calibrate the thermocouple on the diffusion furnace", "answerable": false}
+{"question": "what is the chiller temperature for the etch chamber", "answerable": false}
+{"question": "what is the shelf life of photoresist", "answerable": false}
+{"question": "what is the torque for the chamber lid bolts", "answerable": false}
+{"question": "how to dispose of used slurry waste", "answerable": false}
+{"question": "what is the ESD wrist strap test frequency", "answerable": false}
+{"question": "how do I request a new recipe in the recipe management system", "answerable": false}
+{"question": "what is the yield target for the next quarter", "answerable": false}
+{"question": "what is the maximum number of wafers in one lot", "answerable": false}
