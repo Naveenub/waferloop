@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: sop-calibrate hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real flow-run flow-repro flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
+.PHONY: eval-100 eval-hdl sop-calibrate hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real flow-run flow-repro flow-all eval-p2 ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
 install:
 	pip install -e ".[all]"
 lint:
@@ -83,6 +83,12 @@ baseline: image
 	bash tools/baseline/run_baseline.sh
 eval-spec: image
 	PYTHONPATH=.:services/design:mcp/eda python -m eval.spec_bench --suite eval/suites/p1_spec_to_rtl.yaml $(ARGS)
+eval-100: image
+	python -m eval.harness --suite eval/suites/rtl_to_gds_100.yaml $(ARGS)
+# VerilogEval and RTLLM: needs WL_GATEWAY_URL, or ARGS=--golden to score the datasets' own reference RTL.
+eval-hdl: image
+	PYTHONPATH=.:services/design python -m eval.hdl_bench --suite eval/suites/verilogeval.yaml --out eval_report_verilogeval.json $(ARGS)
+	PYTHONPATH=.:services/design python -m eval.hdl_bench --suite eval/suites/rtllm.yaml --out eval_report_rtllm.json $(ARGS)
 eval-p1: image
 	@rm -f eval_p1_nollm.json eval_p1_llm.json
 	@# exit 1 = ran to completion but missed the gate (report written, still recorded); anything else is a real failure
