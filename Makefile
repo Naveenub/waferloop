@@ -136,7 +136,7 @@ ci: lint test licence-check
 KUSTOMIZE ?= kubectl kustomize
 # Applies throwaway dev secrets and deletes Jobs: refuse to run against any cluster but the k3d dev one.
 DEV_CONTEXT := k3d-waferloop-dev
-.PHONY: require-dev-context
+.PHONY: require-dev-context infra-verify-token
 require-dev-context:
 	@test "$$(kubectl config current-context 2>/dev/null)" = "$(DEV_CONTEXT)" || { echo "kubectl context is not $(DEV_CONTEXT); run make cluster-up (refusing to touch another cluster)" >&2; exit 2; }
 # Re-runnable: starts the cluster if it already exists instead of failing on create.
@@ -164,6 +164,10 @@ infra-status: require-dev-context
 	kubectl get pods -A -l 'app in (postgres,seaweedfs,qdrant,temporal,temporal-ui,litellm,langfuse,prometheus,grafana,keycloak,openfga,opa,apicurio)'
 infra-smoke: require-dev-context
 	bash infra/k3s/smoke.sh
+# Real token for the dev user, verified by data.authz.verify_token against the live JWKS (needs the `auth` extra).
+infra-verify-token: require-dev-context
+	@kubectl -n wl-identity port-forward svc/keycloak 18080:8080 >/dev/null 2>&1 & pf=$$!; trap 'kill $$pf' EXIT; sleep 3; \
+	KC_URL=http://localhost:18080 python infra/auth/verify_live.py
 db-migrate: require-dev-context
 	bash infra/k3s/migrate.sh
 api:
