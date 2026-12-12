@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 import yaml
+from mcp_eda.opa import DECISION_PATH as EDA_DECISION_PATH
 from mcp_fab.opa import DECISION_PATH
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -74,6 +75,21 @@ def test_opa_serves_the_package_the_fab_server_queries():
     kust = yaml.safe_load((ROOT / "mcp/fab/kustomization.yaml").read_text())
     files = kust["configMapGenerator"][0]["files"]
     assert files == ["policy/fab.rego", "policy/data.json"]  # not fab_test.rego
+
+
+def test_opa_also_serves_the_eda_policy():
+    rego = (ROOT / "mcp/eda/policy/eda.rego").read_text()
+    pkg = re.search(r"^package (\S+)", rego, re.M).group(1)
+    assert EDA_DECISION_PATH == "v1/data/" + pkg.replace(".", "/") + "/allow"
+    d = _deploy("opa")["spec"]["template"]["spec"]
+    c = d["containers"][0]
+    assert {"/policy-eda/eda.rego", "/policy-eda/data.json"} <= set(c["args"])
+    assert {"name": "policy-eda", "mountPath": "/policy-eda"} in c["volumeMounts"]
+    assert {"name": "policy-eda", "configMap": {"name": "opa-policy-eda"}} in d["volumes"]
+    kust = yaml.safe_load((ROOT / "mcp/eda/kustomization.yaml").read_text())
+    assert kust["configMapGenerator"][0]["files"] == ["policy/eda.rego", "policy/data.json"]
+    top = yaml.safe_load((ROOT / "infra/k3s/kustomization.yaml").read_text())
+    assert "../../mcp/eda" in top["resources"]
 
 
 def test_dev_realm_patch_runs_from_the_mounted_script(tmp_path):
