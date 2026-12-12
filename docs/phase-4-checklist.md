@@ -86,6 +86,18 @@ gm. Cost: line regulation rises 3.4 -> 4.06 of 5 mV/V; going below L=0.3 um erod
   the LVS step is `error` there; use a newer Netgen. The DRC 0 is OpenRAM's blackbox-bitcell deck, not a full-layout
   signoff. Still open: the same run on the pinned image (its Netgen version and open_pdks 8afc834 are unchecked), and
   whether the scripts run under `--read-only` (they write `.mag` files into `/work/out`).
+  **Signoff mode is now a verdict, `make sram-signoff`** (`analog_flow.sram.run_sram_signoff`, writes `sram_signoff.json`,
+  exit 0 met / 1 not met / 2 no image). Fixed from reading OpenRAM 2f7b3866's script writers: `run_drc.sh` prints
+  `Total DRC errors found: 0` for a cell that never loaded (if `run_ext.sh` wrote no `.mag`, `load` makes an empty
+  cell), so a DRC count is only accepted with every Magic step marker in order, the `.mag` and extracted `.spice` on
+  disk and the total after the last `drc catchup`. LVS has a negative control (`run_lvs.sh` rerun in `out_neg` against
+  the macro netlist minus its first device; it must end in a completed comparison that does not match; a crash proves
+  nothing and fails). Magic, Netgen, the sky130A PDK revision and the OpenRAM / SRAM-cell commits (recorded by the image
+  build in `/opt/pdk/wl-sram-rev.txt`) must equal `images/tools.lock.env`. The verdict lists the blackbox bitcells, since
+  that DRC 0 does not check inside them. **Not run on real tools:** only fake-sandbox tests (`test_sram.py`) ran; Magic,
+  Netgen, OpenRAM and Docker were not available where this was written. The control's device removal and the
+  `run_lvs.sh` line format are taken from the OpenRAM source, not from a run. Stays open until `make image &&
+  make sram-signoff` exits 0 with `environment.netgen` 1.5.316 and the negative control `ok`.
 - [ ] **Pinned image build**: `BASE_IMAGE_DIGEST` is now pinned (ubuntu:24.04 index sha256:168a88cc...c391, from
   docker-library/repo-info; `make image` refuses an empty one) and the Dockerfile asserts, at build time, that `ngspice`
   under `ll` is `/usr/bin/ngspice` 42, that `/usr/bin/python3` imports numpy/scipy and that the sky130A ngspice lib
