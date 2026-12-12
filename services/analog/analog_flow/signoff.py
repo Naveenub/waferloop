@@ -10,7 +10,10 @@ reports `exit_criterion_met` only when all of these hold, and lists every reason
 * an LVS negative control (reference with one device width doubled) is rejected, so a vacuous LVS
   cannot pass;
 * Magic (and Netgen, when `NETGEN_VERSION` is set) report the versions pinned in
-  `images/tools.lock.env`. An unreadable version is a mismatch.
+  `images/tools.lock.env`. An unreadable version is a mismatch;
+* the baked sky130A PDK is the pinned open_pdks revision (`SKY130_PDK_HASH`, recorded by the image build in
+  `/opt/pdk/wl-pdk-rev.txt`). A missing pin, an unreadable record or another revision is a mismatch: a pass on
+  some other PDK build is not a pass on the pinned image.
 
 `python -m analog_flow.signoff` exits 0 met, 1 ran but not met, 2 preflight failed (nothing recorded).
 """
@@ -39,6 +42,8 @@ LOCK = ROOT / "images" / "tools.lock.env"
 LayoutFn = Callable[[Path, Runner], Path]
 _VERSION = re.compile(r"\b(\d+\.\d+\.\d+)\b")
 _NETGEN = re.compile(r"Netgen\s+(\d+\.\d+\.\d+)")
+_REV40 = re.compile(r"\b([0-9a-f]{40})\b")
+PDK_REV_FILE = "/opt/pdk/wl-pdk-rev.txt"
 _MOS_W = re.compile(r"^(X\S+\s.*sky130_fd_pr__[np]fet\S*\s.*?\bw=)([0-9.]+)", re.M)
 
 
@@ -79,6 +84,15 @@ def _probe(runner: Runner, d: Path, argv: list[str], log: str, pat: re.Pattern) 
     return m[1] if m else None
 
 
+def _pdk_revs(runner: Runner, d: Path) -> list[str]:
+    """Every 40-hex revision named in the image's PDK record; empty when it cannot be read."""
+    d.mkdir(parents=True, exist_ok=True)
+    out = runner.run(["ll", "cat", PDK_REV_FILE], d, 60, "pdk.rev")
+    if out.timed_out or out.exit_code != 0:
+        return []
+    return _REV40.findall((d / "pdk.rev").read_text(errors="replace"))
+
+
 def mutate_reference(netlist: str) -> str | None:
     """Same netlist with the first MOS width doubled; None when no width could be changed."""
     m = _MOS_W.search(netlist)
@@ -108,6 +122,7 @@ def run_signoff(
         "image": getattr(runner, "image", None),
         "magic_pin": pins.get("MAGIC_VERSION"),
         "netgen_pin": pins.get("NETGEN_VERSION"),
+        "pdk_pin": pins.get("SKY130_PDK_HASH"),
     }
     why = v.reasons
     if not sandboxed:
@@ -190,11 +205,15 @@ def run_signoff(
     if ng_log.is_file():
         m = _NETGEN.search(ng_log.read_text(errors="replace"))
         ng = m[1] if m else None
-    v.environment |= {"magic": magic, "netgen": ng}
+    pdk = _pdk_revs(runner, root / "probe_pdk")
+    v.environment |= {"magic": magic, "netgen": ng, "pdk_revs": pdk}
     if not pins.get("MAGIC_VERSION") or magic != pins["MAGIC_VERSION"]:
         why.append(f"magic {magic!r} != pinned {pins.get('MAGIC_VERSION')!r}")
     if pins.get("NETGEN_VERSION") and ng != pins["NETGEN_VERSION"]:
         why.append(f"netgen {ng!r} != pinned {pins['NETGEN_VERSION']!r}")
+
+    if not pins.get("SKY130_PDK_HASH") or pins["SKY130_PDK_HASH"] not in pdk:
+        why.append(f"sky130A PDK revision {pdk!r} does not include pinned {pins.get('SKY130_PDK_HASH')!r}")
 
     # 6. the checked netlist is still the simulated one
     if _sha(ref) != sha0:
