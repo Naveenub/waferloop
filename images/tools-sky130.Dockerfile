@@ -154,7 +154,9 @@ RUN git clone --quiet https://github.com/VLSIDA/OpenRAM /opt/openram \
          "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/${SCHD_SHA}/cells/dlxtn/$f"; \
        done \
     && PDK_ROOT=/opt/pdk OPENRAM_HOME=/opt/openram/compiler OPENRAM_TECH=/opt/openram/technology \
-       make -C /opt/openram sky130-install >/dev/null
+       make -C /opt/openram sky130-install >/dev/null \
+    && { git -C /opt/openram rev-parse HEAD; git -C /opt/pdk/sky130_fd_bd_sram rev-parse HEAD; } > /opt/pdk/wl-sram-rev.txt \
+    && grep -q "${OPENRAM_SHA}" /opt/pdk/wl-sram-rev.txt && grep -q "${SRAM_LIB_SHA}" /opt/pdk/wl-sram-rev.txt
 
 ENV PDK_ROOT=/opt/pdk PDK=sky130A
 # `ll <cmd...>` runs a command inside the frozen LibreLane environment.
