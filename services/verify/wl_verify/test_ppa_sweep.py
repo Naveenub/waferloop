@@ -84,3 +84,18 @@ def test_pareto_front():
 def test_policy_denial():
     with pytest.raises(PermissionError):
         sweep(Flow(), ["a.v"], "t", BASE, {"core_util": [40]})
+
+
+def test_synth_cfg_reaches_synthesis_but_the_grid_owns_the_clock():
+    seen = []
+
+    class F(Flow):
+        def synthesize(self, rtl, top, cfg):
+            seen.append(cfg)
+            return super().synthesize(rtl, top, cfg)
+
+    sweep(
+        F(), ["a.v"], "t", BASE, {"core_util": [40]}, authorize=ALLOW,
+        synth_cfg={"pdk": "sky130", "include_dirs": ["/inc"], "clock_period_ns": 99.0},
+    )  # fmt: skip
+    assert seen == [{"pdk": "sky130", "include_dirs": ["/inc"], "clock_period_ns": 10.0}]
