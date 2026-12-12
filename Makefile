@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: sop-calibrate hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
+.PHONY: sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
 install:
 	pip install -e ".[all]"
 lint:
@@ -56,6 +56,10 @@ fab-eval:
 sop-calibrate:
 	@test -n "$(SOP_DIR)" -a -n "$(QUESTIONS)" -a -n "$(MODEL)" || { echo "usage: make sop-calibrate SOP_DIR=sops/ QUESTIONS=q.jsonl MODEL=<bge-m3 dir> [OUT=sop_calibration.json]" >&2; exit 2; }
 	$(FABPATH) python -m eval.sop_calibrate --sop-dir $(SOP_DIR) --questions $(QUESTIONS) --model $(MODEL) --out $(or $(OUT),sop_calibration.json)
+# bge-m3 for real: needs WL_BGEM3_MODEL (dir or BAAI/bge-m3) and the `vec` extra. Prints the BGEM3-LIVE line for the P3 checklist
+bgem3-live:
+	@test -n "$$WL_BGEM3_MODEL" || { echo "usage: WL_BGEM3_MODEL=<bge-m3 dir or BAAI/bge-m3> make bgem3-live" >&2; exit 2; }
+	$(FABPATH) python -m pytest eval/test_bgem3.py -s -rs
 # HSMS against a real tool or its vendor simulator; see the env vars in test_hsms_vendor_live.py
 hsms-live:
 	@test -n "$$WL_HSMS_LIVE_ENDPOINT" -a -n "$$WL_HSMS_LIVE_DICT" || { echo "usage: WL_HSMS_LIVE_ENDPOINT=host:port WL_HSMS_LIVE_DICT=tool.toml make hsms-live" >&2; exit 2; }
