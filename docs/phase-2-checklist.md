@@ -100,11 +100,13 @@ that fails to confirm closes nothing. If fewer than 3 stressed cases start dirty
   not as proof of verification.
 - Formal has a BMC fallback, but BMC only bounds the search: an undecided property ends as `bounded` (no counterexample
   up to `bounded_depth`) or `inconclusive`, never `proved`. The one-run baseline in the eval runs without it.
-- 7 coverage cases and 10 formal cases ship (ALU, counters, FIFO, arbiter, CRC, plus gray4, lfsr8 and pwm8 added
-  after the first real run). All 17 were run on real tools: every formal verdict matches its `expect` under both
-  `smtbmc z3` and `abc pdr`, and every coverage seed passes and leaves holes (line coverage 43-82%). They are
-  still tiny (tens of lines), so they exercise the plumbing, not an agent's real ability. The >= 50% fixer closure
-  rate remains **unmeasured**: it needs Magic/OpenROAD and the sky130 PDK on the real image
-  (`make eval-p2`), and nothing here fabricates a number for it. Add real blocks before trusting the gate.
-- The EDA MCP server enforces `agents.policy` (default deny; pinned `WL_MCP_AGENT`, the request's `agent` field is not         trusted). `wl_verify.policy` now reads the same table, so eval and the
-  server cannot disagree. The fab MCP server now enforces `mcp_fab.policy` too (pinned `WL_MCP_AGENT`, default deny).
+- 11 coverage cases and 16 formal cases ship (ALU, counters, FIFO, arbiter, CRC, gray4, lfsr8, pwm8, plus four larger
+  blocks of 100-180 lines: `uart_core` (baud generator, transmitter, 16x-oversampling receiver with parity, framing,
+  break and overrun), `fifo16`, `spi_master` (all four modes) and `axil_regs` (AXI4-Lite register file with
+  SLVERR/DECERR and byte strobes)). Every formal verdict matches its `expect` under both `smtbmc z3` and `abc pdr`,
+  and every coverage seed passes and leaves holes (line coverage 43-91%; the four larger seeds: 86, 71, 91 and 71%).
+  The formal wrappers instantiate shallow configurations (short frames, narrow buses) because z3 on this image is
+  slow on deep or XOR-heavy models; `uart_core` has no formal case for that reason (z3 needed minutes), so it is a
+  coverage block only. The older cases are still tiny (tens of lines); the four new ones are the first with real
+  structure. The >= 50% fixer closure rate remains **unmeasured**: it needs Magic/OpenROAD and the sky130 PDK on the real     image (`make eval-p2`), and nothing here fabricates a number for it. Larger signoff blocks (the `signoff_cases` are still   the three pinned smoke blocks) are still to add before trusting the gate.
+- The EDA MCP server enforces `agents.policy` (default deny; pinned `WL_MCP_AGENT`, the request's `agent` field is not        trusted). `wl_verify.policy` now reads the same table, so eval and the server cannot disagree. The fab MCP server now       enforces `mcp_fab.policy` too (pinned `WL_MCP_AGENT`, default deny).
