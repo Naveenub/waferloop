@@ -224,7 +224,14 @@ spec:
         - name: opa
           # 1.4.2 is the version the policy tests ran on.
           image: openpolicyagent/opa:1.4.2
-          args: [run, --server, --addr=0.0.0.0:8181, /policy/fab.rego, /policy/data.json]
+          args:
+            - run
+            - --server
+            - --addr=0.0.0.0:8181
+            - /policy/fab.rego
+            - /policy/data.json
+            - /policy-eda/eda.rego
+            - /policy-eda/data.json
           ports: [{name: http, containerPort: 8181}]
           readinessProbe:
             httpGet: {path: /health, port: 8181}
@@ -233,10 +240,12 @@ spec:
             requests: {cpu: 50m, memory: 64Mi}
             limits: {memory: 256Mi}
           volumeMounts:
-            - {name: policy, mountPath: /policy}
+            - {name: policy-eda, mountPath: /policy-eda}
       volumes:
         - name: policy
           configMap: {name: opa-policy}
+        - name: policy-eda
+          configMap: {name: opa-policy-eda}
 ---
 apiVersion: v1
 kind: Service
