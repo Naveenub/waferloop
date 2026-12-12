@@ -91,9 +91,14 @@ gm. Cost: line regulation rises 3.4 -> 4.06 of 5 mV/V; going below L=0.3 um erod
   under `ll` is `/usr/bin/ngspice` 42, that `/usr/bin/python3` imports numpy/scipy and that the sky130A ngspice lib
   exists. Those asserts and the digest have not been run (no Docker here; `make image-digest` should print the same
   digest). `make image` and `make analog-gate-sky130` on the real image (LibreLane nix closure, open_pdks 8afc834 via ciel)
-  have not been run; the stand-in above is not that image. Still unbuilt: the nix/LibreLane layers, the OpenRAM clone and
-  `sky130-install`, and `ll env ... /usr/bin/python3` for OpenRAM (a guess about the frozen LibreLane environment). Still
-  unchecked: that `ngspice` resolves to `/usr/bin/ngspice` after `ll` sources the real `/opt/ll-env.sh` (nix PATH).           Checked: `ngspice=42+ds-3build1` installs from noble, and the Dockerfile's whole apt line resolves (`apt-get install -s`,   xschem 3.4.4-1). Not run: runsc/kata.
+  have not been run; the stand-in above is not that image. `make analog-gate-sky130` is now `analog_flow.gate_real`: it
+  runs the 45 corners through the sandboxed `DockerRunner`, then probes the image (ngspice 42 at `/usr/bin/ngspice`, Magic,
+  Netgen, `SKY130_PDK_HASH` in `/opt/pdk/wl-pdk-rev.txt`) and writes `analog_gate_sky130.json`; it exits 0 only when all 45
+  pass **and** the probes equal `images/tools.lock.env`, so a pass on a stand-in image exits 1 (`test_gate_real.py`, fake
+  sandbox). **To close this item: `make image && make analog-gate-sky130` exits 0 and `analog_gate_sky130.json` has
+  `on_pinned_image` true, `corners_run` 45 and `pdk_revs` containing 8afc834; paste the thinnest margins from its `worst`.**
+  Not run: no Docker or Nix where this was written, only the fake-sandbox tests. Still unbuilt: the nix/LibreLane layers,     the OpenRAM clone and `sky130-install`, and `ll env ... /usr/bin/python3` for OpenRAM (a guess about the frozen LibreLane   environment). Still unchecked: that `ngspice` resolves to `/usr/bin/ngspice` after `ll` sources the real `/opt/ll-env.sh`   (nix PATH). Checked: `ngspice=42+ds-3build1` installs from noble, and the Dockerfile's whole apt line resolves
+  (`apt-get install -s`, xschem 3.4.4-1). Not run: runsc/kata.
 - [x] Phase margin (`pm_deg`, min 40 deg; T = vfb / (vref - vfb) from the AC run, no loop break), gated beside peaking.
   The first version of the block never ran: ngspice 42 reads `>`/`<` inside `let` as redirects and has no `sgn`/`sum`, so
   `pm_deg` was never produced and every corner would have failed closed. Rewritten in plain arithmetic and checked against
