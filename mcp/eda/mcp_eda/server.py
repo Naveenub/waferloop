@@ -1,7 +1,8 @@
 """MCP server entrypoint (requires the `mcp` extra). Wires dispatch to FlowBackend.
 
 Default deny: the server starts only with a pinned caller identity (`WL_MCP_AGENT`) and authorizes
-each call against `agents.policy` (tool allow-list plus per-run call caps). The `agent` field in a
+each call against `agents.policy` (tool allow-list plus per-run call caps) and, when `WL_OPA_URL`
+is set, OPA (`mcp_eda.opa`; `WL_OPA_REQUIRED=1` refuses to start without it). The `agent` field in a
 request body is never trusted: a request naming any other agent is refused.
 """
 
@@ -13,17 +14,13 @@ from mcp_eda.tools import TOOL_SCHEMAS, dispatch  # noqa: F401
 AGENT_ENV = "WL_MCP_AGENT"
 
 
-def make_authorizer(agent: str):
+def make_authorizer(agent: str, env=None, post=None):
     from agents.policy import ALLOWED_TOOLS, Policy
+    from mcp_eda.opa import _http_post, build_authorizer
 
     if agent not in ALLOWED_TOOLS:
         raise RuntimeError(f"{AGENT_ENV}={agent!r} is not in the tool policy")
-    policy = Policy()
-
-    def authorize(claimed: str, tool: str, args: dict) -> bool:
-        return claimed == agent and policy.authorize(agent, tool, args)
-
-    return authorize
+    return build_authorizer(agent, Policy().authorize, env=env, post=post or _http_post)
 
 
 def main() -> None:
@@ -32,7 +29,7 @@ def main() -> None:
     agent = os.environ.get(AGENT_ENV, "").strip()
     if not agent:
         raise RuntimeError(f"{AGENT_ENV} is not set; refusing to start without a caller identity")
-    authorize = make_authorizer(agent)    
+    authorize = make_authorizer(agent)
     app = FastMCP("waferloop-eda")
     backend = AnalogBackend()
 
