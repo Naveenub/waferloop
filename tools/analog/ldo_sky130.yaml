@@ -1,6 +1,6 @@
 # Real SKY130 spec: 45/45 pass on the host with pm_deg (2026-12-08: ngspice 42, SKY130 fd_pr f62031a; worst pm_deg
 # 45.75 deg at fs, -40 C, 1.98 V). The sandboxed DockerRunner run predates pm_deg. Not re-run on the pinned
-# open_pdks build or the nix tool image.
+# open_pdks build or the nix tool image: `make analog-gate-sky130` does that and records analog_gate_sky130.json.
 block: ldo_1v2
 top: ldo
 netlist: ldo/ldo.spice
