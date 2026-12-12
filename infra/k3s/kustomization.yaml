@@ -14,3 +14,4 @@ resources:
   - identity.yaml
   - ../auth
   - ../../mcp/fab
+  - ../../mcp/eda
