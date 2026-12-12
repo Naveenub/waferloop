@@ -143,7 +143,9 @@ RUN test -n "${NIXPKGS_FORMAL_REV}" \
          grep -Eq "$t" /opt/tool-versions.txt || { echo "P2 tool missing from /opt/tool-versions.txt: $t" >&2; exit 1; }; \
        done
 
-# OpenRAM at a pinned commit plus the sky130 SRAM cells it needs (UNBUILT: verified only on the host).
+# OpenRAM at a pinned commit plus the sky130 SRAM cells it needs. The clone, both pins, the dlxtn fetch and
+# `make sky130-install` were run on the host against OpenRAM 2f7b386 (rc 0; gds/sp/maglef libs land under
+# technology/sky130); not run under Docker.
 RUN git clone --quiet https://github.com/VLSIDA/OpenRAM /opt/openram \
     && git -C /opt/openram checkout --quiet "${OPENRAM_SHA}" \
     && git clone --quiet https://github.com/vlsida/sky130_fd_bd_sram /opt/pdk/sky130_fd_bd_sram \
@@ -154,7 +156,10 @@ RUN git clone --quiet https://github.com/VLSIDA/OpenRAM /opt/openram \
          "https://raw.githubusercontent.com/google/skywater-pdk-libs-sky130_fd_sc_hd/${SCHD_SHA}/cells/dlxtn/$f"; \
        done \
     && PDK_ROOT=/opt/pdk OPENRAM_HOME=/opt/openram/compiler OPENRAM_TECH=/opt/openram/technology \
-       make -C /opt/openram sky130-install >/dev/null \
+       SRAM_LIB_GIT_COMMIT="${SRAM_LIB_SHA}" make -C /opt/openram sky130-install >/dev/null \
+    && test -s /opt/openram/technology/sky130/gds_lib/sky130_fd_sc_hd__dlxtn_1.gds \
+    && test -s /opt/openram/technology/sky130/sp_lib/sky130_fd_sc_hd__dlxtn_1.sp \
+    && test -n "$(ls /opt/openram/technology/sky130/maglef_lib/*.mag)" \
     && { git -C /opt/openram rev-parse HEAD; git -C /opt/pdk/sky130_fd_bd_sram rev-parse HEAD; } > /opt/pdk/wl-sram-rev.txt \
     && grep -q "${OPENRAM_SHA}" /opt/pdk/wl-sram-rev.txt && grep -q "${SRAM_LIB_SHA}" /opt/pdk/wl-sram-rev.txt
 
@@ -164,14 +169,18 @@ USER root
 RUN printf '#!/bin/bash\nset -e\nsource /opt/ll-env.sh\nexec "$@"\n' > /usr/local/bin/ll && chmod 0755 /usr/local/bin/ll
 USER runner
 # Analog gate prerequisites, checked at build time so a wrong guess fails `make image` instead of the first corner:
-# ngspice must still be apt's (not shadowed by the Nix PATH) and be the pinned 42, and the interpreter OpenRAM is run
-# with must be able to import numpy/scipy (it is not the frozen LibreLane Python).
+# ngspice must still be apt's (not shadowed by the Nix PATH) and be the pinned 42. The OpenRAM check runs the exact
+# argv `AnalogBackend.openram` uses (`ll env ... /usr/bin/python3`), so a PYTHONPATH/PYTHONHOME from the frozen Nix
+# env that breaks /usr/bin/python3 shows up here; numpy must come from apt, the openram package must import the way
+# sram_compiler.py imports it, and the sky130 tech module (which needs the ngspice lib, magicrc and netgen setup.tcl
+# under $PDK_ROOT/sky130A/libs.tech) must load.
 RUN set -e; \
     test "$(ll sh -c 'command -v ngspice')" = /usr/bin/ngspice \
       || { echo "ngspice resolves to $(ll sh -c 'command -v ngspice') under ll, not /usr/bin/ngspice" >&2; exit 1; }; \
     ll ngspice -v | grep -q 'ngspice-42' || { echo "ngspice under ll is not version 42" >&2; ll ngspice -v >&2; exit 1; }; \
-    ll /usr/bin/python3 -c 'import numpy, scipy' \
-      || { echo "/usr/bin/python3 under ll cannot import numpy/scipy (OpenRAM)" >&2; exit 1; }; \
+    ll env PDK_ROOT=/opt/pdk OPENRAM_HOME=/opt/openram/compiler OPENRAM_TECH=/opt/openram/technology PYTHONPATH=/opt/openram/compiler \
+      /usr/bin/python3 -c "import sys; sys.path[:0]=['/opt/openram','/opt/openram/technology']; import numpy, scipy; assert numpy.__file__.startswith('/usr/'), numpy.__file__; from common import make_openram_package; make_openram_package(); import openram; import sky130" \
+      || { echo "OpenRAM cannot start under ll with /usr/bin/python3 (numpy/scipy, openram package or sky130 tech; see error above)" >&2; exit 1; }; \    
     test -s /opt/pdk/sky130A/libs.tech/ngspice/sky130.lib.spice \
       || { echo "sky130A ngspice lib missing from the baked PDK (ldo_sky130.yaml lib:)" >&2; exit 1; }
 WORKDIR /work
