@@ -16,18 +16,16 @@ Postgres, SeaweedFS (S3), Qdrant, Temporal, Langfuse, Prometheus, Grafana and th
 | wl-identity | keycloak:8080, openfga:8080/8081, opa:8181, apicurio:8080 (Confluent API at `/apis/ccompat/v7`) |
 
 Identity stack (`identity.yaml`; config comes from `infra/auth` and `mcp/fab/policy` via kustomize):
-- Keycloak runs `start-dev` on database `keycloak` and imports `infra/auth/keycloak-realm.json`. A
-  dev-only init step (`infra/auth/dev_realm.py`) rewrites `sslRequired` to `external` and the placeholder
-  redirect URI (the committed realm, `all`, would refuse plain HTTP), enables password grant and adds the
-  user `dev-engineer` (tenant `acme`, role `engineer`, id = username so `sub` matches the OpenFGA tuples).
-  `tenant_id` is declared in the realm's user profile (admin-only): Keycloak >= 24 drops undeclared attributes. Issuer:        `http://keycloak.wl-identity:8080/realms/waferloop` (fixed with `KC_HOSTNAME`). Admin login: `keycloak-admin` secret.
-- OpenFGA (database `openfga`, no authn: `data.authz.OpenFga` sends no credentials). Job
-  `openfga-bootstrap` creates the `waferloop` store, loads `openfga-model.json`, writes the dev tuples
-  (`openfga-dev-tuples.json`), runs the fixture checks against the live server and publishes
-  `store_id` / `model_id` to `cm/openfga-ids`:
+- Keycloak runs `start-dev` on database `keycloak` and imports `infra/auth/keycloak-realm.json`. A dev-only init step
+  (`infra/auth/dev_realm.py`) rewrites `sslRequired` to `external` and the placeholder redirect URI (the committed realm,
+  `all`, would refuse plain HTTP), enables password grant and adds the user `dev-engineer` (tenant `acme`, role `engineer`,
+  id = username so `sub` matches the OpenFGA tuples). `tenant_id` is declared in the realm's user profile (admin-only):
+  Keycloak >= 24 drops undeclared attributes. Issuer: `http://keycloak.wl-identity:8080/realms/waferloop` (fixed with          `KC_HOSTNAME`). Admin login: `keycloak-admin` secret.
+- OpenFGA (database `openfga`, no authn: `data.authz.OpenFga` sends no credentials). Job `openfga-bootstrap` creates the
+  `waferloop` store, loads `openfga-model.json`, writes the dev tuples (`openfga-dev-tuples.json`), runs the fixture
+  checks against the live server and publishes `store_id` / `model_id` to `cm/openfga-ids`:
   `kubectl -n wl-identity get cm openfga-ids -o yaml`.
-- OPA serves `mcp/fab/policy/fab.rego` + `data.json` (a ConfigMap; re-apply and restart `deploy/opa` after
-  regenerating `data.json`). Point the fab MCP server at `WL_OPA_URL=http://opa.wl-identity:8181`.
+- OPA serves `mcp/fab/policy/fab.rego` + `data.json` and `mcp/eda/policy/eda.rego` + `data.json` (two ConfigMaps; re-apply     and restart `deploy/opa` after regenerating either `data.json`). Point the fab and EDA MCP servers and the agent graphs at   `WL_OPA_URL=http://opa.wl-identity:8181`.
 - Apicurio uses Postgres storage (database `apicurio`).
 
 Buckets created by a Job: `waferloop-artifacts`, `waferloop-logs`, `langfuse-events`.
