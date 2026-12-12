@@ -33,6 +33,9 @@ probe_sh keycloak-issuer wl-identity "$CURL http://keycloak.wl-identity:8080/rea
 opa_q() { echo "$CURL -X POST -H 'Content-Type: application/json' -d '{\"input\":{\"agent\":\"fab_analyst\",\"pinned\":\"fab_analyst\",\"tool\":\"$1\",\"arg_names\":[]}}' http://opa.wl-identity:8181/v1/data/waferloop/fab/allow | grep -q '\"result\":$2'"; }
 probe_sh opa-allow wl-identity "$(opa_q rank_root_causes true)"
 probe_sh opa-deny  wl-identity "$(opa_q classify_wafer_map false)"
+eda_q() { echo "$CURL -X POST -H 'Content-Type: application/json' -d '{\"input\":{\"agent\":\"rtl\",\"pinned\":\"rtl\",\"tool\":\"$1\",\"arg_names\":[]}}' http://opa.wl-identity:8181/v1/data/waferloop/eda/allow | grep -q '\"result\":$2'"; }
+probe_sh opa-eda-allow wl-identity "$(eda_q lint true)"
+probe_sh opa-eda-deny  wl-identity "$(eda_q place_route false)"
 # The dev user (infra/auth/dev_realm.py) must get a token that authz.verify_token would accept:
 # issuer, audience, tenant_id and realm role present. This fails if tenant_id is not in the user profile.
 read -r -d '' TOKEN_CHECK <<'EOS'
