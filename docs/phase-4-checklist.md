@@ -1,6 +1,6 @@
 # P4 checklist: analog and mixed (blueprint section 2)
 
-Exit: one analog block (bandgap or LDO) through sim and DRC/LVS. **Not met: LDO layout passes DRC/LVS on dev tools only; `make analog-signoff` (gate, layout, DRC, LVS in one sandboxed run) has not run on the pinned image.** Block: LDO (`tools/analog/ldo/ldo.spice`): PMOS pass, NMOS-input 5T amp with PMOS mirror load, 1:3 unit-resistor divider. Reference 0.9 V, ibias 2 uA and the 1 uF / 0.1 ohm load are testbench-supplied.
+Exit: one analog block through sim and DRC/LVS. **Chosen block: LDO. Bandgap: not started** (not in scope for this exit; the LDO takes vref and ibias from the testbench). **Not met: LDO layout passes DRC/LVS on dev tools only; `make analog-signoff` (gate, layout, DRC, LVS in one sandboxed run) has not run on the pinned image.** Block: LDO (`tools/analog/ldo/ldo.spice`): PMOS pass, NMOS-input 5T amp with PMOS mirror load, 1:3 unit-resistor divider. Reference 0.9 V, ibias 2 uA and the 1 uF / 0.1 ohm load are testbench-supplied.
 
 ## Done and verified
 - [x] Sim-corner gate (`services/analog/analog_flow`): 45 corners (5 process x 3 temp x 3 supply), limits in the spec yaml.
