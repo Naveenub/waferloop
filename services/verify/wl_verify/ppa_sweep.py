@@ -107,9 +107,14 @@ def sweep(
     authorize: Authorizer = deny_all,
     clock: Callable[[], float] = time.monotonic,
     on_row: Callable[[dict[str, Any]], None] | None = None,
+    synth_cfg: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """`base` holds the PnrCfg fields (design_name, clock_port, clock_period_ns, core_util, ...)."""
-    start = clock()
+    """`base` holds the PnrCfg fields (design_name, clock_port, clock_period_ns, core_util, ...).
+
+    `synth_cfg` is merged under the per-point synthesis cfg (pdk, include_dirs, defines, frontend),
+    so a block that needs them synthesizes the same way here as it did in the design graph. The
+    clock period always comes from the grid point.
+    """    start = clock()
     netlists: dict[float, StageResult] = {}
     seen: set[str] = set()
     rows: list[dict[str, Any]] = []
@@ -135,7 +140,7 @@ def sweep(
         if period not in netlists:
             netlists[period] = dispatch(
                 backend, agent, "synthesize",
-                {"rtl": rtl, "top": top, "cfg": {"clock_period_ns": period}},
+                {"rtl": rtl, "top": top, "cfg": {**(synth_cfg or {}), "clock_period_ns": period}},
                 authorize=authorize,
             )  # fmt: skip
         syn = netlists[period]
