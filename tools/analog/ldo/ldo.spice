@@ -1,6 +1,6 @@
 * LDO: PMOS pass, NMOS-input 5T error amp, resistive divider, no compensation cap (output pole
 * dominant behind a 1 uF / 0.1 ohm load; w is total width, split over nf fingers; m is the instance multiplier, see docs/phase-4-checklist.md).
-* Targets SKY130 device names. vref and ibias are supplied by the caller (bandgap/bias block).
+* Targets SKY130 device names. vref and ibias are supplied by the caller (testbench; no bandgap block exists yet).
 * Ports: vin vout vref ibias vss
 .subckt ldo vin vout vref ibias vss
 XM6 ibias ibias vss vss sky130_fd_pr__nfet_01v8 w=2 l=1 nf=1
