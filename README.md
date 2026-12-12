@@ -201,8 +201,9 @@ output into `violations` and `metrics`. `AnalogBackend` (same file) adds `spice`
 | SOP-copilot | Answer with citations | Refuses if no source found | `agents/fab_agents`, `services/fab-analytics` |
 
 `agents/graphs/design_flow.py` sequences the spec, RTL, testbench and flow-tuner agents. The coverage,
-formal, signoff-fix and PPA-sweep loops live in `services/verify` and are driven by `eval/p2.py`, not
-yet by the design graph. The testbench coverage and mutation gates are opt-in (off by default).
+formal, signoff-fix and PPA-sweep loops live in `services/verify`; the design graph runs them as gates
+when given a `VerifyPlan` (opt-in; without one the graph is unchanged), and `eval/p2.py` still drives
+them directly for the P2 gates. The testbench coverage and mutation gates are opt-in (off by default).
 
 Memory: short-term in LangGraph state (checkpointed to Postgres); long-term per tenant in Qdrant.
 Never shared across tenants. Today only the SOP index follows this (one Qdrant collection per tenant);
