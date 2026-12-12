@@ -318,6 +318,12 @@ class AnalogBackend(OpenBackend):
 
         These are OpenRAM's own flow (PDK magicrc and netgen setup, bitcells as blackbox cells), not
         the stock `drc(full)` deck of `drc()`. A missing script, log line or report is never clean.
+
+        OpenRAM's DRC script reports `Total DRC errors found: 0` for a cell that never loaded (the
+        `.mag` that `run_ext.sh` should have written is absent, so `load` makes an empty cell). So a
+        count is only accepted with the evidence that the macro was read, extracted, expanded and
+        checked: every step marker in the Magic log, in order, the `.mag` and extracted `.spice`
+        present, and the total printed after the last `drc catchup`.
         """
         out_dir = job / "out"
         name = Path(art["gds"]).stem
@@ -352,7 +358,10 @@ class AnalogBackend(OpenBackend):
                 return fail(
                     "tool_error", f"{log_name.split('.')[0]} did not complete (exit {r.exit_code})"
                 )
-        totals = _SRAM_DRC_TOTAL.findall(_read(job / "sram_drc.log"))
+        dlog = _read(job / "sram_drc.log")
+        if problem := _sram_drc_evidence(dlog, name, out_dir):
+            return fail("tool_error", f"OpenRAM DRC is not trustworthy: {problem}")
+        totals = _SRAM_DRC_TOTAL.findall(dlog)
         report = _read(out_dir / f"{name}.lvs.report")
         if not totals or not report:
             return fail("tool_error", "no DRC total or LVS report from OpenRAM's scripts")
@@ -371,3 +380,132 @@ class AnalogBackend(OpenBackend):
             violations=viol,
             **base,
         )
+
+    def sram_lvs_negative_control(self, macro: StageResult, timeout_s: int = 3600) -> StageResult:
+        """Re-run OpenRAM's LVS script against a reference with one device removed.
+
+        `ok` means the wrong reference was rejected by a completed comparison (so the LVS in
+        `macro` is not vacuous); `fail` means it still matched; `error` means the control could not
+        be built or run. Only the files the LVS script needs are copied, into a sibling dir.
+        """
+        if "gds" not in macro.artifacts:
+            return _err("no macro to control", "bad_input")
+        out_dir = _local_path(macro.artifacts["gds"]).parent
+        name = _local_path(macro.artifacts["gds"]).stem
+        script = out_dir / "run_lvs.sh"
+        m = _SRAM_LVS_CMD.search(_read(script)) if script.is_file() else None
+        if not m or m["top"] != name:
+            return _err("cannot read the reference netlist from run_lvs.sh", "tool_error")
+        ref = Path(m["ref"])
+        if ref.is_absolute():
+            try:
+                ref = out_dir / ref.relative_to("/work/out")
+            except ValueError:
+                return _err("reference netlist is outside /work/out", "tool_error")
+        else:
+            ref = out_dir / ref
+        mutated = drop_first_device(_read(ref)) if ref.is_file() else None
+        if mutated is None:
+            return _err("no device to remove from the reference netlist", "tool_error")
+        neg = out_dir.parent / "out_neg"
+        neg.mkdir(exist_ok=True)
+        for f in (f"{name}.spice", m["setup"], "run_lvs.sh"):
+            src = out_dir / f
+            if not src.is_file():
+                return _err(f"{f} missing from the macro output", "tool_error")
+            shutil.copyfile(src, neg / f)
+        sp_text = (neg / "run_lvs.sh").read_text().replace("/work/out/", "/work/out_neg/")
+        (neg / "run_lvs.sh").write_text(sp_text)
+        (neg / ref.name).write_text(mutated)
+        r = self.runner.run(
+            ["ll", "sh", "-c", "cd /work/out_neg && sh ./run_lvs.sh"],
+            out_dir.parent,
+            timeout_s,
+            "sram_lvs_neg.log",
+        )
+        rep = _read(neg / f"{name}.lvs.report")
+        art = {"report": (neg / f"{name}.lvs.report").as_uri()}
+        if r.timed_out or r.exit_code != 0 or "Final result:" not in rep:
+            # a crash or a missing comparison would also "fail" LVS, which proves nothing
+            return StageResult(
+                status="error",
+                exit_code=r.exit_code,
+                artifacts=art,
+                violations=[
+                    {
+                        "kind": "tool_error",
+                        "severity": "error",
+                        "message": "control did not compare",
+                    }
+                ],
+            )
+        return StageResult(
+            status="ok" if not parse_netgen_lvs(rep) else "fail",
+            exit_code=r.exit_code,
+            artifacts=art,
+            metrics={"sram_lvs_negative_match": 1.0 if parse_netgen_lvs(rep) else 0.0},
+        )
+
+
+# Magic steps OpenRAM's run_ext.sh / run_drc.sh announce, in the order they must appear.
+_SRAM_DRC_STEPS = (
+    "Finished reading gds",
+    "Finished loading cell",
+    "Finished extract",
+    "Finished ext2spice",
+    "Finished expanding",
+    "Finished drc check",
+    "Finished drc catchup",
+)
+_SRAM_DRC_BAD = re.compile(
+    r"Cannot open|couldn't be read|No such file or directory|Unable to", re.I
+)
+# run_lvs.sh: lvs {NAME.spice NAME} {REF NAME} SETUP NAME.lvs.report -full -json
+_SRAM_LVS_CMD = re.compile(
+    r"lvs\s+\{(?P<top>\S+)\.spice\s+(?P=top)\}\s+\{(?P<ref>\S+)\s+(?P=top)\}\s+(?P<setup>\S+)\s+"
+)
+_SRAM_BLACKBOX = re.compile(r"^cp\s+\S*/maglef_lib/(\S+)\.mag\s+\.\s*$", re.M)
+
+
+def _sram_drc_evidence(log: str, name: str, out_dir: Path) -> str | None:
+    """Why a `Total DRC errors found: N` line cannot be trusted, or None when it can."""
+    if m := _SRAM_DRC_BAD.search(log):
+        return f"Magic reported {m[0]!r}"
+    pos = -1
+    for step in _SRAM_DRC_STEPS:
+        at = log.find(step, pos + 1)
+        if at < 0:
+            return f"{step!r} missing or out of order"
+        pos = at
+    if f"Finished loading cell {name}" not in log:
+        return f"the macro {name!r} was never loaded"
+    for f in (f"{name}.mag", f"{name}.spice"):
+        p = out_dir / f
+        if not p.is_file() or p.stat().st_size == 0:
+            return f"{f} was not written by run_ext.sh"
+    last = max((m.start() for m in _SRAM_DRC_TOTAL.finditer(log)), default=-1)
+    if last < log.rfind("Finished drc catchup"):
+        return "the total was printed before the last drc catchup"
+    return None
+
+
+def sram_blackbox_cells(out_dir: Path) -> list[str]:
+    """Cells OpenRAM's DRC script copies in as blackbox (`maglef`) bitcells; not checked inside."""
+    script = out_dir / "run_drc.sh"
+    return sorted(set(_SRAM_BLACKBOX.findall(_read(script)))) if script.is_file() else []
+
+
+def drop_first_device(sp: str) -> str | None:
+    """Same netlist minus the first device of the last subckt; None if it has none."""
+    lines = sp.splitlines()
+    start = max((i for i, ln in enumerate(lines) if ln.lower().startswith(".subckt")), default=-1)
+    for i in range(start + 1, len(lines)):
+        ln = lines[i]
+        if ln.lower().startswith(".ends"):
+            return None
+        if ln[:1] in "XxMm":
+            j = i + 1
+            while j < len(lines) and lines[j].startswith("+"):
+                j += 1
+            return "\n".join(lines[:i] + lines[j:]) + "\n"
+    return None
