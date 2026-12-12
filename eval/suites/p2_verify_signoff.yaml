@@ -46,7 +46,14 @@ coverage_cases:
   # Added after the first real-tool run (Verilator 5.020): seeds pass at 50-82% line coverage.
   - {name: gray4, rtl: [eval/p2_cases/coverage/gray4.v], top: gray4, tb: eval/p2_cases/coverage/gray4_tb.sv, tb_top: tb, target_pct: 90}
   - {name: lfsr8, rtl: [eval/p2_cases/coverage/lfsr8.v], top: lfsr8, tb: eval/p2_cases/coverage/lfsr8_tb.sv, tb_top: tb, target_pct: 90}
-  - {name: pwm8, rtl: [eval/p2_cases/coverage/pwm8.v], top: pwm8, tb: eval/p2_cases/coverage/pwm8_tb.sv, tb_top: tb, target_pct: 90}    
+  - {name: pwm8, rtl: [eval/p2_cases/coverage/pwm8.v], top: pwm8, tb: eval/p2_cases/coverage/pwm8_tb.sv, tb_top: tb, target_pct: 90}
+  # Larger blocks (100-180 lines of RTL each, hierarchical or multi-register). Seeds exercise one happy path;
+  # line coverage measured with Verilator 5.020: uart_core 86%, fifo16 71%, spi_master 91%, axil_regs 71%.
+  # uart_core has no formal case: z3 needs minutes on its hierarchy, so it is a coverage block only.
+  - {name: uart_core, rtl: [eval/p2_cases/coverage/uart_core.v], top: uart_core, tb: eval/p2_cases/coverage/uart_core_tb.sv, tb_top: tb, target_pct: 95}
+  - {name: fifo16, rtl: [eval/p2_cases/coverage/fifo16.v], top: fifo16, tb: eval/p2_cases/coverage/fifo16_tb.sv, tb_top: tb, target_pct: 95}
+  - {name: spi_master, rtl: [eval/p2_cases/coverage/spi_master.v], top: spi_master, tb: eval/p2_cases/coverage/spi_master_tb.sv, tb_top: tb, target_pct: 98}
+  - {name: axil_regs, rtl: [eval/p2_cases/coverage/axil_regs.v], top: axil_regs, tb: eval/p2_cases/coverage/axil_regs_tb.sv, tb_top: tb, target_pct: 95}
 formal_cases:
   - {name: counter_le9, rtl: [eval/p2_cases/formal/counter_good.v], props: eval/p2_cases/formal/props_le9.v, top: counter_formal, expect: proved}
   - {name: counter_bug, rtl: [eval/p2_cases/formal/counter_bug.v], props: eval/p2_cases/formal/props_le9.v, top: counter_formal, expect: counterexample}
@@ -63,3 +70,11 @@ formal_cases:
   - {name: gray4_one_bit, rtl: [eval/p2_cases/coverage/gray4.v], props: eval/p2_cases/formal/props_gray4.v, top: gray4_formal, expect: proved}
   - {name: gray4_binary_bug, rtl: [eval/p2_cases/formal/gray4_bug.v], props: eval/p2_cases/formal/props_gray4.v, top: gray4_formal, expect: counterexample}
   - {name: lfsr8_nonzero, rtl: [eval/p2_cases/coverage/lfsr8.v], props: eval/p2_cases/formal/props_lfsr8.v, top: lfsr8_formal, expect: proved}
+  # Larger blocks, verified with real sby 0.33 + yosys 0.33 + z3 under both smtbmc z3 and abc pdr. The formal
+  # wrappers instantiate shallow configurations (short frames, narrow buses) so every verdict fits depth 20.
+  - {name: fifo16_pointers, rtl: [eval/p2_cases/coverage/fifo16.v], props: eval/p2_cases/formal/props_fifo16.v, top: fifo16_formal, expect: proved}
+  - {name: fifo16_level_drift_bug, rtl: [eval/p2_cases/formal/fifo16_bug.v], props: eval/p2_cases/formal/props_fifo16.v, top: fifo16_formal, expect: counterexample}
+  - {name: spi_frame_clock, rtl: [eval/p2_cases/coverage/spi_master.v], props: eval/p2_cases/formal/props_spi.v, top: spi_formal, expect: proved}
+  - {name: spi_extra_edge_bug, rtl: [eval/p2_cases/formal/spi_master_bug.v], props: eval/p2_cases/formal/props_spi.v, top: spi_formal, expect: counterexample}
+  - {name: axil_handshake, rtl: [eval/p2_cases/coverage/axil_regs.v], props: eval/p2_cases/formal/props_axil.v, top: axil_formal, expect: proved}
+  - {name: axil_bvalid_drop_bug, rtl: [eval/p2_cases/formal/axil_regs_bug.v], props: eval/p2_cases/formal/props_axil.v, top: axil_formal, expect: counterexample}
