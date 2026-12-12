@@ -13,6 +13,7 @@ ARG LIBRELANE_TAG
 ARG LIBRELANE_SHA
 ARG YOSYS_VERSION
 ARG MAGIC_VERSION
+ARG NETGEN_VERSION
 ARG SKY130_PDK_HASH
 ARG GF180_PDK_HASH
 ARG IHP_PDK_HASH
@@ -100,6 +101,28 @@ RUN test -n "${MAGIC_VERSION}" \
         || { rc=$?; cat smoke.log >&2; echo "Magic failed on the sky130A tech (exit $rc; 139 = segfault)" >&2; exit 1; }; \
       grep -q MAGIC_SMOKE_OK smoke.log || { cat smoke.log >&2; echo "Magic smoke did not finish" >&2; exit 1; }; \
       test -s smoke.gds && test -s smoke.spice'
+
+# P4 analog signoff prerequisites. (1) Netgen must be the pinned one (Debian's 1.5.133 aborts on real layouts) and
+# must run an LVS with the baked sky130A setup on a Magic-extracted netlist (same steps as `AnalogBackend.lvs`).
+# (2) The files `adapters/open/analog.py` points at must exist. (3) Record which PDK revision `/opt/pdk/sky130A`
+# really is: `analog_flow.signoff` refuses to call the exit criterion met unless it is SKY130_PDK_HASH.
+COPY --chown=runner:runner images/magic-smoke.tcl /opt/magic-smoke.tcl
+RUN test -n "${NETGEN_VERSION}" \
+      || { echo "NETGEN_VERSION is empty: set it in images/tools.lock.env" >&2; exit 1; }; \
+    grep -Eq "^Netgen ${NETGEN_VERSION}( |$)" /opt/tool-versions.txt \
+      || { echo "Netgen in the LibreLane closure is not ${NETGEN_VERSION} (see /opt/tool-versions.txt); fix NETGEN_VERSION in images/tools.lock.env" >&2; cat /opt/tool-versions.txt >&2; exit 1; }; \
+    for f in libs.tech/magic/sky130A.magicrc libs.tech/netgen/sky130A_setup.tcl libs.tech/xschem/xschemrc; do \
+      test -s "/opt/pdk/sky130A/$f" || { echo "baked sky130A is missing $f" >&2; exit 1; }; \
+    done; \
+    { readlink -f /opt/pdk/sky130A; ls /opt/pdk/ciel/sky130/versions 2>/dev/null || true; } > /opt/pdk/wl-pdk-rev.txt; \
+    cat /opt/pdk/wl-pdk-rev.txt; \
+    bash -c 'set -e; . /opt/ll-env.sh; \
+      d="$(mktemp -d)"; cd "$d"; \
+      magic -dnull -noconsole -rcfile /opt/pdk/sky130A/libs.tech/magic/sky130A.magicrc /opt/magic-smoke.tcl > smoke.log 2>&1 \
+        || { cat smoke.log >&2; echo "Magic smoke failed before the Netgen check" >&2; exit 1; }; \
+      netgen -batch lvs "smoke.spice TOP" "smoke.spice TOP" /opt/pdk/sky130A/libs.tech/netgen/sky130A_setup.tcl lvs.rpt > netgen.log 2>&1 \
+        || { rc=$?; cat netgen.log >&2; echo "Netgen failed on the sky130A setup (exit $rc; 134 = buffer overflow)" >&2; exit 1; }; \
+      grep -q "Circuits match" lvs.rpt || { cat lvs.rpt >&2; echo "Netgen did not match the smoke netlist to itself" >&2; exit 1; }'
 
 # P2 verification tools: sby + solvers (formal) and g++/make (Verilator --binary). They go at the END of PATH so
 # LibreLane's own tools (Yosys 0.62 etc.) still win; nixpkgs' sby calls its own wrapped Yosys by absolute path.
