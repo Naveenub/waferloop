@@ -1,0 +1,11 @@
+# OPA policy for the EDA MCP server and agent graphs (infra/k3s/identity.yaml mounts it at
+# /policy-eda). eda_test.rego is left out on purpose. data.json is generated from
+# agents.policy.ALLOWED_TOOLS (`python -m mcp_eda.opa export`).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: wl-identity
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: opa-policy-eda
+    files: [policy/eda.rego, policy/data.json]
