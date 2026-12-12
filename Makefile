@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
+.PHONY: sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
 install:
 	pip install -e ".[all]"
 lint:
@@ -50,6 +50,10 @@ analog-signoff: image
 	PYTHONPATH=.:services/analog python -m analog_flow.signoff --spec tools/analog/ldo_sky130.yaml --out analog_signoff.json
 sram-sky130: image
 	PYTHONPATH=.:services/analog python -m analog_flow.sram --name sram_16x16 --word-size 16 --num-words 16 $(ARGS)
+# SRAM macro signoff on the pinned image: OpenRAM's own Magic DRC + Netgen LVS (not the stock sky130A deck, which gives ~190k
+# known-exception violations), LVS negative control, version/revision pins. Writes sram_signoff.json. 1 = not met, 2 = no image.
+sram-signoff: image
+	PYTHONPATH=.:services/analog python -m analog_flow.sram --name sram_16x16 --word-size 16 --num-words 16 --signoff $(ARGS)
 fab-demo:
 	$(FABPATH) python -m tools.fab_demo.run_demo
 fab-demo-hsms:
