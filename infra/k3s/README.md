@@ -36,7 +36,7 @@ UIs: `kubectl -n wl-obs port-forward svc/grafana 3001:3000` (admin / waferloop-d
 ## Known limits
 - Langfuse is v2 (Postgres only). v3 needs ClickHouse, Redis and a worker.
 - Loki and Tempo are not deployed yet; Grafana has Prometheus and Postgres datasources only.
-- Nothing calls the identity stack yet: `apps/api` has no auth (P7). `make infra-smoke` gets a token for the dev user and      checks its claims, but `verify_token` has not been run against the live JWKS.
+- Nothing calls the identity stack yet: `apps/api` has no auth (P7). `make infra-smoke` gets a token for the dev user and      checks its claims; `make infra-verify-token` (`infra/auth/verify_live.py`) runs `verify_token` on it against the live JWKS   and checks that a wrong audience, wrong issuer and tampered payload are refused. Run against Keycloak 26.0.7 outside the     cluster (see docs/phase-5-checklist.md); not yet seen passing in k3d.
 - Single replicas, no backups. HA and CloudNativePG/pgBackRest belong to P5.
 - Image tags are pinned by hand and were not pulled during authoring; confirm on first `infra-apply`.
 - Grafana is AGPL: it runs as its own container and is never linked into our code.
