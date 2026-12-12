@@ -40,8 +40,11 @@ sandbox-signoff-check:
 	python tools/sandbox/record.py --check
 analog-gate:
 	PYTHONPATH=.:services/analog python -m analog_flow.cli --spec tools/analog/ldo_surrogate.yaml
+# 45-corner gate on the pinned image, through the sandboxed DockerRunner. Writes analog_gate_sky130.json and exits 0 only if
+# 45/45 passed AND the image is the pinned one (ngspice 42 at /usr/bin, Magic/Netgen pins, open_pdks 8afc834). A stand-in
+# image can pass the corners but exits 1. 1 = ran, not met; 2 = preflight failed (image not built).
 analog-gate-sky130: image
-	PYTHONPATH=.:services/analog python -m analog_flow.cli --spec tools/analog/ldo_sky130.yaml --runner docker
+	PYTHONPATH=.:services/analog python -m analog_flow.gate_real --spec tools/analog/ldo_sky130.yaml --out analog_gate_sky130.json
 # P4 exit chain on the pinned image: gate -> layout -> DRC -> LVS. Exit 1 = ran, criterion not met; 2 = preflight failed.
 analog-signoff: image
 	PYTHONPATH=.:services/analog python -m analog_flow.signoff --spec tools/analog/ldo_sky130.yaml --out analog_signoff.json
