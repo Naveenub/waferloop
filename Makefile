@@ -14,11 +14,13 @@ eval:
 	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml
 image:
 	@test -n "$(BASE_IMAGE_DIGEST)" || { echo "BASE_IMAGE_DIGEST is empty in images/tools.lock.env (run make image-digest); the image would not be reproducible" >&2; exit 2; }
+	@test -n "$(NETGEN_VERSION)" || { echo "NETGEN_VERSION is empty in images/tools.lock.env (the P4 LVS would run on an unpinned Netgen)" >&2; exit 2; }
 	@test -n "$(NIXPKGS_FORMAL_REV)" || { echo "NIXPKGS_FORMAL_REV is empty in images/tools.lock.env (no sby, so formal would return tool_error)" >&2; exit 2; }
 	docker build -t $(IMAGE_TAG) -f images/tools-sky130.Dockerfile \
 		--build-arg BASE_IMAGE=$(BASE_IMAGE) --build-arg BASE_IMAGE_DIGEST=$(BASE_IMAGE_DIGEST) \
 		--build-arg NIX_VERSION=$(NIX_VERSION) --build-arg LIBRELANE_TAG=$(LIBRELANE_TAG) \
 		--build-arg LIBRELANE_SHA=$(LIBRELANE_SHA) --build-arg YOSYS_VERSION=$(YOSYS_VERSION) --build-arg MAGIC_VERSION=$(MAGIC_VERSION) \
+		--build-arg NETGEN_VERSION=$(NETGEN_VERSION) \
 		--build-arg SKY130_PDK_HASH=$(SKY130_PDK_HASH) \
 		--build-arg GF180_PDK_HASH=$(GF180_PDK_HASH) --build-arg IHP_PDK_HASH=$(IHP_PDK_HASH) \
 		--build-arg NGSPICE_APT_VERSION=$(NGSPICE_APT_VERSION) \
