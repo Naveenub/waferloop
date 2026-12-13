@@ -1,0 +1,49 @@
+# Postgres HA + PITR on CloudNativePG (operator pinned in docs/dr-runbook.md).
+# Secrets are created out of band, never committed: `pg-ha-owner` (kubernetes.io/basic-auth, username waferloop).
+# WAL + base backups go to the SeaweedFS bucket `waferloop-pg-wal` (s3-replication.yaml copies it off-site).
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata: {name: pg, namespace: wl-data}
+spec:
+  instances: 3
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.4
+  # One synchronous standby: losing the primary loses no committed transaction (RPO 0 for a node failure).
+  minSyncReplicas: 1
+  maxSyncReplicas: 1
+  storage: {size: 5Gi}
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 1Gi}
+  postgresql:
+    parameters:
+      # Bounds the WAL gap on site loss: must stay <= rpo_min (infra/dr/targets.json, test_dr.py).
+      archive_timeout: "120"
+  bootstrap:
+    initdb:
+      database: waferloop
+      owner: waferloop
+      secret: {name: pg-ha-owner}
+      postInitSQL:
+        # migration 0004 creates the wl_app role, so the owner needs CREATEROLE (it is a superuser in pg-init's cluster)
+        - alter role waferloop createrole
+        - create database temporal owner waferloop
+        - create database temporal_visibility owner waferloop
+        - create database langfuse owner waferloop
+  backup:
+    retentionPolicy: 30d
+    barmanObjectStore:
+      destinationPath: s3://waferloop-pg-wal/
+      endpointURL: http://seaweedfs-s3:8333
+      s3Credentials:
+        accessKeyId: {name: s3-credentials, key: AWS_ACCESS_KEY_ID}
+        secretAccessKey: {name: s3-credentials, key: AWS_SECRET_ACCESS_KEY}
+      wal: {compression: gzip}
+      data: {compression: gzip}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata: {name: pg-daily, namespace: wl-data}
+spec:
+  schedule: "0 0 2 * * *"  # six fields (seconds first): 02:00:00 daily
+  backupOwnerReference: self
+  cluster: {name: pg}
