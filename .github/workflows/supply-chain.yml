@@ -1,0 +1,71 @@
+# Supply-chain gate: Trivy blocks, Syft writes the SBOM, cosign signs the image and attests the SBOM (keyless, GitHub OIDC).
+# Gate = exit code. A HIGH/CRITICAL finding with a fix, a misconfiguration, or a failed verify fails the job.
+name: supply-chain
+on:
+  push: {branches: [main]}
+  pull_request:
+permissions: {contents: read}
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/audit-ship
+  TRIVY_VERSION: v0.58.1
+  SYFT_VERSION: v1.18.1
+  COSIGN_VERSION: v2.4.1
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Trivy misconfig and secrets on the repo (manifests, Dockerfiles, workflows)
+        uses: aquasecurity/trivy-action@0.29.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          scan-type: fs
+          scanners: misconfig,secret
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          skip-files: infra/k3s/secrets-dev.yaml
+      - name: Trivy on every image the manifests pull
+        run: |
+          set -euo pipefail
+          pip install pyyaml
+          curl -fsSL "https://raw.githubusercontent.com/aquasecurity/trivy/${TRIVY_VERSION}/contrib/install.sh" | sudo sh -s -- -b /usr/local/bin "${TRIVY_VERSION}"
+          python -m tools.supplychain.images infra/k3s infra/openbao infra/dr | sort -u > images.txt
+          while read -r img; do trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$img"; done < images.txt
+  image:
+    needs: scan
+    runs-on: ubuntu-latest
+    permissions: {contents: read, packages: write, id-token: write}
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f images/audit-ship.Dockerfile -t "$IMAGE:${GITHUB_SHA}" .
+      - name: Trivy gate on the built image
+        uses: aquasecurity/trivy-action@0.29.0
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          image-ref: ${{ env.IMAGE }}:${{ github.sha }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - uses: anchore/sbom-action@v0.17.9
+        with:
+          syft-version: ${{ env.SYFT_VERSION }}
+          image: ${{ env.IMAGE }}:${{ github.sha }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: true
+      - uses: sigstore/cosign-installer@v3.7.0
+        with: {cosign-release: "${{ env.COSIGN_VERSION }}"}
+      # signing needs a pushed digest: main only. PRs stop after the gates above.
+      - name: Push, sign, attest, verify
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMAGE:${GITHUB_SHA}"
+          ref="$IMAGE@$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:${GITHUB_SHA}" | sed 's/.*@//')"
+          cosign sign --yes "$ref"
+          cosign attest --yes --type spdxjson --predicate sbom.spdx.json "$ref"
+          id="https://github.com/${{ github.repository }}/.github/workflows/supply-chain.yml@${{ github.ref }}"
+          iss=https://token.actions.githubusercontent.com
+          cosign verify --certificate-identity "$id" --certificate-oidc-issuer "$iss" "$ref"
+          cosign verify-attestation --type spdxjson --certificate-identity "$id" --certificate-oidc-issuer "$iss" "$ref" >/dev/null
