@@ -5,15 +5,14 @@
     python -m tools.fab_pilot.run_pilot confirm --file excursion.json --user NAME \
         (--rank N | --reject)
 
-`analyze` only reads DIR and writes the report (refuses to overwrite one). The excursion stays
-`hypotheses_ready` until `confirm` is run by a named human. Baseline wafers (the first
-`--baseline-n` by time) are assumed in control. They are screened automatically; if the screen
-finds anything, `analyze` refuses unless a named human passes `--baseline-vetted-by`. A clean screen
-is still recorded as pending human vetting: confirm the window against partner knowledge.
+`analyze` only reads DIR and writes the report (refuses to overwrite one). The excursion stays `hypotheses_ready` until 
+`confirm` is run by a named human. Baseline wafers (the first `--baseline-n` by time) are assumed in control. They are 
+screened automatically; if the screen finds anything, `analyze` refuses unless a named human passes `--baseline-vetted-by`.
+A clean screen is still recorded as pending human vetting: confirm the window against partner knowledge.
 
-`--persist` also stores the excursion in the `excursion` table (connects as wl_app via
-WL_APP_PG_URL, RLS enforced) and needs `--agreement-ref`, the id of the signed data agreement
-(see docs/legal/partner-data-agreement.md). `confirm --persist` needs `--tenant-id`.
+`--persist` also stores the excursion in the `excursion` table (connects as wl_app via WL_APP_PG_URL, RLS enforced). 
+`analyze` always needs `--agreement-ref`, the id of the signed data agreement (see docs/legal/partner-data-agreement.md); 
+placeholders such as TBD are refused. `confirm --persist` needs `--tenant-id`.
 """
 
 import argparse
@@ -29,6 +28,14 @@ from fab_ingest import MemorySink
 from fab_ingest.partner import PartnerConfig, ingest_partner_dir
 
 from tools.fab_pilot import persist
+
+_PLACEHOLDER_REFS = {"tbd", "todo", "none", "null", "n/a", "na", "pending", "unsigned", "xxx", "-"}
+
+
+def valid_agreement_ref(ref: str | None) -> bool:
+    """True for a real-looking agreement id: non-blank and not a placeholder like TBD."""
+    r = (ref or "").strip()
+    return bool(r) and r.lower() not in _PLACEHOLDER_REFS
 
 
 def analyze(
@@ -151,7 +158,8 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--baseline-n", type=int, default=50)
     a.add_argument("--baseline-vetted-by", help="name of the human who vetted the baseline window")
     a.add_argument("--out", type=Path, default=Path("excursion.json"))
-    a.add_argument("--agreement-ref", help="id of the signed partner data agreement")
+    a.add_argument("--agreement-ref", required=True,
+                   help="id of the signed partner data agreement (required; no placeholders)")
     a.add_argument("--persist", action="store_true", help="also write the excursion to Postgres")
     c = sub.add_parser("confirm")
     c.add_argument("--file", type=Path, required=True)
@@ -164,8 +172,9 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     audit = audit_from_env()  # WL_AUDIT_PATH / WL_AUDIT_HMAC_KEY; WL_AUDIT_REQUIRED=1 insists
 
-    if args.persist and args.cmd == "analyze" and not (args.agreement_ref or "").strip():
-        ap.error("--persist needs --agreement-ref (no database writes without a data agreement)")
+    if args.cmd == "analyze" and not valid_agreement_ref(args.agreement_ref):
+        ap.error("--agreement-ref must be the id of the signed data agreement, not blank or a "
+                 "placeholder (no partner data is analyzed without one)")
     if args.persist and args.cmd == "confirm" and args.tenant_id is None:
         ap.error("--persist needs --tenant-id")
 
