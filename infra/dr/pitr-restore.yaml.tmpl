@@ -1,0 +1,24 @@
+# PITR drill: restore the `pg` backups into a throwaway cluster `pg-restore` at a past instant.
+# Render with: sed "s/__TARGET_TIME__/2026-12-13 10:15:00+00/" infra/dr/pitr-restore.yaml.tmpl | kubectl apply -f -
+# Delete the cluster after the drill. Never point applications at it.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata: {name: pg-restore, namespace: wl-data}
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.4
+  storage: {size: 5Gi}
+  bootstrap:
+    recovery:
+      source: pg
+      recoveryTarget:
+        targetTime: "__TARGET_TIME__"
+  externalClusters:
+    - name: pg
+      barmanObjectStore:
+        destinationPath: s3://waferloop-pg-wal/
+        endpointURL: http://seaweedfs-s3:8333
+        s3Credentials:
+          accessKeyId: {name: s3-credentials, key: AWS_ACCESS_KEY_ID}
+          secretAccessKey: {name: s3-credentials, key: AWS_SECRET_ACCESS_KEY}
+        wal: {maxParallel: 4}
