@@ -24,6 +24,12 @@ spec:
         - name: qdrant
           image: qdrant/qdrant:v1.12.4
           ports: [{name: http, containerPort: 6333}, {name: grpc, containerPort: 6334}]
+          # Instance api key + JWT RBAC: per-tenant tokens carry a per-collection `access` claim
+          # (tools/tenancy/live.py proves a tenant token is refused on another collection).
+          envFrom:
+            - secretRef: {name: qdrant-credentials}
+          env:
+            - {name: QDRANT__SERVICE__JWT_RBAC, value: "true"}
           readinessProbe:
             httpGet: {path: /readyz, port: 6333}
             periodSeconds: 5
