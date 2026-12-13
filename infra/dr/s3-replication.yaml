@@ -1,0 +1,44 @@
+# Off-site object replication: copies every bucket to the DR S3 endpoint every 10 minutes.
+# `rclone copy` never deletes at the destination, so a bad delete or ransomware on the primary does not propagate.
+# Secret `s3-dr-credentials` (keys DR_S3_ENDPOINT, DR_ACCESS_KEY_ID, DR_SECRET_ACCESS_KEY) is created out of band.
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: s3-dr-replicate, namespace: wl-data}
+spec:
+  schedule: "*/10 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 540  # a run must end before the next one is due
+      template:
+        spec:
+          enableServiceLinks: false
+          restartPolicy: Never
+          containers:
+            - name: rclone
+              image: rclone/rclone:1.67.0
+              env:
+                - {name: RCLONE_CONFIG_SRC_TYPE, value: s3}
+                - {name: RCLONE_CONFIG_SRC_PROVIDER, value: Other}
+                - {name: RCLONE_CONFIG_SRC_ENDPOINT, value: "http://seaweedfs-s3:8333"}
+                - {name: RCLONE_CONFIG_SRC_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: s3-credentials, key: AWS_ACCESS_KEY_ID}}}
+                - {name: RCLONE_CONFIG_SRC_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: s3-credentials, key: AWS_SECRET_ACCESS_KEY}}}
+                - {name: RCLONE_CONFIG_DST_TYPE, value: s3}
+                - {name: RCLONE_CONFIG_DST_PROVIDER, value: Other}
+                - {name: RCLONE_CONFIG_DST_ENDPOINT, valueFrom: {secretKeyRef: {name: s3-dr-credentials, key: DR_S3_ENDPOINT}}}
+                - {name: RCLONE_CONFIG_DST_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: s3-dr-credentials, key: DR_ACCESS_KEY_ID}}}
+                - {name: RCLONE_CONFIG_DST_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: s3-dr-credentials, key: DR_SECRET_ACCESS_KEY}}}
+              command: [/bin/sh, -c]
+              args:
+                - |
+                  set -eu
+                  for b in waferloop-artifacts waferloop-logs waferloop-pg-wal; do
+                    rclone copy "src:$b" "dst:$b" --checksum --transfers 8 --fast-list
+                  done
+              resources:
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {memory: 512Mi}
