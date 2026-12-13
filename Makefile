@@ -150,6 +150,16 @@ tenant-render:
 	python -m tools.tenancy.provision $(TENANT) --out build/tenants/$(TENANT)
 infra-validate:
 	$(KUSTOMIZE) infra/k3s | kubeconform -strict -summary -kubernetes-version 1.30.0
+# Production DR overlay (CloudNativePG + off-site S3 copy). kubeconform has no CNPG schemas, so those CRs are skipped.
+dr-validate:
+	$(KUSTOMIZE) infra/dr | kubeconform -strict -ignore-missing-schemas -summary -kubernetes-version 1.30.0
+# Logical restore drill against the decided RTO (infra/dr/targets.json). Report is never overwritten.
+dr-drill:
+	@test -n "$(SRC_DSN)" -a -n "$(ADMIN_DSN)" || { echo "usage: make dr-drill SRC_DSN=... ADMIN_DSN=postgresql://user@host/postgres" >&2; exit 2; }
+	@mkdir -p dr
+	python -m tools.dr.restore_drill --source-dsn "$(SRC_DSN)" --admin-dsn "$(ADMIN_DSN)" \
+	  --rto-min $$(python -c "import json; print(json.load(open('infra/dr/targets.json'))['rto_min'])") \
+	  --report dr/$$(date +%F).json
 infra-apply: require-dev-context
 	@# a Job's pod template cannot be changed in place; the bootstrap is idempotent, so recreate it
 	kubectl -n wl-identity delete job/openfga-bootstrap --ignore-not-found
