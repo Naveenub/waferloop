@@ -25,23 +25,6 @@ class MemorySink:
         self.topics[topic].append(record)
 
 
-class KafkaSink:
-    """JSON over Kafka for P3. Avro/Protobuf + Apicurio is the P5 target (kafka_topics.yaml)."""
-
-    def __init__(self, bootstrap: str):
-        from confluent_kafka import Producer  # type: ignore[import-not-found]
-
-        self._p = Producer({"bootstrap.servers": bootstrap, "enable.idempotence": True})
-
-    def publish(self, topic: str, record: dict) -> None:
-        import json
-
-        self._p.produce(topic, json.dumps(record).encode())
-
-    def flush(self) -> None:
-        self._p.flush()
-
-
 @dataclass
 class IngestResult:
     published: dict[str, int] = field(default_factory=dict)
