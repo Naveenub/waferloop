@@ -1,9 +1,8 @@
 """RBAC: Keycloak (OIDC) identity + roles, OpenFGA for per-resource permissions (README: Identity).
 
-`verify_token` checks signature, issuer, audience and expiry of a Keycloak access token (needs the
-`auth` extra). `authorize` is default deny: the role must grant the permission, the tenant claim
-must match the resource's tenant, and for resource-level checks OpenFGA must also say yes. Any
-OpenFGA error, timeout or non-boolean answer denies.
+`verify_token` checks signature, issuer, audience and expiry of a Keycloak access token (needs the `auth` extra). 
+`authorize` is default deny: the role must grant the permission, the tenant claim must match the resource's tenant, and 
+for resource-level checks OpenFGA must also say yes. Any OpenFGA error, timeout or non-boolean answer denies.
 """
 
 from __future__ import annotations
@@ -14,6 +13,8 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from audit_events import Audit, data_access
+
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "viewer": frozenset({"design:read", "fab:read"}),
     "engineer": frozenset({"design:read", "design:run", "fab:read", "fab:analyze"}),
@@ -23,8 +24,8 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
 }
 
 
-# Characters OpenFGA treats as syntax (`#` userset, `:` type separator, `*` wildcard) or whitespace
-# must never reach a tuple key through a token claim or a caller-supplied resource id.
+# Characters OpenFGA treats as syntax (`#` userset, `:` type separator, `*` wildcard) or whitespace must never reach a 
+# tuple key through a token claim or a caller-supplied resource id.
 _FGA_ID = re.compile(r"[A-Za-z0-9_.@-]{1,128}")
 _FGA_OBJECT = re.compile(r"[a-z_]{1,64}:[A-Za-z0-9_.@-]{1,128}")
 
@@ -40,8 +41,8 @@ def verify_token(token: str, key, issuer: str, audience: str) -> Principal:
     """Raise on any failure. `key` is a PEM public key or a jwt.PyJWK from the realm's JWKS."""
     import jwt  # PyJWT
 
-    # PyJWT skips the issuer check when issuer is None and fails on audience=None only by accident:
-    # an unset config value must never weaken verification.
+    # PyJWT skips the issuer check when issuer is None and fails on audience=None only by accident: an unset config value 
+    # must never weaken verification.
     if not issuer or not audience:
         raise ValueError("issuer and audience must be configured")
     claims = jwt.decode(
@@ -100,6 +101,30 @@ class OpenFga:
         return isinstance(r, dict) and r.get("allowed") is True
 
 
+def _decide(
+    p: Principal,
+    permission: str,
+    resource_tenant: str,
+    resource: str | None,
+    relation: str | None,
+    fga: OpenFga | None,
+) -> tuple[bool, str]:
+    """(allowed, reason). The reason is a fixed code that goes to the audit log."""
+    if p.tenant_id != resource_tenant:
+        return False, "tenant_mismatch"
+    if not any(permission in ROLE_PERMISSIONS.get(r, frozenset()) for r in p.roles):
+        return False, "no_permission"
+    if resource is None:
+        return True, "role"
+    if fga is None or relation is None:
+        return False, "fga_not_configured"  # a resource check was asked for but cannot be made
+    if not _FGA_OBJECT.fullmatch(resource) or not _FGA_ID.fullmatch(p.sub):
+        return False, "bad_identifier"
+    if not fga.check(f"user:{p.sub}", relation, resource):
+        return False, "fga_denied"
+    return True, "fga"
+
+
 def authorize(
     p: Principal,
     permission: str,
@@ -108,16 +133,29 @@ def authorize(
     resource: str | None = None,
     relation: str | None = None,
     fga: OpenFga | None = None,
+    audit: Audit | None = None,
 ) -> bool:
-    """`resource`+`relation` (e.g. project:p1, can_edit) additionally require an OpenFGA grant."""
-    if p.tenant_id != resource_tenant:
-        return False
-    if not any(permission in ROLE_PERMISSIONS.get(r, frozenset()) for r in p.roles):
-        return False
-    if resource is None:
-        return True
-    if fga is None or relation is None:
-        return False  # a resource check was asked for but cannot be made: deny
-    if not _FGA_OBJECT.fullmatch(resource) or not _FGA_ID.fullmatch(p.sub):
-        return False
-    return fga.check(f"user:{p.sub}", relation, resource)
+    """`resource`+`relation` (e.g. project:p1, can_edit) additionally require an OpenFGA grant.
+
+    With `audit` every decision, allow or deny, is recorded as a data-access event (ids and the permission name only). If 
+    the record cannot be written the answer is False: no audit record, no access."""
+    ok, why = _decide(p, permission, resource_tenant, resource, relation, fga)
+    if audit is not None:
+        try:
+            data_access(
+                audit,
+                actor=f"user:{p.sub}",
+                operation="authorize",
+                resource=resource or f"tenant:{resource_tenant}",
+                outcome="allow" if ok else "deny",
+                tenant_id=resource_tenant,
+                detail={
+                    "permission": permission,
+                    "relation": relation,
+                    "reason": why,
+                    "principal_tenant": p.tenant_id,
+                },
+            )
+        except Exception:  # noqa: BLE001 - fail closed
+            return False
+    return ok
