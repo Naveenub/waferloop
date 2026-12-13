@@ -1,0 +1,137 @@
+# PRODUCTION OpenBao: 3-node Raft, TLS required, Shamir seal (or swap the seal stanza for a KMS/transit auto-unseal).
+# Not part of infra/k3s (that overlay keeps the dev-mode pod). Not yet applied to any cluster; see docs/ga/secrets.md.
+# TLS secret `openbao-tls` (tls.crt, tls.key, ca.crt) comes from cert-manager; it is never rendered here.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: openbao-config, namespace: wl-identity}
+data:
+  config.hcl: |
+    ui            = false
+    disable_mlock = true
+    cluster_name  = "waferloop"
+    listener "tcp" {
+      address         = "0.0.0.0:8200"
+      cluster_address = "0.0.0.0:8201"
+      tls_cert_file   = "/tls/tls.crt"
+      tls_key_file    = "/tls/tls.key"
+      tls_client_ca_file = "/tls/ca.crt"
+      tls_min_version = "tls12"
+    }
+    storage "raft" {
+      path = "/openbao/data"
+      retry_join {
+        leader_api_addr         = "https://openbao-0.openbao-internal:8200"
+        leader_ca_cert_file     = "/tls/ca.crt"
+      }
+      retry_join {
+        leader_api_addr         = "https://openbao-1.openbao-internal:8200"
+        leader_ca_cert_file     = "/tls/ca.crt"
+      }
+      retry_join {
+        leader_api_addr         = "https://openbao-2.openbao-internal:8200"
+        leader_ca_cert_file     = "/tls/ca.crt"
+      }
+    }
+    api_addr     = "https://$(HOSTNAME).openbao-internal:8200"
+    cluster_addr = "https://$(HOSTNAME).openbao-internal:8201"
+---
+apiVersion: v1
+kind: Service
+metadata: {name: openbao-internal, namespace: wl-identity}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector: {app: openbao}
+  ports: [{name: https, port: 8200}, {name: cluster, port: 8201}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: openbao, namespace: wl-identity}
+spec:
+  selector: {app: openbao}
+  ports: [{name: https, port: 8200}]
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: openbao, namespace: wl-identity}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app: openbao}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: openbao, namespace: wl-identity}
+spec:
+  podSelector:
+    matchLabels: {app: openbao}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: openbao}}}]
+      ports: [{port: 8201}, {port: 8200}]
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: wl-identity}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: wl-data}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: external-secrets}}
+      ports: [{port: 8200}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: openbao, namespace: wl-identity}
+spec:
+  serviceName: openbao-internal
+  replicas: 3
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels: {app: openbao}
+  template:
+    metadata:
+      labels: {app: openbao}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext: {runAsNonRoot: true, runAsUser: 100, runAsGroup: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector: {matchLabels: {app: openbao}}
+      containers:
+        - name: openbao
+          image: openbao/openbao:2.1.0
+          args: [server, -config=/openbao/config/config.hcl]
+          env:
+            - name: HOSTNAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - {name: BAO_ADDR, value: "https://127.0.0.1:8200"}
+            - {name: BAO_CACERT, value: /tls/ca.crt}
+          ports: [{name: https, containerPort: 8200}, {name: cluster, containerPort: 8201}]
+          # 200 while sealed or standby too: readiness only says "reachable"; sealed state is the init runbook's check
+          readinessProbe:
+            httpGet: {path: "/v1/sys/health?standbyok=true&sealedcode=200&uninitcode=200", port: 8200, scheme: HTTPS}
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /openbao/data}
+            - {name: config, mountPath: /openbao/config, readOnly: true}
+            - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+      volumes:
+        - name: config
+          configMap: {name: openbao-config}
+        - name: tls
+          secret: {secretName: openbao-tls}
+        - name: tmp
+          emptyDir: {medium: Memory, sizeLimit: 16Mi}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 10Gi}}
