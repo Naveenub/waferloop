@@ -66,3 +66,9 @@ spec:
                 aws --endpoint-url http://seaweedfs-s3:8333 s3api head-bucket --bucket "$b" 2>/dev/null \
                   || aws --endpoint-url http://seaweedfs-s3:8333 s3 mb "s3://$b" || exit 1
               done
+              # Object Lock can only be switched on when a bucket is created (audit log copies and
+              # anchors, infra/k3s/audit.yaml). audit_ship refuses a bucket that does not report it.
+              b=waferloop-audit
+              aws --endpoint-url http://seaweedfs-s3:8333 s3api head-bucket --bucket "$b" 2>/dev/null \
+                || aws --endpoint-url http://seaweedfs-s3:8333 s3api create-bucket --bucket "$b" \
+                  --object-lock-enabled-for-bucket || exit 1
