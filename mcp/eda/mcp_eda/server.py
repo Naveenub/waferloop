@@ -1,15 +1,16 @@
 """MCP server entrypoint (requires the `mcp` extra). Wires dispatch to FlowBackend.
 
-Default deny: the server starts only with a pinned caller identity (`WL_MCP_AGENT`) and authorizes
-each call against `agents.policy` (tool allow-list plus per-run call caps) and, when `WL_OPA_URL`
-is set, OPA (`mcp_eda.opa`; `WL_OPA_REQUIRED=1` refuses to start without it). The `agent` field in a
-request body is never trusted: a request naming any other agent is refused.
+Default deny: the server starts only with a pinned caller identity (`WL_MCP_AGENT`) and authorizes each call against 
+`agents.policy` (tool allow-list plus per-run call caps) and, when `WL_OPA_URL` is set, OPA (`mcp_eda.opa`; 
+`WL_OPA_REQUIRED=1` refuses to start without it). The `agent` field in a request body is never trusted: a request naming any 
+other agent is refused. Host paths in a request must lie under `WL_MCP_PATH_ROOTS` (os.pathsep separated); unset means the 
+server does not start.
 """
 
 import os
 
 from adapters.open.analog import AnalogBackend
-from mcp_eda.tools import TOOL_SCHEMAS, dispatch  # noqa: F401
+from mcp_eda.tools import TOOL_SCHEMAS, dispatch, guard_from_env  # noqa: F401
 
 AGENT_ENV = "WL_MCP_AGENT"
 
@@ -30,12 +31,13 @@ def main() -> None:
     if not agent:
         raise RuntimeError(f"{AGENT_ENV} is not set; refusing to start without a caller identity")
     authorize = make_authorizer(agent)
+    guard = guard_from_env()  # raises before the server opens when WL_MCP_PATH_ROOTS is unset
     app = FastMCP("waferloop-eda")
     backend = AnalogBackend()
 
     @app.tool()
     def run_stage(agent: str, tool: str, args: dict) -> dict:
-        return dispatch(backend, agent, tool, args, authorize=authorize).model_dump()
+        return dispatch(backend, agent, tool, args, authorize=authorize, guard=guard).model_dump()
 
     app.run()
 
