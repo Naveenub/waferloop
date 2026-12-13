@@ -84,3 +84,24 @@ async def _e2e():
             first = await wf.submit(env.client, req)
             again = await wf.submit(env.client, req)  # same key: attaches, does not rerun
     return first, again
+
+
+def test_flow_runs_counted_per_pdk_and_status(tmp_path, monkeypatch):
+    pytest.importorskip("prometheus_client")
+    from tools.obs.metrics import FLOW_RUNS
+
+    def n(pdk, status):
+        return FLOW_RUNS.labels(pdk, status)._value.get()  # noqa: SLF001
+
+    ok0, bad0 = n("sky130", "success"), n("gf180", "failure")
+    _patch(monkeypatch, FakeRunner(tmp_path))
+    wf._run_block(wf.BlockRequest({"name": "alu"}, "sky130", "k1"))
+    assert n("sky130", "success") == ok0 + 1
+
+    class Failing(FakeRunner):
+        def run(self, block, pdk):
+            return BlockResult(name=block["name"], pdk=pdk, flow_ok=False)
+
+    _patch(monkeypatch, Failing(tmp_path))
+    wf._run_block(wf.BlockRequest({"name": "alu"}, "gf180", "k2"))
+    assert n("gf180", "failure") == bad0 + 1
