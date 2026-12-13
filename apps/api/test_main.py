@@ -32,3 +32,23 @@ def test_unknown_checklist_404():
 def test_index_served():
     r = client.get("/")
     assert r.status_code == 200 and "<title>waferloop</title>" in r.text
+
+
+def test_pentest_security_headers_on_every_response():
+    """PT-11."""
+    for path in ("/", "/healthz", "/v1/pdks", "/v1/checklists/p99"):
+        h = client.get(path).headers
+        assert h["x-content-type-options"] == "nosniff" and h["x-frame-options"] == "DENY"
+        assert "frame-ancestors 'none'" in h["content-security-policy"]
+        assert "default-src 'none'" in h["content-security-policy"]
+    assert client.get("/v1/pdks").headers["cache-control"] == "no-store"
+
+
+def test_pentest_metrics_token_when_configured(monkeypatch):
+    """PT-11: unset = open (dev); set = bearer required, compared in constant time."""
+    assert client.get("/metrics").status_code == 200
+    monkeypatch.setenv("WL_METRICS_TOKEN", "s3cret")
+    for auth in (None, "", "Bearer", "Bearer wrong", "s3cret", "bearer s3cret", "Bearer s3cret "):
+        r = client.get("/metrics", headers={"Authorization": auth} if auth is not None else {})
+        assert r.status_code == 401, auth
+    assert client.get("/metrics", headers={"Authorization": "Bearer s3cret"}).status_code == 200
