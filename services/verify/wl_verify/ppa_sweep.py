@@ -114,7 +114,8 @@ def sweep(
     `synth_cfg` is merged under the per-point synthesis cfg (pdk, include_dirs, defines, frontend),
     so a block that needs them synthesizes the same way here as it did in the design graph. The
     clock period always comes from the grid point.
-    """    start = clock()
+    """
+    start = clock()
     netlists: dict[float, StageResult] = {}
     seen: set[str] = set()
     rows: list[dict[str, Any]] = []
