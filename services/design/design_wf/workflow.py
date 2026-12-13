@@ -51,17 +51,27 @@ def _run_block(req: BlockRequest) -> dict:
 
     if not _KEY.match(req.run_key):
         raise ApplicationError("bad run_key", non_retryable=True)
+    from tools.obs.metrics import FLOW_RUNS
+  
     runner = default_runner()
     runner.work_root = Path(runner.work_root) / req.run_key
     runner.work_root.mkdir(parents=True, exist_ok=True)
     try:
-        return asdict(runner.run(req.block, req.pdk))
+        res = runner.run(req.block, req.pdk)
+        # Completed runs only: an infra error is retried by Temporal and counted once it finishes.
+        FLOW_RUNS.labels(res.pdk, "success" if res.flow_ok else "failure").inc()
+        return asdict(res)
     except (KeyError, ValueError) as e:  # malformed block or unknown pdk: retrying cannot help
         raise ApplicationError(f"bad request: {e}", non_retryable=True) from e
 
 
 @activity.defn
 async def run_block(req: BlockRequest) -> dict:
+    from tools.obs.metrics import observe_workflow_start
+
+    info = activity.info()
+    if info.attempt == 1:  # a retry's wait is backoff, not start latency
+        observe_workflow_start(info.scheduled_time, info.started_time)  
     task = asyncio.create_task(asyncio.to_thread(_run_block, req))
     while not task.done():
         activity.heartbeat()
@@ -104,6 +114,9 @@ async def submit(client: Client, req: BlockRequest) -> dict:
 
 
 async def serve(client: Client) -> None:
+    from tools.obs.metrics import serve_from_env
+
+    serve_from_env()
     await Worker(
         client, task_queue=TASK_QUEUE, workflows=[DesignBlockWorkflow], activities=[run_block]
     ).run()
