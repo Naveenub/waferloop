@@ -67,5 +67,22 @@ Exit: pen test closed, DR drill passed, air-gapped install in under 1 day. **Not
 - [ ] Pen test: two internal code-level passes done and fixed, see `docs/pentest-findings.md` (PT-01 to PT-12, each with a     regression test; record in `docs/pentest-register.json`, `make pentest-retest` re-runs them and `make pentest-check`         validates the record). The second pass found and fixed PT-10 (High): the EDA MCP copied any host path a request named; the   server now needs `WL_MCP_PATH_ROOTS`. **Not closed:** no external tester has been engaged and nothing has run against        staging. To close: engage a tester under `docs/pentest-scope.md`, fill `engagement` in the register (tester, window,         written authorization), add each finding with `"source": "external"`, fix, retest, record the report sha256 and              `closed_on`, then `make pentest-ga` must pass and this line can be ticked. Still untested (needs a real host): live          Keycloak/OpenFGA/OPA behaviour, cross-tenant access on a cluster, gVisor/Kata escape, audit-log tail truncation,
   `runtime-  escape-review.md` findings 6-9.
 - [x] Multi-tenant provisioning rendered and unit-tested (`tools/tenancy/provision.py`): namespace `wl-t-<slug>` (Pod          Security `restricted`), default-deny network policy with DNS, same-namespace and data-plane allows only,                     ResourceQuota/LimitRange (compute, PVC and ephemeral disk), no-token service account, bucket-scoped S3 identity, Qdrant      collection and JWT claim, OpenBao key paths.
-- [ ] Multi-tenant, still open: apply to a real cluster and prove a CNI that enforces NetworkPolicy blocks tenant A ->         tenant B; load the identity into SeaweedFS and show tenant A cannot list or read tenant B's bucket; run Qdrant with          `service.jwt_rbac` and show a tenant token is refused on another collection; create the OpenBao transit keys and set SSE     on the buckets (nothing creates them yet); external-secrets wiring; a Qdrant-per-tenant option if JWT scoping is not         enough.
+- [x] Multi-tenant apply and proof written and unit-tested against fakes (`tools/tenancy/live.py`, `make tenant-apply
+  TENANT=<slug>`, `make tenant-prove A=<slug> B=<slug>`): `apply` merges the tenant S3 identity into SeaweedFS, creates the
+  buckets, sets default SSE-KMS with the tenant's key id and reads it back (a server that does not report it fails the
+  job), and in OpenBao creates the transit key `wl-tenant-<slug>` (encrypt/decrypt round trip) and the credential paths.
+  `prove` attacks B from A: network (own namespace and data plane must work; other tenant and API server must not),
+  SeaweedFS (own bucket read/write/list/SSE ok; B's read, write, list, head, delete denied; B's bucket not listed; admin
+  checks B's canary intact and no intruder object) and Qdrant (A's JWT works on its collection; B's read, scroll, write,
+  delete 403; no token and forged token refused; B's collection not listed; admin checks B's data untouched). A check
+  that prints nothing counts as failed. Qdrant now runs with `service.jwt_rbac` and an api key (`qdrant-credentials`);
+  clients pass `WL_QDRANT_API_KEY`. `infra/k3s/openbao.yaml` is OpenBao in dev mode (in memory).
+- [ ] Multi-tenant, still open: **none of the above has run on a cluster** (no kubectl/k3d in the build sandbox). Run
+  `make cluster-up infra-apply`, `make tenant-apply TENANT=acme`, `... TENANT=globex`, `make tenant-prove A=acme B=globex`
+  and paste the output here, then tick. Known risks the run will settle: SeaweedFS 3.80 may not implement
+  `put-bucket-encryption`/SSE-KMS or an OpenBao KMS provider (then `apply` fails on `encryption-*` and the image needs
+  bumping or the buckets need SSE-S3/CSE); k3s must enforce NetworkPolicy (kube-router does); Qdrant may list or refuse
+  `GET /collections` differently for a collection-scoped JWT; `make infra-apply` overwrites `s3-credentials`, dropping
+  tenant identities (rerun `tenant-apply`); OpenBao image tag 2.1.0 was not pulled. Not done: OpenBao policies/auth per
+  tenant, production OpenBao (sealed, persistent), external-secrets wiring, a Qdrant-per-tenant option.
 - [ ] GA docs.
