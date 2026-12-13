@@ -1,0 +1,153 @@
+# Audit log shipping, anchoring and verification (P5). Code: data/audit_ship.py.
+#
+#   audit-ship    every 5 min  copy new records to Postgres (audit_event) and the object-lock bucket
+#   audit-anchor  hourly       ship, then write an anchor (seq + hash) to the object-lock bucket
+#   audit-verify  daily        re-check both copies and the writers' file against every anchor
+#
+# A failed run is the signal (failedJobsHistoryLimit keeps them); alert routing is not wired yet. The jobs mount the 
+# writers' log volume READ-ONLY and never hold a writer credential. Writers (MCP fab/eda, fab_pilot) must mount the same 
+# `audit-log` claim read-write at the same path and run as UID 10001; no MCP Deployment exists in this tree yet, so nothing 
+# writes to it until one does. The claim is ReadWriteOnce: on a multi-node cluster use a ReadWriteMany class or co-schedule.
+# Settings: secret `audit-credentials` (dev values in secrets-dev.yaml; production uses OpenBao). The image is built by 
+# `make audit-image` (images/audit-ship.Dockerfile).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: audit-log, namespace: wl-data}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: audit-ship, namespace: wl-data}
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 10  # a failed run is the alert: keep them visible
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 240
+      template:
+        spec:
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: audit
+              image: waferloop/audit-ship:0.0.1
+              imagePullPolicy: IfNotPresent
+              args: [ship]
+              envFrom:
+                - secretRef: {name: audit-credentials}
+                - secretRef: {name: s3-credentials}
+              env:
+                - {name: WL_AUDIT_PATH, value: /var/lib/waferloop/audit/audit.jsonl}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {memory: 256Mi}
+              volumeMounts:
+                - {name: audit-log, mountPath: /var/lib/waferloop/audit, readOnly: true}
+          volumes:
+            - name: audit-log
+              persistentVolumeClaim: {claimName: audit-log, readOnly: true}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: audit-anchor, namespace: wl-data}
+spec:
+  schedule: "2 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 10  # a failed run is the alert: keep them visible
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      template:
+        spec:
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: audit
+              image: waferloop/audit-ship:0.0.1
+              imagePullPolicy: IfNotPresent
+              args: [anchor]
+              envFrom:
+                - secretRef: {name: audit-credentials}
+                - secretRef: {name: s3-credentials}
+              env:
+                - {name: WL_AUDIT_PATH, value: /var/lib/waferloop/audit/audit.jsonl}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {memory: 256Mi}
+              volumeMounts:
+                - {name: audit-log, mountPath: /var/lib/waferloop/audit, readOnly: true}
+          volumes:
+            - name: audit-log
+              persistentVolumeClaim: {claimName: audit-log, readOnly: true}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: audit-verify, namespace: wl-data}
+spec:
+  schedule: "30 3 * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 10  # a failed run is the alert: keep them visible
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      template:
+        spec:
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: audit
+              image: waferloop/audit-ship:0.0.1
+              imagePullPolicy: IfNotPresent
+              args: [verify]
+              envFrom:
+                - secretRef: {name: audit-credentials}
+                - secretRef: {name: s3-credentials}
+              env:
+                - {name: WL_AUDIT_PATH, value: /var/lib/waferloop/audit/audit.jsonl}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {memory: 256Mi}
+              volumeMounts:
+                - {name: audit-log, mountPath: /var/lib/waferloop/audit, readOnly: true}
+          volumes:
+            - name: audit-log
+              persistentVolumeClaim: {claimName: audit-log, readOnly: true}
