@@ -1,0 +1,37 @@
+# DEV ONLY. OpenBao in dev mode: in memory, auto-unsealed, root token from secret `openbao-dev`.
+# Keys and secrets are lost when the pod restarts; `make tenant-apply` recreates a tenant's. A real
+# environment runs a sealed, persistent cluster with per-tenant policies and external-secrets.
+apiVersion: v1
+kind: Service
+metadata: {name: openbao, namespace: wl-identity}
+spec:
+  selector: {app: openbao}
+  ports: [{name: http, port: 8200}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: openbao, namespace: wl-identity}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: openbao}
+  template:
+    metadata:
+      labels: {app: openbao}
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: openbao
+          image: openbao/openbao:2.1.0
+          args: [server, -dev]
+          env:
+            - {name: BAO_DEV_LISTEN_ADDRESS, value: "0.0.0.0:8200"}
+            - name: BAO_DEV_ROOT_TOKEN_ID
+              valueFrom: {secretKeyRef: {name: openbao-dev, key: token}}
+          ports: [{name: http, containerPort: 8200}]
+          readinessProbe:
+            httpGet: {path: /v1/sys/health, port: 8200}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
