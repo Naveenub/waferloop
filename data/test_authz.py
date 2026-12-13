@@ -113,3 +113,15 @@ def test_pentest_openfga_tuple_injection_is_refused():
                          resource="project:p1", **kw)  # fmt: skip
     assert not seen
     assert authorize(p, "design:run", resource="project:p1", **kw) and len(seen) == 1
+
+
+def test_pentest_tenant_claim_must_be_a_plain_identifier():
+    """PT-12: tenant_id flows into audit records and tenant comparisons; refuse odd shapes and role floods."""
+    k, pub = _key()
+    for tenant in ("t1#x", "t1 ", "a:b", "*", "", "x" * 129, "t\n1"):
+        with pytest.raises(ValueError):
+            verify_token(_tok(k, tenant_id=tenant), pub, ISS, AUD)
+    roles = {"roles": ["engineer"] * 65}
+    with pytest.raises(ValueError):
+        verify_token(_tok(k, realm_access=roles), pub, ISS, AUD)
+    assert verify_token(_tok(k, tenant_id="acme-1.eu"), pub, ISS, AUD).tenant_id == "acme-1.eu"
