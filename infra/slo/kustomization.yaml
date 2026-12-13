@@ -1,0 +1,10 @@
+# Mounts the SLO rules into Prometheus (infra/k3s/observability.yaml mounts cm/prometheus-rules at
+# /etc/prometheus-rules). Restart deploy/prometheus after changing the rules.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: wl-obs
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: prometheus-rules
+    files: [rules.yml=prometheus-rules.yaml]
