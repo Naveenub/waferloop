@@ -1,8 +1,6 @@
 # Partner data agreement: terms to settle before real data (P6)
 
-Template only. These are business and legal decisions, not made in this repo. Fill in, have the
-partner sign, then pass the agreement id as `--agreement-ref` (recorded in the report; required
-for `--persist`).
+Template only. These are business and legal decisions, not made in this repo. Fill in, have the partner sign, then pass the agreement id as `--agreement-ref` (recorded in the report; `analyze` refuses to run without it).
 
 | Term | Decision | Enforced in code |
 |---|---|---|
