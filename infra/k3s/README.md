@@ -1,6 +1,6 @@
 # k3s dev cluster
 
-Postgres, SeaweedFS (S3), Qdrant, Temporal, Langfuse, Prometheus, Grafana and the identity stack (Keycloak, OpenFGA, OPA, Apicurio) on k3s (via k3d). Dev only: credentials in `secrets-dev.yaml` are throwaway; real environments use OpenBao.
+Postgres, SeaweedFS (S3), Qdrant, Temporal, Langfuse, Prometheus, Grafana and the identity stack (Keycloak, OpenFGA, OPA, Apicurio) on k3s (via k3d). Dev only: credentials in `secrets-dev.yaml` are throwaway; real environments use OpenBao (`../openbao`, not applied by this overlay).
 
     make cluster-up      # k3d cluster (k3s v1.30, traefik disabled)
     make infra-apply     # kubectl apply -k infra/k3s, waits for rollouts
