@@ -230,9 +230,10 @@ schema v0, 0002 `track_event.chamber`, 0003 RLS on the fab child tables, 0004 fo
   (`design`, `flow_run`, `approval`, ...) have no policies yet and are not granted to `wl_app`. The
   guard runs in `tools/fab_pilot/persist.connect`; `apps/api` has no database connection yet, so it
   does not call it.
-- **Kafka topics** (`data/kafka_topics.yaml`): `eqp.trace.raw`, `eqp.events`, `mes.track`,
-  `metrology.results`, `agent.events`, `flow.events`. Records are JSON today (`KafkaSink`); Avro or
-  Protobuf with an Apicurio schema registry is planned for P5.
+  `metrology.results`, `agent.events`, `flow.events`. All six have an Avro schema generated from a pydantic
+  model in `fab_ingest/events.py` and are published with `AvroKafkaSink` (Confluent wire format,
+  Apicurio, BACKWARD compatibility); there is no JSON sink. Tested against stubs; not run against a
+  live Kafka or Apicurio.
 
 ## Tool inventory
 
