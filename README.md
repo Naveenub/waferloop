@@ -305,7 +305,7 @@ Dev cluster (needs k3d and kubectl): `make cluster-up`, `make infra-apply`, `mak
 Fab plane: `make fab-demo`, `make fab-demo-hsms`, `make fab-eval`. The partner pilot has no make target; run it as a module:
 
     PYTHONPATH=.:data:services/fab-ingest:services/fab-analytics \
-        python -m tools.fab_pilot.run_pilot analyze --data DIR --tenant-id UUID
+        python -m tools.fab_pilot.run_pilot analyze --data DIR --tenant-id UUID --agreement-ref DA-ID
 
 ## Layout
 
