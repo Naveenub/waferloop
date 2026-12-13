@@ -56,7 +56,8 @@ def test_partner_excursion_is_root_caused_and_waits_for_human(tmp_path):
 def test_cli_confirm_records_the_human_once(tmp_path):
     d = _partner(tmp_path)
     out = tmp_path / "exc.json"
-    base = ["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out)]
+    base = ["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out),
+            "--agreement-ref", "DA-001"]
     assert main(base) == 0
     with pytest.raises(FileExistsError):
         main(base)
@@ -216,15 +217,23 @@ def test_persist_decision_needs_a_human_and_a_pending_row(tmp_path):
         persist.persist_decision(_FakeDb([1, 0]), TENANT_ID, done)
 
 
-def test_failed_db_write_leaves_file_undecided_and_persist_needs_agreement(tmp_path):
+def test_analyze_needs_a_real_agreement_ref(tmp_path):
     d = _partner(tmp_path)
     out = tmp_path / "exc.json"
     base = ["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out)]
-    with pytest.raises(SystemExit):
-        main([*base, "--persist"])  # no --agreement-ref
-    assert not out.exists()
+    for extra in ([], ["--persist"], ["--agreement-ref", " "], ["--agreement-ref", "TBD"]):
+        with pytest.raises(SystemExit):
+            main([*base, *extra])
+        assert not out.exists()
     main([*base, "--agreement-ref", "DA-001"])
     assert json.loads(out.read_text())["provenance"]["agreement_ref"] == "DA-001"
+
+
+def test_failed_db_write_leaves_file_undecided(tmp_path):
+    d = _partner(tmp_path)
+    out = tmp_path / "exc.json"
+    base = ["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out)]
+    main([*base, "--agreement-ref", "DA-001"])
     with pytest.raises(ValueError, match="already decided"):
         confirm_file(out, "j.doe", 0, _FakeDb([1, 0]), TENANT_ID)
     assert json.loads(out.read_text())["excursion"]["confirmed_by"] is None
@@ -337,7 +346,8 @@ def test_persist_decision_records_the_human_approval(tmp_path):
 def test_confirm_file_audits_without_a_database_and_leaves_the_file_if_audit_fails(tmp_path):
     d = _partner(tmp_path)
     out, audit = tmp_path / "exc.json", _audit()
-    main(["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out)])
+    main(["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out),
+          "--agreement-ref", "DA-001"])
     before = out.read_text()
     with pytest.raises(OSError):
         confirm_file(out, "j.doe", 0, audit=_broken_audit)
