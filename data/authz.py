@@ -57,8 +57,8 @@ def verify_token(token: str, key, issuer: str, audience: str) -> Principal:
     if claims.get("typ", "Bearer") != "Bearer":
         raise ValueError("not an access token")
     tenant = claims.get("tenant_id")
-    if not tenant or not isinstance(tenant, str):
-        raise ValueError("token has no string tenant_id claim")
+    if not isinstance(tenant, str) or not _FGA_ID.fullmatch(tenant):
+        raise ValueError("token tenant_id is not a plain identifier")  # PT-12
     sub = claims["sub"]
     if not isinstance(sub, str) or not _FGA_ID.fullmatch(sub):
         raise ValueError("token sub is not a plain identifier")
@@ -66,7 +66,7 @@ def verify_token(token: str, key, issuer: str, audience: str) -> Principal:
     if not isinstance(ra, dict):
         raise ValueError("malformed realm_access")
     roles = ra.get("roles", [])
-    if not isinstance(roles, list) or not all(isinstance(r, str) for r in roles):
+    if not isinstance(roles, list) or len(roles) > 64 or not all(isinstance(r, str) for r in roles):
         raise ValueError("malformed realm_access.roles")
     return Principal(sub, tenant, frozenset(roles))
 
