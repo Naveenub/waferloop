@@ -6,7 +6,28 @@ Exit: pen test closed, DR drill passed, air-gapped install in under 1 day. **Not
 - [x] OPA on the fab MCP server: `mcp/fab/policy/fab.rego` (default deny) + `mcp_fab/opa.py`. Pinned identity AND OPA must     both allow; OPA error, timeout or non-boolean denies; only argument names go to OPA. `WL_OPA_REQUIRED=1` refuses to start    without `WL_OPA_URL`. `policy/data.json` is generated from `POLICY` and a test fails on drift. `opa test` and `opa eval`     ran on OPA 1.4.2. Also fixed: `mcp_fab/policy.py` had been committed as `mcp/eda/mcp_eda/policy.py`, so `mcp_fab.server`     could not import (two tests were failing).
 - [x] OPA on the EDA MCP server and agent graphs: `mcp/eda/policy/eda.rego` (default deny, package `waferloop.eda`,            `data.json` generated from `agents.policy.ALLOWED_TOOLS`, drift test) + `mcp_eda/opa.py`. Same rules as fab: OPA error,      timeout or non-boolean denies, only argument names go to OPA, `WL_OPA_REQUIRED=1` refuses to start without `WL_OPA_URL`,     server decisions are audited. `mcp_eda.server` and `Policy.from_env()` (graphs) use it; per-run call caps stay in            `agents.policy` (OPA is stateless) and are not spent on a call OPA denies. The same OPA pod serves both packages
   (`opa-policy-eda` ConfigMap at `/policy-eda`, `infra/k3s/smoke.sh` probes it). `opa test` and `opa eval` ran on OPA 1.4.2    with both policies loaded; the cluster deployment was not run. Callers that build a `Policy()` by hand (tests) are still     local-only; production entrypoints must use `Policy.from_env()`.
-- [x] Audit log (`data/audit_log.py`): append-only, hash-chained JSONL, file lock, fsync. Detects edit, delete, reorder,       insert; tail truncation needs a saved `head()` anchor. Fab MCP decisions are logged when `WL_AUDIT_PATH` is set (names and   ids only, no argument values).
+- [x] Audit log (`data/audit_log.py`): append-only, hash-chained JSONL, file lock, fsync. Detects edit, delete, reorder,
+  insert; tail truncation needs a saved `head()` anchor. Fab and EDA MCP decisions are logged when `WL_AUDIT_PATH` is set
+  (names and ids only, no argument values).
+- [x] Audit shipping and anchors (`data/audit_ship.py`, migration `0005_audit_event`, `infra/k3s/audit.yaml`): `ship`
+  copies new records to Postgres (`audit_event`: append-only by trigger, the database re-checks `seq`/`prev` on every
+  insert, only the `wl_audit` role can insert/select) and to an S3 bucket with Object Lock (one segment object per batch,
+  COMPLIANCE retention, `WL_AUDIT_RETENTION_DAYS` has no default and the bucket must report Object Lock or the job fails).
+  `ship` re-verifies the whole local chain with the HMAC key and refuses to ship when the log no longer contains what was
+  already shipped (edited, truncated, emptied, deleted or rewritten with plain sha256). `anchor` writes (seq, hash) of the
+  shipped head to the bucket, once per seq, and fails if an anchor exists with another hash. `verify` checks both copies
+  and the writers' file against every anchor. CronJobs: `audit-ship` every 5 min, `audit-anchor` hourly, `audit-verify`
+  daily. Tested: the object-lock sink against an in-memory S3 fake (boto3 itself not exercised), migration 0005 and the
+  Postgres sink on a real Postgres 16 (update, delete, truncate, gap, replay refused, also for the superuser; the
+  `wl_audit` role cannot alter the table), `kubeconform` on the manifests. Not run: the Docker image, the CronJobs, any
+  real S3.
+- [x] Approval and data-access events (`data/audit_events.py`): `approval.<kind>` needs an actor `user:<id>` (an agent
+  cannot approve) and records spec approval (`agents.spec.agent.approve(..., audit=)`) and excursion confirm/reject
+  (`tools/fab_pilot`, written inside the DB transaction so a decision that cannot be recorded is not stored);
+  `data.<operation>` records every `authz.authorize(..., audit=)` decision, allow or deny (permission, relation and a fixed
+  reason code, never claims or rows) and `persist_excursion` inserts. A failed audit write denies access or aborts the
+  action. Detail values must be short scalars; payload- and credential-looking keys are refused.
+  `WL_AUDIT_REQUIRED=1` makes `fab_pilot` refuse to run without `WL_AUDIT_PATH` and `WL_AUDIT_HMAC_KEY`.
 - [x] RBAC (`data/authz.py`): Keycloak token verification (RS256/ES256 only, issuer, audience, exp, `tenant_id` required),     role -> permission map, tenant match, OpenFGA check that fails closed and cannot widen a role. Config:                       `infra/auth/keycloak-realm.json`, `infra/auth/openfga-model.json` (static checks only).
 - [x] Avro + Apicurio (`fab_ingest/avro_registry.py`): schemas generated from the pydantic models, Confluent wire format,      BACKWARD compatibility per subject, `AvroKafkaSink` (round-trip tested with fastavro; the Kafka and Apicurio ends are        stubbed).
 - [x] Air-gap bundle (`tools/airgap/bundle.py`, `infra/airgap/manifest.yaml`): build refuses unpinned images and missing       files; `verify` catches tamper, missing and extra files.
@@ -23,7 +44,13 @@ Exit: pen test closed, DR drill passed, air-gapped install in under 1 day. **Not
 - [ ] **Deploy and wire**, remaining: run it. Manifests are in `infra/k3s/identity.yaml` (Keycloak, OpenFGA, OPA, Apicurio
   in `wl-identity`); `make infra-validate` and the offline tests pass, but the `k3s-cluster` CI job and `make infra-smoke`
   have not been seen passing, and the image tags (Keycloak 26.0.7, OpenFGA v1.8.4, OPA 1.4.2, Apicurio 3.0.6) were not         pulled. Done outside the cluster: real Keycloak 26.0.7 with the dev realm (`infra/auth/dev_realm.py`) issued a token for     `dev-engineer` (`tenant_id=acme`, role `engineer`) and `infra/auth/verify_live.py` verified it with `authz.verify_token`     against the live JWKS; wrong audience, wrong issuer and a tampered payload were refused. The real OPA answered the           `smoke.sh` allow/deny queries (true/false) and `openfga_bootstrap.py` loaded the model, wrote 5 tuples and passed its        fixture checks on a real OpenFGA. Apicurio was not run (its image is on quay.io, unreachable from the sandbox). Still to     do: run `make infra-verify-token` in k3d (the in-cluster Keycloak/JWKS); point `mcp_fab` at the in-cluster OPA               (`WL_OPA_URL`); register the Avro schemas in Apicurio and switch to `AvroKafkaSink` (needs Kafka); wire                      `verify_token`/`authorize` into `apps/api` (P7).
-- [ ] Audit log: ship to Postgres/object storage with object lock, schedule the anchor, add approvals and data-access events   (only MCP fab calls are logged today).
+- [ ] Audit log, remaining: run it. `make audit-image` then `make infra-apply` have not been run (the image has not been
+  built); nothing writes to the `audit-log` claim yet because no MCP Deployment exists (they must mount it read-write at
+  the same path as UID 10001); confirm SeaweedFS 3.80 honours Object Lock and COMPLIANCE retention (unverified: if not,
+  `audit_ship` fails at preflight and the bucket needs a store that does); decide the retention period and the HMAC key
+  source (dev values are in `secrets-dev.yaml`; production: OpenBao); route alerts for failed `audit-*` jobs; a
+  per-tenant read path for `audit:read` (P7 API). Events not wired because no code path exists yet: `release:approve`,
+  reads through a service API.
 - [x] Avro: models for `agent.events` (`AgentEvent`) and `flow.events` (`FlowEvent`) in `fab_ingest/events.py`; `KafkaSink`    (JSON) removed, `AvroKafkaSink` is the only Kafka sink and raises on broker delivery failures. No Kafka consumer exists in   the repo, so none reads JSON; any future one must use `avro_registry.decode`. Nothing in the repo emits these two topics     yet. Still open: run against a live Kafka and Apicurio (see the Deploy item).
 - [ ] Air-gap: pin digests, add the tool image and models (licence check), write the install script, then time a clean         install. Target is under 1 day.
 - [ ] SLOs, remaining: nothing deploys `apps/api` or the design worker (no image, no manifest), so the `wl-api` and
