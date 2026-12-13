@@ -1,7 +1,7 @@
 """FastAPI gateway (P7): read-only status API plus the static web UI in apps/web.
 
-Serves repo metadata only (PDKs, phase checklists). It touches no tenant data and no database, so
-it needs no auth yet; add authN/Z (Keycloak/OpenFGA) before any endpoint reads tenant rows.
+Serves repo metadata only (PDKs, phase checklists). It touches no tenant data and no database, so it needs no auth yet; 
+add authN/Z (Keycloak/OpenFGA) before any endpoint reads tenant rows.
 """
 
 from __future__ import annotations
