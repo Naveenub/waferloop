@@ -11,6 +11,7 @@ import os
 from typing import Any
 from uuid import UUID
 
+from audit_events import Audit, approval, data_access
 from fab_analytics.excursion import ExcursionRecord
 from rls_guard import assert_rls_enforced, bind_tenant
 
@@ -32,7 +33,15 @@ def connect(url: str | None = None) -> Any:
     return conn
 
 
-def persist_excursion(conn: Any, tenant_id: UUID, rec: ExcursionRecord) -> None:
+def persist_excursion(
+    conn: Any,
+    tenant_id: UUID,
+    rec: ExcursionRecord,
+    audit: Audit | None = None,
+    actor: str = "system:fab_pilot",
+) -> None:
+    """With `audit`, the insert is recorded inside the transaction: if the audit write fails the
+    row is rolled back, so there is no stored excursion without its record."""
     with conn.transaction():
         bind_tenant(conn, tenant_id)
         cur = conn.cursor()
@@ -58,10 +67,25 @@ def persist_excursion(conn: Any, tenant_id: UUID, rec: ExcursionRecord) -> None:
         )
         if cur.rowcount != 1:
             raise ValueError(f"excursion {rec.id} is already stored; not overwriting it")
+        if audit is not None:
+            data_access(
+                audit,
+                actor=actor,
+                operation="insert",
+                resource=f"excursion:{rec.id}",
+                outcome="ok",
+                tenant_id=str(tenant_id),
+                detail={"fab_id": str(rec.fab_id), "status": rec.status},
+            )
 
 
-def persist_decision(conn: Any, tenant_id: UUID, rec: ExcursionRecord) -> None:
-    """Store the outcome of `excursion.confirm` (confirmed or rejected) once."""
+def persist_decision(
+    conn: Any, tenant_id: UUID, rec: ExcursionRecord, audit: Audit | None = None
+) -> None:
+    """Store the outcome of `excursion.confirm` (confirmed or rejected) once.
+
+    With `audit` the approval event is written inside the transaction, so a decision that cannot
+    be recorded is not stored."""
     if rec.status not in ("confirmed", "rejected") or not (rec.confirmed_by or "").strip():
         raise ValueError("only a decision made by a named human can be persisted")
     with conn.transaction():
@@ -74,3 +98,12 @@ def persist_decision(conn: Any, tenant_id: UUID, rec: ExcursionRecord) -> None:
         )
         if cur.rowcount != 1:
             raise ValueError(f"excursion {rec.id} not found for this tenant or already decided")
+        if audit is not None:
+            approval(
+                audit,
+                actor=f"user:{(rec.confirmed_by or '').strip()}",
+                kind="excursion",
+                resource=f"excursion:{rec.id}",
+                outcome=rec.status,
+                tenant_id=str(tenant_id),
+            )
