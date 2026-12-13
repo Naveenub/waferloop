@@ -53,6 +53,7 @@ jobs:
       - name: install k3d
         run: curl -fsSL https://raw.githubusercontent.com/k3d-io/k3d/v5.7.4/install.sh | TAG=v5.7.4 bash
       - run: make cluster-up
+      - run: make audit-image
       - run: make infra-apply
       - run: make infra-smoke
       - run: make db-migrate
