@@ -22,6 +22,7 @@ from datetime import datetime
 from pathlib import Path
 from uuid import UUID, uuid5
 
+from audit_events import approval, audit_from_env
 from fab_analytics import excursion, spc
 from fab_analytics.tables import build_wafer_table
 from fab_ingest import MemorySink
@@ -108,12 +109,28 @@ def analyze(
     return report
 
 
-def confirm_file(path: Path, user: str, rank: int | None, db=None, tenant_id: UUID | None = None):
+def confirm_file(
+    path: Path,
+    user: str,
+    rank: int | None,
+    db=None,
+    tenant_id: UUID | None = None,
+    audit=None,
+):    
     doc = json.loads(path.read_text())
     rec = excursion.ExcursionRecord.model_validate(doc["excursion"])
     decided = excursion.confirm(rec, user, rank)
     if db is not None:  # store first: a failed DB write leaves the file undecided and retryable
-        persist.persist_decision(db, tenant_id, decided)
+        persist.persist_decision(db, tenant_id, decided, audit=audit)  # audited in its transaction
+    elif audit is not None:  # no database: the human decision is still recorded before the file
+        approval(
+            audit,
+            actor=f"user:{user.strip()}",
+            kind="excursion",
+            resource=f"excursion:{rec.id}",
+            outcome=decided.status,
+            tenant_id=str(tenant_id) if tenant_id else None,
+        )
     doc["excursion"] = json.loads(decided.model_dump_json())
     path.write_text(json.dumps(doc, indent=2))
     return doc
@@ -145,6 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--rank", type=int)
     g.add_argument("--reject", action="store_true")
     args = ap.parse_args(argv)
+    audit = audit_from_env()  # WL_AUDIT_PATH / WL_AUDIT_HMAC_KEY; WL_AUDIT_REQUIRED=1 insists
 
     if args.persist and args.cmd == "analyze" and not (args.agreement_ref or "").strip():
         ap.error("--persist needs --agreement-ref (no database writes without a data agreement)")
@@ -170,14 +188,14 @@ def main(argv: list[str] | None = None) -> int:
             conn = persist.connect()
             try:
                 rec = excursion.ExcursionRecord.model_validate(report["excursion"])
-                persist.persist_excursion(conn, args.tenant_id, rec)
+                persist.persist_excursion(conn, args.tenant_id, rec, audit=audit)
             finally:
                 conn.close()
     else:
         conn = persist.connect() if args.persist else None
         try:
             report = confirm_file(args.file, args.user, None if args.reject else args.rank,
-                                  conn, args.tenant_id)
+                                  conn, args.tenant_id, audit)
         finally:
             if conn is not None:
                 conn.close()
