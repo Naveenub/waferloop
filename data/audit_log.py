@@ -1,10 +1,10 @@
 """Tamper-evident audit log (README: immutable log of agent steps, tool calls, approvals).
 
-Append-only JSONL, one record per line, hash-chained: `hash = sha256(prev_hash + canonical body)`.
-`verify` detects an edited, deleted, inserted or reordered record. It cannot detect dropped tail
-records, so periodically copy `head()` (seq, hash) somewhere the log writer cannot write (object
-store with object lock, a ticket) and pass it back as `anchor` to `verify`.
-Records hold names and ids, never payloads or secrets.
+Append-only JSONL, one record per line, hash-chained: `hash = sha256(prev_hash + canonical body)`. `verify` detects an 
+edited, deleted, inserted or reordered record. It cannot detect dropped tail records, so periodically copy `head()` 
+(seq, hash) somewhere the log writer cannot write and pass it back as `anchor` to `verify`. `audit_ship` does both: it 
+ships the log to Postgres and to an object-lock bucket and writes the anchors there. Records hold names and ids, never 
+payloads or secrets.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import hashlib
 import hmac
 import json
 import os
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -24,7 +25,9 @@ def _digest(prev: str, body: dict, key: bytes | None = None) -> str:
     msg = (prev + json.dumps(body, sort_keys=True, separators=(",", ":"))).encode()
     # With a key the chain is an HMAC: someone who can write the file but does not hold the key
     # cannot recompute a consistent chain. Without it, only a saved anchor catches a full rewrite.
-    return hmac.new(key, msg, hashlib.sha256).hexdigest() if key else hashlib.sha256(msg).hexdigest()
+    return (
+        hmac.new(key, msg, hashlib.sha256).hexdigest() if key else hashlib.sha256(msg).hexdigest()
+    )
 
 
 class AuditLog:
@@ -86,27 +89,41 @@ class AuditLog:
             return rec
 
 
-def verify(
-    path: str | Path, anchor: tuple[int, str] | None = None, key: bytes | None = None
+def verify_lines(
+    lines: Iterable[str],
+    anchor: tuple[int, str] | None = None,
+    key: bytes | None = None,
+    anchors: Iterable[tuple[int, str]] = (),
 ) -> tuple[bool, int, str]:
-    """(ok, records_checked, reason). `anchor` is a saved head(); the log must contain it."""
-    prev, n, anchored = GENESIS, 0, anchor is None
-    p = Path(path)
-    if p.is_symlink():
-        return False, 0, "log path is a symlink"
-    for line in p.read_text().splitlines():
+    """`verify` over any source of JSONL lines (a file, shipped segments, Postgres rows).
+
+    Every (seq, hash) in `anchor` and `anchors` must appear in the chain."""
+    want = {tuple(a) for a in anchors}
+    if anchor is not None:
+        want.add(tuple(anchor))
+    prev, n = GENESIS, 0
+    for line in lines:
         try:
             rec = json.loads(line)
             h = rec.pop("hash")
-        except (ValueError, KeyError):
+        except (ValueError, KeyError, AttributeError):
             return False, n, f"record {n + 1}: unreadable"
         if rec.get("seq") != n + 1 or rec.get("prev") != prev or _digest(prev, rec, key) != h:
             return False, n, f"record {n + 1}: chain broken"
         prev, n = h, n + 1
-        if anchor is not None and (n, h) == tuple(anchor):
-            anchored = True
-    if anchor is not None and tuple(anchor) == (0, GENESIS) and n == 0:
-        anchored = True
-    if not anchored:
+        want.discard((n, h))
+    if n == 0:
+        want.discard((0, GENESIS))
+    if want:
         return False, n, "anchor not found: log truncated or rewritten"
     return True, n, "ok"
+
+
+def verify(
+    path: str | Path, anchor: tuple[int, str] | None = None, key: bytes | None = None
+) -> tuple[bool, int, str]:
+    """(ok, records_checked, reason). `anchor` is a saved head(); the log must contain it."""
+    p = Path(path)
+    if p.is_symlink():
+        return False, 0, "log path is a symlink"
+    return verify_lines(p.read_text().splitlines(), anchor, key)
