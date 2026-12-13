@@ -21,6 +21,10 @@ probe qdrant     wl-data     http://qdrant.wl-data:6333/readyz
 probe temporal-ui wl-workflow http://temporal-ui.wl-workflow:8080/
 probe langfuse   wl-obs      http://langfuse.wl-obs:3000/api/public/health
 probe prometheus wl-obs      http://prometheus.wl-obs:9090/-/ready
+probe alertmanager wl-obs    http://alertmanager.wl-obs:9093/-/ready
+# The SLO rules are loaded (not just mounted) and Prometheus found Alertmanager.
+probe_sh slo-rules-loaded wl-obs "$CURL http://prometheus.wl-obs:9090/api/v1/rules | grep -q ApiLatencySloBreach"
+probe_sh alertmanager-wired wl-obs "$CURL http://prometheus.wl-obs:9090/api/v1/alertmanagers | grep -q alertmanager:9093"
 probe grafana    wl-obs      http://grafana.wl-obs:3000/api/health
 probe litellm    wl-workflow http://litellm.wl-workflow:4000/health/liveliness
 probe keycloak-realm wl-identity http://keycloak.wl-identity:8080/realms/waferloop/.well-known/openid-configuration
