@@ -277,3 +277,72 @@ def test_connect_runs_the_rls_guard(monkeypatch, superuser):
         assert conn.closed
     else:
         assert persist.connect("postgresql://x") is conn and not conn.closed
+
+
+# ---------------------------------------------------------------- audit events (P5)
+
+
+def _audit():
+    calls = []
+
+    def audit(**kw):
+        calls.append(kw)
+        return kw
+
+    audit.calls = calls
+    return audit
+
+
+def _broken_audit(**_):
+    raise OSError("audit log unavailable")
+
+
+def test_persist_records_the_insert_inside_the_transaction(tmp_path):
+    from tools.fab_pilot import persist
+
+    rec, audit = _rec(tmp_path), _audit()
+    persist.persist_excursion(_FakeDb([1, 1]), TENANT_ID, rec, audit=audit)
+    (ev,) = audit.calls
+    assert ev["action"] == "data.insert" and ev["resource"] == f"excursion:{rec.id}"
+    assert ev["tenant_id"] == str(TENANT_ID) and ev["detail"]["status"] == "hypotheses_ready"
+    audit.calls.clear()
+    with pytest.raises(ValueError, match="already stored"):
+        persist.persist_excursion(_FakeDb([1, 1, 0]), TENANT_ID, rec, audit=audit)
+    assert audit.calls == []  # a refused write is not recorded as done
+    with pytest.raises(OSError):  # no record, no stored row (the transaction rolls back)
+        persist.persist_excursion(_FakeDb([1, 1]), TENANT_ID, rec, audit=_broken_audit)
+
+
+def test_persist_decision_records_the_human_approval(tmp_path):
+    from fab_analytics import excursion
+
+    from tools.fab_pilot import persist
+
+    rec, audit = _rec(tmp_path), _audit()
+    done = excursion.confirm(rec, "j.doe", 0)
+    persist.persist_decision(_FakeDb(), TENANT_ID, done, audit=audit)
+    (ev,) = audit.calls
+    assert (ev["actor"], ev["action"], ev["outcome"]) == (
+        "user:j.doe",
+        "approval.excursion",
+        "confirmed",
+    )
+    rejected = excursion.confirm(rec, "j.doe", None)
+    persist.persist_decision(_FakeDb(), TENANT_ID, rejected, audit=audit)
+    assert audit.calls[-1]["outcome"] == "rejected"
+    with pytest.raises(OSError):
+        persist.persist_decision(_FakeDb(), TENANT_ID, done, audit=_broken_audit)
+
+
+def test_confirm_file_audits_without_a_database_and_leaves_the_file_if_audit_fails(tmp_path):
+    d = _partner(tmp_path)
+    out, audit = tmp_path / "exc.json", _audit()
+    main(["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out)])
+    before = out.read_text()
+    with pytest.raises(OSError):
+        confirm_file(out, "j.doe", 0, audit=_broken_audit)
+    assert out.read_text() == before  # undecided and retryable
+    confirm_file(out, "j.doe", 0, tenant_id=TENANT_ID, audit=audit)
+    (ev,) = audit.calls
+    assert ev["action"] == "approval.excursion" and ev["actor"] == "user:j.doe"
+    assert json.loads(out.read_text())["excursion"]["confirmed_by"] == "j.doe"
