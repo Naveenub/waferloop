@@ -1,0 +1,7 @@
+# Production DR overlay. NOT in infra/k3s/kustomization.yaml: the k3d dev cluster has no CloudNativePG operator, so these CRs 
+# would not apply there. Validate with `make dr-validate`.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - postgres-ha.yaml
+  - s3-replication.yaml
