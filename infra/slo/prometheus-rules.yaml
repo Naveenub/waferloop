@@ -1,5 +1,6 @@
-# Not wired into infra/k3s yet: mount as /etc/prometheus/rules.yml and add it under rule_files in
-# the prometheus-config ConfigMap once the services emit the metrics (see slos.yaml).
+# Mounted by infra/slo/kustomization.yaml (cm/prometheus-rules -> /etc/prometheus-rules/rules.yml) and
+# listed under rule_files in infra/k3s/observability.yaml. Alerts route by `severity` in the
+# alertmanager-config ConfigMap there. Metric names are defined in tools/obs/metrics.py.
 # Validate: promtool check rules infra/slo/prometheus-rules.yaml
 groups:
   - name: wl-slo-recording
