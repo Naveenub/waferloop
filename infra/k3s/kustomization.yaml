@@ -13,6 +13,7 @@ resources:
   - langfuse.yaml
   - observability.yaml
   - identity.yaml
+  - openbao.yaml
   - ../auth
   - ../slo
   - ../../mcp/fab
