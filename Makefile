@@ -156,12 +156,12 @@ infra-apply: require-dev-context
 	kubectl apply -k infra/k3s
 	kubectl -n wl-data rollout status statefulset/postgres statefulset/seaweedfs statefulset/qdrant --timeout=300s
 	kubectl -n wl-workflow rollout status deploy/temporal deploy/temporal-ui deploy/litellm --timeout=300s
-	kubectl -n wl-obs rollout status deploy/langfuse deploy/prometheus deploy/grafana --timeout=300s
+	kubectl -n wl-obs rollout status deploy/langfuse deploy/prometheus deploy/alertmanager deploy/grafana --timeout=300s
 	kubectl -n wl-data wait --for=condition=complete job/s3-make-buckets --timeout=300s
 	kubectl -n wl-identity rollout status deploy/keycloak deploy/openfga deploy/opa deploy/apicurio --timeout=600s
 	kubectl -n wl-identity wait --for=condition=complete job/openfga-bootstrap --timeout=300s
 infra-status: require-dev-context
-	kubectl get pods -A -l 'app in (postgres,seaweedfs,qdrant,temporal,temporal-ui,litellm,langfuse,prometheus,grafana,keycloak,openfga,opa,apicurio)'
+	kubectl get pods -A -l 'app in (postgres,seaweedfs,qdrant,temporal,temporal-ui,litellm,langfuse,prometheus,alertmanager,grafana,keycloak,openfga,opa,apicurio)'
 infra-smoke: require-dev-context
 	bash infra/k3s/smoke.sh
 # Real token for the dev user, verified by data.authz.verify_token against the live JWKS (needs the `auth` extra).
