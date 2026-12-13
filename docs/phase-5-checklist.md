@@ -84,5 +84,11 @@ Exit: pen test closed, DR drill passed, air-gapped install in under 1 day. **Not
   bumping or the buckets need SSE-S3/CSE); k3s must enforce NetworkPolicy (kube-router does); Qdrant may list or refuse
   `GET /collections` differently for a collection-scoped JWT; `make infra-apply` overwrites `s3-credentials`, dropping
   tenant identities (rerun `tenant-apply`); OpenBao image tag 2.1.0 was not pulled. Not done: OpenBao policies/auth per
-  tenant, production OpenBao (sealed, persistent), external-secrets wiring, a Qdrant-per-tenant option.
-- [ ] GA docs.
+  tenant (policy template exists, auth roles do not), production OpenBao applied and unsealed, external-secrets wiring, a      Qdrant-per-tenant option.
+- [x] OpenBao production overlay written (`infra/openbao/`: 3-node Raft, TLS, PVC, hardened pods, NetworkPolicy, PDB;          policies for external-secrets, platform-admin and a per-tenant template rendered by `tools/openbao/policy.py`,
+  `make openbao-policy TENANT=<slug>`). Tested statically (`infra/openbao/test_openbao.py`: not dev mode, TLS, no              wildcard/delete/sudo, tenant paths match `tenancy.provision.key_refs`). **Not run:** never applied, never initialised or     unsealed, image 2.1.0 not pulled. Still to write: Kubernetes auth roles, ExternalSecret objects, Raft snapshot CronJob,      auto-unseal; `tenant-apply` still uses the dev root token. Added `openbao` and `audit-ship` to `infra/airgap/manifest.yaml`
+  (the manifest-coverage test was failing for `audit-ship`).
+- [x] SBOM/cosign/Trivy gating written (`.github/workflows/supply-chain.yml`, `tools/supplychain/`,
+  `make supply-check|sbom|image-scan`): Trivy fs+image gates (HIGH/CRITICAL, exit 1), Syft SPDX SBOM, cosign keyless sign      SBOM attestation + verify on main. Tested: the workflow's gating properties and image pinning in every manifest              (`tools/supplychain/test_supplychain.py`).
+  **Not run:** the workflow has never executed; only `audit-ship` is built and signed; no admission-time signature check.
+- [x] GA docs written: `docs/ga/` (install, secrets, supply chain, operations). Procedures are unexercised until the open      items above run; the folder says so.
