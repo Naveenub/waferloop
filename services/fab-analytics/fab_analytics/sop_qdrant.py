@@ -118,7 +118,10 @@ def connect(url: str | None = None) -> Any:
     from qdrant_client import QdrantClient
 
     target = url or os.environ.get("WL_QDRANT_URL", DEFAULT_URL)
-    return QdrantClient(location=":memory:") if target == ":memory:" else QdrantClient(url=target)
+    if target == ":memory:":
+        return QdrantClient(location=":memory:")
+    # A tenant JWT (or the instance key) when the server runs with service.api_key.
+    return QdrantClient(url=target, api_key=os.environ.get("WL_QDRANT_API_KEY") or None)
 
 
 def _point_id(doc_id: str, section: str) -> str:
