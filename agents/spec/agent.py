@@ -147,8 +147,24 @@ class SpecAgent:
         raise SpecError(f"no valid spec after {self.max_retries + 1} tries: {last}")
 
 
-def approve(spec: DesignSpec, approver: str) -> DesignSpec:
-    """The human gate. `approver` must be an authenticated human identity, never an agent name."""
+def approve(
+    spec: DesignSpec, approver: str, audit=None, tenant_id: str | None = None
+) -> DesignSpec:
+    """The human gate. `approver` must be an authenticated human identity, never an agent name.
+
+    With `audit` (an `AuditLog.append`) the approval is recorded first; if that fails nothing is approved."""
     if not approver.strip() or approver.strip().lower() in {"spec", "rtl", "testbench", "agent"}:
         raise ValueError("approval needs a named human approver")
+    if audit is not None:
+        from audit_events import approval  # data/ is on the path next to audit_log
+
+        approval(
+            audit,
+            actor=f"user:{approver.strip()}",
+            kind="spec",
+            resource=f"spec:{spec.top}",
+            outcome="approved",
+            tenant_id=tenant_id,
+            detail={"pdk": spec.pdk},
+        )
     return spec.model_copy(update={"approved_by": approver.strip()})
