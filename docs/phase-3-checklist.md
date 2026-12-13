@@ -2,7 +2,7 @@
 
 Exit: public datasets (SECOM, WM-811K) plus a simulated SECS/GEM line demo.
 
-- [x] Ingestion: `services/fab-ingest` typed records per Kafka topic, SECS/GEM S6F11/S6F1 decoder, validation with dead-       letter, `MemorySink` / `KafkaSink` (JSON; Avro + Apicurio is P5)
+- [x] Ingestion: `services/fab-ingest` typed records per Kafka topic, SECS/GEM S6F11/S6F1 decoder, validation with dead-       letter, `MemorySink` / `AvroKafkaSink` (JSON `KafkaSink` replaced in P5)
 - [x] Simulated line with injectable chamber fault (`fab_ingest/sim.py`) and **real SECS/GEM over HSMS/TCP**                   (`fab_ingest/hsms.py`, extra `secs`): each simulated tool is its own passive HSMS endpoint (S6F11 event reports, S6F1        trace data), the host connects actively to every tool and feeds the same decoder. `make fab-demo-hsms` runs the whole demo   over it; the tests assert identical records vs the in-process path
 - [x] HSMS layout is tool-defined, not a convention: `fab_ingest/dictionary.py` + one TOML per tool
   (`services/fab-ingest/dictionaries/default.toml` is only the demo layout); the collector decodes by RPTID in the tool's      own VID order, and rejects unknown CEID/RPTID/TRID. Tested with a deliberately different layout (other                       CEIDs/RPTIDs/VIDs/TRIDs, clock last)
