@@ -207,3 +207,20 @@ pentest-check:
 
 pentest-ga:
 	python -m tools.pentest.check_register --ga
+
+# Supply chain (.github/workflows/supply-chain.yml is the gate; these run the offline parts locally).
+# supply-check: every image in the manifests has a version tag. sbom: Syft SPDX for IMAGE (needs syft). scan: Trivy, fails on HIGH/CRITICAL.
+.PHONY: supply-check sbom image-scan openbao-policy
+supply-check:
+	python -m tools.supplychain.images infra/k3s infra/openbao infra/dr >/dev/null
+	pytest -q tools/supplychain infra/openbao
+sbom:
+	@test -n "$(IMAGE)" || { echo "usage: make sbom IMAGE=<ref> [OUT=sbom.spdx.json]" >&2; exit 2; }
+	syft "$(IMAGE)" -o spdx-json=$(or $(OUT),sbom.spdx.json)
+image-scan:
+	@test -n "$(IMAGE)" || { echo "usage: make image-scan IMAGE=<ref>" >&2; exit 2; }
+	trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$(IMAGE)"
+# Renders the per-tenant OpenBao policy to stdout: make openbao-policy TENANT=<slug>
+openbao-policy:
+	@test -n "$(TENANT)" || { echo "usage: make openbao-policy TENANT=<slug>" >&2; exit 2; }
+	python -m tools.openbao.policy $(TENANT)
