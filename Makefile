@@ -136,7 +136,7 @@ ci: lint test licence-check
 KUSTOMIZE ?= kubectl kustomize
 # Applies throwaway dev secrets and deletes Jobs: refuse to run against any cluster but the k3d dev one.
 DEV_CONTEXT := k3d-waferloop-dev
-.PHONY: require-dev-context infra-verify-token
+.PHONY: require-dev-context infra-verify-token audit-image
 require-dev-context:
 	@test "$$(kubectl config current-context 2>/dev/null)" = "$(DEV_CONTEXT)" || { echo "kubectl context is not $(DEV_CONTEXT); run make cluster-up (refusing to touch another cluster)" >&2; exit 2; }
 # Re-runnable: starts the cluster if it already exists instead of failing on create.
@@ -170,5 +170,9 @@ infra-verify-token: require-dev-context
 	KC_URL=http://localhost:18080 python infra/auth/verify_live.py
 db-migrate: require-dev-context
 	bash infra/k3s/migrate.sh
+# The audit-ship CronJobs (infra/k3s/audit.yaml) run this image; k3d does not pull it from anywhere.
+audit-image:
+	docker build -f images/audit-ship.Dockerfile -t waferloop/audit-ship:0.0.1 .
+	k3d image import waferloop/audit-ship:0.0.1 -c waferloop-dev
 api:
 	uvicorn apps.api.main:app --port 8000
