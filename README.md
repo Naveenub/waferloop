@@ -5,19 +5,14 @@ IHP SG13G2), plus fab-operations copilots (SPC, FDC, yield, excursions).
 
 ## Charter
 
-- **Goal:** a multi-agent platform that takes a chip spec to verified GDSII on open PDKs, and gives
-  fab teams yield, SPC and excursion copilots.
+- **Goal:** a multi-agent platform that takes a chip spec to verified GDSII on open PDKs, and gives fab teams yield, SPC      and excursion copilots.
 - **Process nodes:** SKY130 (130nm), GF180MCU (180nm), IHP SG13G2 (130nm SiGe BiCMOS).
-- **Non-goals:** advanced-node signoff (NDA PDKs and commercial signoff only), autonomous equipment
-  control, tapeout guarantee without human signoff.
-- **Principles:** tools verify, the LLM proposes; every artifact reproducible from
-  (inputs, tool versions, config hash); humans approve irreversible actions; hard tenant isolation;
-  OSI-licensed components only; self-hostable and air-gappable.
+- **Non-goals:** advanced-node signoff (NDA PDKs and commercial signoff only), autonomous equipment control, tapeout          guarantee without human signoff.
+- **Principles:** tools verify, the LLM proposes; every artifact reproducible from (inputs, tool versions, config hash);      humans approve irreversible actions; hard tenant isolation; OSI-licensed components only; self-hostable and air-gappable.
 
 ## Architecture
 
-This is the target architecture from the blueprint. What exists today is under [Status](#status) and
-[Layout](#layout). Not built yet: the Next.js UI (`apps/web` is a static stopgap page), running the Keycloak/OpenFGA/OPA/Apicurio stack (manifests in `infra/k3s/identity.yaml` are validated offline but not yet seen running, and nothing is called by the API), the Planner and Reviewer agents, and Kafka, ClickHouse, Argo and Kueue in the dev cluster.
+This is the target architecture from the blueprint. What exists today is under [Status](#status) and [Layout](#layout). Not built yet: the Next.js UI (`apps/web` is a static stopgap page), running the Keycloak/OpenFGA/OPA/Apicurio stack (manifests in `infra/k3s/identity.yaml` are validated offline but not yet seen running, and nothing is called by the API), the Planner and Reviewer agents, and Kafka, ClickHouse, Argo and Kueue in the dev cluster.
 
 ```
  +---------------------------------------------------------------------------------+
@@ -102,11 +97,7 @@ This is the target architecture from the blueprint. What exists today is under [
                                           (GDS, reports, tool SBOM, run manifest)
 ```
 
-The target is one Temporal activity per step, with retries, timeouts and idempotency keys. Today
-`services/design/design_wf` runs one workflow per (block, PDK) with the whole design graph
-(`agents/graphs/design_flow.py`) as a single heartbeating activity; the workflow id is the idempotency
-key. Agent decisions are meant to be logged to `agent_step`: the table exists, but no code writes to it
-yet. Tool output is treated as untrusted text.
+The target is one Temporal activity per step, with retries, timeouts and idempotency keys. Today `services/design/design_wf` runs one workflow per (block, PDK) with the whole design graph (`agents/graphs/design_flow.py`) as a single heartbeating activity; the workflow id is the idempotency key. Agent decisions are meant to be logged to `agent_step`: the table exists, but no code writes to it yet. Tool output is treated as untrusted text.
 
 ### Layers and open-source picks
 
@@ -136,10 +127,7 @@ yet. Tool output is treated as untrusted text.
 
 ## Status
 
-The pinned tool image (`make image`) has not been built yet, so no phase exit criterion that depends
-on real EDA results is met. Unit tests and eval gates use fakes or simulated data: they prove the
-plumbing and the gate arithmetic, not performance. The exception is the P4 LDO gate, which has run on
-real ngspice with the SKY130 models. `apps/api` serves read-only repo status (PDKs, phase checklists) plus a static page; no design or fab endpoints yet.
+The pinned tool image (`make image`) has not been built yet, so no phase exit criterion that depends on real EDA results is met. Unit tests and eval gates use fakes or simulated data: they prove the plumbing and the gate arithmetic, not performance. The exception is the P4 LDO gate, which has run on real ngspice with the SKY130 models. `apps/api` serves read-only repo status (PDKs, phase checklists) plus a static page; no design or fab endpoints yet.
 
 | Phase | State | Details |
 |---|---|---|
@@ -154,8 +142,7 @@ real ngspice with the SKY130 models. `apps/api` serves read-only repo status (PD
 
 ## Tool adapter contract
 
-Every EDA tool sits behind one interface (`adapters/contract.py`). Agents never see raw commands,
-and customers can swap in other backends later.
+Every EDA tool sits behind one interface (`adapters/contract.py`). Agents never see raw commands, and customers can swap in other backends later.
 
 ```python
 class StageResult(BaseModel):
@@ -178,10 +165,7 @@ class FlowBackend(Protocol):
     def formal(self, rtl: list[str], props: str, cfg: dict) -> StageResult: ...
 ```
 
-`OpenBackend` wraps Yosys, LibreLane/OpenROAD, OpenSTA, Magic, KLayout, Netgen, Verilator and
-SymbiYosys. The MCP server exposes each method as a tool with a JSON schema. Log parsers turn tool
-output into `violations` and `metrics`. `AnalogBackend` (same file) adds `spice`, `xschem_netlist` and
-`openram` for the analog plane; `adapters/open/analog.py` implements it with ngspice, Xschem and OpenRAM.
+`OpenBackend` wraps Yosys, LibreLane/OpenROAD, OpenSTA, Magic, KLayout, Netgen, Verilator and SymbiYosys. The MCP server exposes each method as a tool with a JSON schema. Log parsers turn tool output into `violations` and `metrics`. `AnalogBackend` (same file) adds `spice`, `xschem_netlist` and `openram` for the analog plane; `adapters/open/analog.py` implements it with ngspice, Xschem and OpenRAM.
 
 ## Agent catalog
 
@@ -200,47 +184,24 @@ output into `violations` and `metrics`. `AnalogBackend` (same file) adds `spice`
 | Yield-copilot | Yield loss attribution | Reports uncertainty | `agents/fab_agents`, `services/fab-analytics` |
 | SOP-copilot | Answer with citations | Refuses if no source found | `agents/fab_agents`, `services/fab-analytics` |
 
-`agents/graphs/design_flow.py` sequences the spec, RTL, testbench and flow-tuner agents. The coverage,
-formal, signoff-fix and PPA-sweep loops live in `services/verify`; the design graph runs them as gates
-when given a `VerifyPlan` (opt-in; without one the graph is unchanged), and `eval/p2.py` still drives
-them directly for the P2 gates. The testbench coverage and mutation gates are opt-in (off by default).
+`agents/graphs/design_flow.py` sequences the spec, RTL, testbench and flow-tuner agents. The coverage, formal, signoff-fix and PPA-sweep loops live in `services/verify`; the design graph runs them as gates when given a `VerifyPlan` (opt-in; without one the graph is unchanged), and `eval/p2.py` still drives them directly for the P2 gates. The testbench coverage and mutation gates are opt-in (off by default).
 
-Memory: short-term in LangGraph state (checkpointed to Postgres); long-term per tenant in Qdrant.
-Never shared across tenants. Today only the SOP index follows this (one Qdrant collection per tenant);
-no code checkpoints graph state to Postgres yet.
+Memory: short-term in LangGraph state (checkpointed to Postgres); long-term per tenant in Qdrant. Never shared across tenants. Today only the SOP index follows this (one Qdrant collection per tenant); no code checkpoints graph state to Postgres yet.
 
 ## Data model
 
-PostgreSQL schema v0 (`data/schema_v0.sql`; Alembic migrations in `data/migrations/versions/`: 0001
-schema v0, 0002 `track_event.chamber`, 0003 RLS on the fab child tables, 0004 forced RLS and the
-`wl_app` role):
+PostgreSQL schema v0 (`data/schema_v0.sql`; Alembic migrations in `data/migrations/versions/`: 0001 schema v0, 0002 `track_event.chamber`, 0003 RLS on the fab child tables, 0004 forced RLS and the `wl_app` role):
 
-- **Design plane:** `tenant`, `project`, `design`, `design_version`, `flow_run`, `stage_run`,
-  `artifact`, `ppa_metric`, `violation`
+- **Design plane:** `tenant`, `project`, `design`, `design_version`, `flow_run`, `stage_run`, `artifact`, `ppa_metric`,       `violation`
 - **Agent plane:** `agent_run`, `agent_step`, `tool_call`, `approval`, `eval_run`
-- **Fab plane:** `fab`, `equipment`, `process_step`, `lot`, `wafer`, `track_event`, `measurement`,
-  `spc_chart`, `excursion`, `wafer_map`
-- **ClickHouse** (`data/clickhouse_v0.sql`): `sensor_trace(equipment_id, chamber, param, ts, value,
-  tenant_id)`, ordered by (equipment_id, param, ts), partitioned by month. Per-tenant row policies come
-  from the DDL that `fab_ingest/clickhouse_sink.py` emits.
-- **Isolation:** Postgres row-level security is enforced on 12 tables: `project`, `agent_run` and the ten
-  fab-plane tables (`fab` and its children), via migrations 0001 and 0003. Migration 0004 forces it, so
-  even the table owner is subject to the policies, and creates the non-owner `wl_app` role.
-  `data/rls_guard.py` refuses a superuser, BYPASSRLS or unforced-owner connection. The other tables
-  (`design`, `flow_run`, `approval`, ...) have no policies yet and are not granted to `wl_app`. The
-  guard runs in `tools/fab_pilot/persist.connect`; `apps/api` has no database connection yet, so it
-  does not call it.
-  `metrology.results`, `agent.events`, `flow.events`. All six have an Avro schema generated from a pydantic
-  model in `fab_ingest/events.py` and are published with `AvroKafkaSink` (Confluent wire format,
-  Apicurio, BACKWARD compatibility); there is no JSON sink. Tested against stubs; not run against a
-  live Kafka or Apicurio.
+- **Fab plane:** `fab`, `equipment`, `process_step`, `lot`, `wafer`, `track_event`, `measurement`, `spc_chart`,               `excursion`, `wafer_map`
+- **ClickHouse** (`data/clickhouse_v0.sql`): `sensor_trace(equipment_id, chamber, param, ts, value, tenant_id)`, ordered by   (equipment_id, param, ts), partitioned by month. Per-tenant row policies come from the DDL that                             `fab_ingest/clickhouse_sink.py` emits.
+- **Isolation:** Postgres row-level security is enforced on 12 tables: `project`, `agent_run` and the ten fab-plane tables    (`fab` and its children), via migrations 0001 and 0003. Migration 0004 forces it, so even the table owner is subject to     the policies, and creates the non-owner `wl_app` role. `data/rls_guard.py` refuses a superuser, BYPASSRLS or unforced-      owner connection. The other tables (`design`, `flow_run`, `approval`, ...) have no policies yet and are not granted to      `wl_app`. The guard runs in `tools/fab_pilot/persist.connect`; `apps/api` has no database connection yet, so it
+  does not call it. `metrology.results`, `agent.events`, `flow.events`. All six have an Avro schema generated from a          pydantic model in `fab_ingest/events.py` and are published with `AvroKafkaSink` (Confluent wire format, Apicurio,           BACKWARD compatibility); there is no JSON sink. Tested against stubs; not run against a live Kafka or Apicurio.
 
 ## Tool inventory
 
-Candidate inventory. The image definition (`images/tools-sky130.Dockerfile`, not built yet) installs
-Yosys, OpenROAD, OpenSTA, Magic, KLayout, Netgen and Verilator from LibreLane 3.0.17's Nix closure,
-SymbiYosys with Boolector, Z3 and Yices, ngspice, Xschem and OpenRAM, plus the SKY130, GF180MCU and IHP
-SG13G2 PDKs. KLayout only runs inside LibreLane's own signoff steps.
+Candidate inventory. The image definition (`images/tools-sky130.Dockerfile`, not built yet) installs Yosys, OpenROAD, OpenSTA, Magic, KLayout, Netgen and Verilator from LibreLane 3.0.17's Nix closure, SymbiYosys with Boolector, Z3 and Yices, ngspice, Xschem and OpenRAM, plus the SKY130, GF180MCU and IHP SG13G2 PDKs. KLayout only runs inside LibreLane's own signoff steps.
 
 | Plane | Stage | Tools |
 |---|---|---|
@@ -264,64 +225,37 @@ SG13G2 PDKs. KLayout only runs inside LibreLane's own signoff steps.
 
 ## Evaluation
 
-- **Suites:** VerilogEval, RTLLM, own RTL-to-GDS set (20 blocks, growing to 100), formal-property
-  set, DRC/LVS fix set, wafer-map classification (WM-811K), SECOM FDC, synthetic excursion injection.
-- **Metrics:** pass@k for RTL, flow success rate, DRC/LVS-clean rate, PPA vs reference, cost per
-  clean block, iterations to close, hallucinated-claim rate, latency.
-- **In the repo today:** `rtl_to_gds_smoke` (5 blocks, SKY130), `p1_rtl_to_gds` (20 blocks x 3 PDKs, gate
-  0.70 per PDK), `p1_spec_to_rtl` (6 cases), `p2_verify_signoff` (3 signoff, 7 coverage and 10 formal
-  cases) and the fab eval (synthetic wafer maps, excursion injection, optional SECOM and WM-811K files),
-  `verilogeval` (156 cases) and `rtllm` (50 cases), fetched at pinned revs (`make eval-hdl`), and
-  `rtl_to_gds_100` (the P1 20 plus 80 more, `make eval-100`). No model or P&R run has been recorded for
-  these three.
-- **Gates:** every model, prompt or tool-version change runs the suite in CI; regressions over
-  threshold block merge. Today CI runs the suites as `--dry-run` plus the synthetic fab gates; the real
-  runs need the tool image (and the gateway for LLM passes).
-- **Model selection:** measured pass rate and cost decide routing; fine-tune small models for narrow
-  tasks once there are 5-10k verified examples.
+- **Suites:** VerilogEval, RTLLM, own RTL-to-GDS set (20 blocks, growing to 100), formal-property set, DRC/LVS fix set,       wafer-map classification (WM-811K), SECOM FDC, synthetic excursion injection.
+- **Metrics:** pass@k for RTL, flow success rate, DRC/LVS-clean rate, PPA vs reference, cost per clean block, iterations to   close, hallucinated-claim rate, latency.
+- **In the repo today:** `rtl_to_gds_smoke` (5 blocks, SKY130), `p1_rtl_to_gds` (20 blocks x 3 PDKs, gate 0.70 per PDK),      `p1_spec_to_rtl` (6 cases), `p2_verify_signoff` (3 signoff, 7 coverage and 10 formal cases) and the fab eval (synthetic     wafer maps, excursion injection, optional SECOM and WM-811K files), `verilogeval` (156 cases) and `rtllm` (50 cases),       fetched at pinned revs (`make eval-hdl`), and `rtl_to_gds_100` (the P1 20 plus 80 more, `make eval-100`). No model or       P&R run has been recorded for these three.
+- **Gates:** every model, prompt or tool-version change runs the suite in CI; regressions over threshold block merge. Today   CI runs the suites as `--dry-run` plus the synthetic fab gates; the real runs need the tool image (and the gateway for      LLM passes).
+- **Model selection:** measured pass rate and cost decide routing; fine-tune small models for narrow tasks once there are
+  5-10k verified examples.
 
 ## Security and compliance
 
-- **Isolation:** namespace and network policy per tenant, Postgres RLS, per-tenant buckets and
-  vector collections, separate encryption keys.
-- **Sandbox:** tool containers run non-root, read-only root filesystem, no network, CPU/memory/time
-  limits, seccomp (`docs/sandbox-policy.md`).
-- **Identity:** Keycloak (OIDC), OpenFGA for resource permissions, OPA for agent policy (which agent
-  may call which tool, spend caps, approval-required actions).
-- **Prompt injection:** RTL comments, logs, PDFs and datasheets are untrusted; fence them, never let
-  them alter system prompts or tool permissions, require approval for side effects.
+- **Isolation:** namespace and network policy per tenant, Postgres RLS, per-tenant buckets and vector collections, separate   encryption keys.
+- **Sandbox:** tool containers run non-root, read-only root filesystem, no network, CPU/memory/time limits, seccomp           (`docs/sandbox-policy.md`).
+- **Identity:** Keycloak (OIDC), OpenFGA for resource permissions, OPA for agent policy (which agent may call which tool,     spend caps, approval-required actions).
+- **Prompt injection:** RTL comments, logs, PDFs and datasheets are untrusted; fence them, never let them alter system        prompts or tool permissions, require approval for side effects.
 - **Secrets:** OpenBao; none in prompts or logs.
 - **Supply chain:** pinned tool images, Syft SBOMs, Trivy scans, cosign signatures, reproducible builds.
 - **Audit:** immutable log of agent steps, tool calls, approvals and data access.
-- **IP protection:** customer RTL and process data never leave their deployment; the air-gapped
-  bundle includes models, images and docs. See `docs/threat-model.md`.
-- **Enforced in code today:** sandbox policy validation in `adapters/open/runner.py` (a command that
-  fails it never runs; `WAFERLOOP_TENANCY=multi` refuses plain runc); default-deny per-agent tool
-  allowlists and call caps (`agents/policy.py`, enforced by the EDA and fab MCP servers, one server per
-  agent via `WL_MCP_AGENT`); forced Postgres RLS on 12 tables with the non-owner `wl_app` role and a
-  startup guard; ClickHouse per-tenant row policies; mutual TLS around HSMS; `make licence-check` and the
-  secsgem LGPL boundary. Built and tested against stubs only, not deployed or run for real: Keycloak realm
-  and token verification, OpenFGA model and checks (`data/authz.py`, `infra/auth/`), OPA on the fab MCP
-  server, the hash-chained audit log (`data/audit_log.py`; only fab MCP calls are logged), the air-gap
-  bundle (`tools/airgap/`), SLO rules (`infra/slo/`), the DR restore drill (`tools/dr/`), and the pen
-  test scope (`docs/pentest-scope.md`; no test has been run). Not built yet: OpenBao,
-  SBOM/cosign/Trivy gating, and a recorded gVisor/Kata smoke run. Per-tenant namespace, network
-  policy, quota, bucket, S3 identity and key-path rendering exists (`tools/tenancy/`) and is unit
-  tested only; it has not been applied to a cluster. See
-  `docs/phase-5-checklist.md`.
+- **IP protection:** customer RTL and process data never leave their deployment; the air-gapped bundle includes models,       images and docs. See `docs/threat-model.md`.
+- **Enforced in code today:** sandbox policy validation in `adapters/open/runner.py` (a command that fails it never runs;     `WAFERLOOP_TENANCY=multi` refuses plain runc); default-deny per-agent tool allowlists and call caps (`agents/policy.py`,    enforced by the EDA and fab MCP servers, one server per agent via `WL_MCP_AGENT`); forced Postgres RLS on 12 tables with    the non-owner `wl_app` role and a startup guard; ClickHouse per-tenant row policies; mutual TLS around HSMS;
+  `make licence-check` and the secsgem LGPL boundary. Built and tested against stubs only, not deployed or run for real:      Keycloak realm and token verification, OpenFGA model and checks (`data/authz.py`, `infra/auth/`), OPA on the fab MCP
+  server, the hash-chained audit log (`data/audit_log.py`; fab/EDA MCP calls, authorization decisions, spec and excursion     approvals; shipped to Postgres and an object-lock bucket with scheduled anchors by `data/audit_ship.py`, tested against     fakes and a throwaway Postgres only), the air-gap bundle (`tools/airgap/`), SLO rules (`infra/slo/`), the DR restore        drill (`tools/dr/`), and the pen test scope (`docs/pentest-scope.md`; no test has been run). Not built yet: OpenBao,        SBOM/cosign/Trivy gating, and a recorded gVisor/Kata smoke run. Per-tenant namespace, network policy, quota, bucket, S3     identity and key-path rendering exists (`tools/tenancy/`) and is unit tested only; it has not been applied to a cluster.    See `docs/phase-5-checklist.md`.
   
 ## DevOps and SRE targets
 
 - **Environments:** local (kind or k3d), dev, staging, prod, air-gap bundle.
-- **CI/CD:** lint, type check, unit, integration (testcontainers), tool-image build and scan, eval
-  suite, deploy via Argo CD (GitOps).
+- **CI/CD:** lint, type check, unit, integration (testcontainers), tool-image build and scan, eval suite, deploy via Argo     CD (GitOps).
 - **Tool images:** one pinned image per tool family; PDK installs cached.
-- **SLOs:** API p95 under 500 ms, workflow start under 30 s, flow success rate tracked per PDK,
-  99.5% control-plane availability.
+- **SLOs:** API p95 under 500 ms, workflow start under 30 s, flow success rate tracked per PDK, 99.5% control-plane           availability.
 - **Capacity:** CPU-heavy P&R on Kueue batch pools; GPUs only for vLLM and training; KEDA autoscaling.
 - **DR:** Postgres PITR, S3 replication, quarterly restore drill.
-- **Today:** `.github/workflows/ci.yml` has five jobs (`python`, `sandbox-smoke` on runc, `infra`
-  manifest validation, `k3s-cluster` on a real k3d cluster, `sandbox-gvisor` on runsc), and the only environment is the       local k3d dev cluster in `infra/k3s`.
+- **Today:** `.github/workflows/ci.yml` has five jobs (`python`, `sandbox-smoke` on runc, `infra` manifest validation,
+  `k3s-cluster` on a real k3d cluster, `sandbox-gvisor` on runsc), and the only environment is the local k3d dev cluster in   `infra/k3s`.
 
 ## Risks
 
@@ -338,13 +272,9 @@ SG13G2 PDKs. KLayout only runs inside LibreLane's own signoff steps.
 
 ## License hygiene
 
-- Several core tools are copyleft (OpenSTA, KLayout, Xyce are GPL; Grafana is AGPL). Run them as
-  separate processes or containers; never link them into proprietary code. Have counsel confirm
-  before distributing any bundle.
+- Several core tools are copyleft (OpenSTA, KLayout, Xyce are GPL; Grafana is AGPL). Run them as separate processes or        containers; never link them into proprietary code. Have counsel confirm before distributing any bundle.
 - Check each model's license and acceptable-use terms before redistributing in an air-gap bundle.
-- secsgem (LGPL-2.1+) is the one copyleft Python dependency: optional `secs` extra, imported only in
-  `fab_ingest/hsms.py`, checked by `make licence-check`. Counsel sign-off is still pending
-  (`docs/legal/secsgem-lgpl.md`).
+- secsgem (LGPL-2.1+) is the one copyleft Python dependency: optional `secs` extra, imported only in `fab_ingest/hsms.py`,    checked by `make licence-check`. Counsel sign-off is still pending (`docs/legal/secsgem-lgpl.md`).
 - Check PDK licenses (SKY130, GF180MCU and IHP are open, but read each one).
 - Track every dependency in an SBOM and gate CI on a license allowlist.
 
@@ -359,24 +289,19 @@ Python 3.12 or newer.
 `make eval` runs the smoke suite for real, so it needs Docker and the tool image like the targets below.
 `make licence-check REQUIRE_SIGNOFF=1` is the release-pipeline variant (fails while counsel sign-off is pending).
 
-CI (`.github/workflows/ci.yml`) runs its own steps rather than `make ci`: ruff, pytest, `--dry-run` of the
-smoke, P1, P2 and spec-to-RTL suites, and `make fab-eval`, plus separate `sandbox-smoke` (real containers on
-runc) and `infra` (manifest validation) jobs. The dry runs:
+CI (`.github/workflows/ci.yml`) runs its own steps rather than `make ci`: ruff, pytest, `--dry-run` of the smoke, P1, P2 and spec-to-RTL suites, and `make fab-eval`, plus separate `sandbox-smoke` (real containers on runc) and `infra` (manifest validation) jobs. The dry runs:
 
     python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --dry-run
     python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml --dry-run
     python -m eval.spec_bench --suite eval/suites/p1_spec_to_rtl.yaml --dry-run
 
-Targets that need Docker and the tool image: `make image-digest`, `make image`, `make baseline`,
-`make flow-<block>` (`ibex`, `uart_tx`, `fifo_sync`, `alu32`), `make flow-all`, `make eval-p1` (needs
-`WL_GATEWAY_URL` for the LLM pass), `make eval-p2` (`ARGS=--llm` adds the gateway proposers), `make eval-p2-fixer` (fixer closure only), `make eval-spec`, `make analog-gate-sky130`, `make sram-sky130`. `make sandbox-smoke` starts real
-containers; set `WL_SMOKE_IMAGE` to any pulled image with `sh` and coreutils (CI uses `ubuntu:24.04`).
+Targets that need Docker and the tool image: `make image-digest`, `make image`, `make baseline`, `make flow-<block>` (`ibex`, `uart_tx`, `fifo_sync`, `alu32`), `make flow-all`, `make eval-p1` (needs `WL_GATEWAY_URL` for the LLM pass), 
+`make eval-p2` (`ARGS=--llm` adds the gateway proposers), `make eval-p2-fixer` (fixer closure only), `make eval-spec`, `make analog-gate-sky130`, `make sram-sky130`. `make sandbox-smoke` starts real containers; set `WL_SMOKE_IMAGE` to any pulled image with `sh` and coreutils (CI uses `ubuntu:24.04`).
 
-Dev cluster (needs k3d and kubectl): `make cluster-up`, `make infra-apply`, `make db-migrate`,
-`make infra-smoke`, `make cluster-down`; `make infra-validate` is offline (`infra/k3s/README.md`).
+Dev cluster (needs k3d and kubectl): `make cluster-up`, `make infra-apply`, `make db-migrate`, `make infra-smoke`, 
+`make cluster-down`; `make infra-validate` is offline (`infra/k3s/README.md`).
 
-Fab plane: `make fab-demo`, `make fab-demo-hsms`, `make fab-eval`. The partner pilot has no make target;
-run it as a module:
+Fab plane: `make fab-demo`, `make fab-demo-hsms`, `make fab-eval`. The partner pilot has no make target; run it as a module:
 
     PYTHONPATH=.:data:services/fab-ingest:services/fab-analytics \
         python -m tools.fab_pilot.run_pilot analyze --data DIR --tenant-id UUID
@@ -386,36 +311,30 @@ run it as a module:
 ```
 LICENSE, THIRD_PARTY_NOTICES.md
 apps/api            FastAPI gateway: read-only status endpoints (`make api`); apps/web: static page, no build
-services/           design (Temporal wrapper, RTL fix loop, gateway client), verify (signoff fixer, coverage,
-                    formal, PPA sweep), fab-ingest, fab-analytics, analog (corner gate, SRAM, layout hints);
-                    flow is empty
+services/           design (Temporal wrapper, RTL fix loop, gateway client), verify (signoff fixer, coverage, formal, PPA 
+                    sweep), fab-ingest, fab-analytics, analog (corner gate, SRAM, layout hints); flow is empty
 agents/             spec, rtl, testbench, flow_tuner, fab_agents, graphs (LangGraph), policy.py
 mcp/                MCP servers: eda, fab, knowledge (read-only cited retrieval)
-adapters/           FlowBackend and AnalogBackend contracts, manifest, open/ (backend, sandboxed runner,
-                    PDK table, log parsers)
+adapters/           FlowBackend and AnalogBackend contracts, manifest, open/ (backend, sandboxed runner, PDK table, 
+                    log parsers)
 eval/               harness, P1 baseline, spec-to-RTL bench, P2 and fab eval, SOP calibration, suites and cases
 data/               schema_v0.sql, clickhouse_v0.sql, kafka_topics.yaml, Alembic migrations, RLS guard
-infra/k3s           k3d/k3s dev cluster manifests (Postgres, SeaweedFS, Temporal, Qdrant, Langfuse, LiteLLM,
-                    Prometheus, Grafana)
+infra/k3s           k3d/k3s dev cluster manifests (Postgres, SeaweedFS, Temporal, Qdrant, Langfuse, LiteLLM, Prometheus,
+                    Grafana)
 images/             tool container Dockerfile, pinned tool versions, Magic smoke script
-docs/               ADR 001, phase checklists (P0-P7), baseline, threat model, sandbox policy, runtime
-                    escape review, legal/, standards/
-tools/              flows (per-block configs), baseline, analog (LDO, surrogate), fab_demo, fab_pilot,
-                    sandbox smoke, licence gate
+docs/               ADR 001, phase checklists (P0-P7), baseline, threat model, sandbox policy, runtime escape review, 
+                    legal/, standards/
+tools/              flows (per-block configs), baseline, analog (LDO, surrogate), fab_demo, fab_pilot, sandbox smoke, 
+                    licence gate
 models/             LiteLLM gateway config (fine-tuning recipes and serving manifests are not written yet)
 ```
 
 ## License
 
-waferloop is proprietary, closed-source software. Copyright (c) 2026 Naveen Badiger. All rights
-reserved. See `LICENSE`; no use, copying or distribution is permitted without a written agreement.
+waferloop is proprietary, closed-source software. Copyright (c) 2026 Naveen Badiger. All rights reserved. See `LICENSE`; no use, copying or distribution is permitted without a written agreement.
 
-Third-party tools and libraries keep their own licenses (see License hygiene above). Copyleft tools
-(OpenSTA, KLayout, Xyce: GPL; Grafana: AGPL) must stay separate processes or containers and never be
-linked into waferloop code. Have counsel review before shipping any customer bundle.
+Third-party tools and libraries keep their own licenses (see License hygiene above). Copyleft tools (OpenSTA, KLayout, Xyce: GPL; Grafana: AGPL) must stay separate processes or containers and never be linked into waferloop code. Have counsel review before shipping any customer bundle.
 
 ## Process
 
-Trunk-based development with short-lived branches; an ADR for every cross-cutting decision
-(`docs/adr/`); RFC for new agents or schema changes; weekly eval report; release train every two
-weeks with semantic versioning and a public changelog.
+Trunk-based development with short-lived branches; an ADR for every cross-cutting decision (`docs/adr/`); RFC for new agents or schema changes; weekly eval report; release train every two weeks with semantic versioning and a public changelog.
