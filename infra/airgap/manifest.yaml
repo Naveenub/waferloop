@@ -19,4 +19,6 @@ artifacts:
   - {kind: image, ref: "openpolicyagent/opa:1.4.2", file: opa.tar, digest: null}
   - {kind: image, ref: "python:3.12.7-slim", file: python.tar, digest: null}
   - {kind: image, ref: "quay.io/apicurio/apicurio-registry:3.0.6", file: apicurio.tar, digest: null}
+  - {kind: image, ref: "waferloop/audit-ship:0.0.1", file: audit-ship.tar, digest: null}
+  - {kind: image, ref: "openbao/openbao:2.1.0", file: openbao.tar, digest: null}
   - {kind: image, ref: "quay.io/keycloak/keycloak:26.0.7", file: keycloak.tar, digest: null}
