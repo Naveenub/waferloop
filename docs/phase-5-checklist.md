@@ -54,7 +54,16 @@ Exit: pen test closed, DR drill passed, air-gapped install in under 1 day. **Not
 - [x] Avro: models for `agent.events` (`AgentEvent`) and `flow.events` (`FlowEvent`) in `fab_ingest/events.py`; `KafkaSink`    (JSON) removed, `AvroKafkaSink` is the only Kafka sink and raises on broker delivery failures. No Kafka consumer exists in   the repo, so none reads JSON; any future one must use `avro_registry.decode`. Nothing in the repo emits these two topics     yet. Still open: run against a live Kafka and Apicurio (see the Deploy item).
 - [ ] Air-gap: pin digests, add the tool image and models (licence check), write the install script, then time a clean         install. Target is under 1 day.
 - [ ] SLOs, remaining: nothing deploys `apps/api` or the design worker (no image, no manifest), so the `wl-api` and
-  `wl-design-worker` scrape jobs have no targets and `up` is 0 (the availability alerts fire in dev); Alertmanager receivers   are dev placeholders in `alertmanager-receivers` (a real pager and ticket URL per environment); confirm                      `wl_workflow_start_seconds` against the 30 s SLO on a live Temporal (it measures schedule-to-start, not workflow             submission); confirm `make infra-smoke` passes the new rule and Alertmanager probes in k3d.- [ ] DR: Postgres HA + PITR      (CloudNativePG/pgBackRest), S3 replication, decide the RTO/RPO (the drill has no default RTO on   purpose), run the drill    and paste the report here.
+  `wl-design-worker` scrape jobs have no targets and `up` is 0 (the availability alerts fire in dev); Alertmanager receivers   are dev placeholders in `alertmanager-receivers` (a real pager and ticket URL per environment); confirm                      `wl_workflow_start_seconds` against the 30 s SLO on a live Temporal (it measures schedule-to-start, not workflow             submission); confirm `make infra-smoke` passes the new rule and Alertmanager probes in k3d.
+- [ ] DR: targets decided in `infra/dr/targets.json`: RTO 60 min, RPO 0 on node loss (synchronous standby) and 5 min on
+  site loss (WAL archived every 120 s), objects 15 min (copy every 10 min). Written: CloudNativePG 3-instance cluster,
+  daily backup and `waferloop-pg-wal` bucket (`infra/dr/postgres-ha.yaml`, `infra/k3s/seaweedfs.yaml`), off-site
+  `rclone copy` CronJob (`infra/dr/s3-replication.yaml`), PITR template, `make dr-validate`, `make dr-drill`,
+  `docs/dr-runbook.md`; consistency with the targets is tested (`infra/dr/test_dr.py`). **Not done:** nothing is
+  applied (no operator, cluster or DR S3 endpoint); migrations (role `wl_app`), Temporal, Langfuse and Keycloak have not
+  run against `pg-rw` and `pg-aliases.yaml` still points at the dev `postgres`; barman-cloud against SeaweedFS is
+  unverified; no replication-lag alert; the drill has not run. Paste the `dr/<date>.json` report and the failover and
+  PITR results here, then tick.
 - [ ] Pen test: internal code-level pass done and fixed, see `docs/pentest-findings.md` (PT-01 to PT-09, each with a
   regression test). Still open: engage an external tester, run `docs/pentest-scope.md` against staging, fix and retest.
 - [x] Multi-tenant provisioning rendered and unit-tested (`tools/tenancy/provision.py`): namespace `wl-t-<slug>` (Pod          Security `restricted`), default-deny network policy with DNS, same-namespace and data-plane allows only,                     ResourceQuota/LimitRange (compute, PVC and ephemeral disk), no-token service account, bucket-scoped S3 identity, Qdrant      collection and JWT claim, OpenBao key paths.
