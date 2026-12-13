@@ -136,7 +136,7 @@ ci: lint test licence-check
 KUSTOMIZE ?= kubectl kustomize
 # Applies throwaway dev secrets and deletes Jobs: refuse to run against any cluster but the k3d dev one.
 DEV_CONTEXT := k3d-waferloop-dev
-.PHONY: require-dev-context infra-verify-token audit-image
+.PHONY: require-dev-context infra-verify-token audit-image pentest-retest pentest-check pentest-ga
 require-dev-context:
 	@test "$$(kubectl config current-context 2>/dev/null)" = "$(DEV_CONTEXT)" || { echo "kubectl context is not $(DEV_CONTEXT); run make cluster-up (refusing to touch another cluster)" >&2; exit 2; }
 # Re-runnable: starts the cluster if it already exists instead of failing on create.
@@ -186,3 +186,15 @@ audit-image:
 	k3d image import waferloop/audit-ship:0.0.1 -c waferloop-dev
 api:
 	uvicorn apps.api.main:app --port 8000
+
+# Pen test: re-run every regression test of docs/pentest-register.json, then check the register itself.
+# `pentest-ga` is the exit gate and fails until an external engagement is recorded there.
+pentest-retest:
+	pytest -q -k pentest adapters data mcp tools apps
+	python -m tools.pentest.check_register
+
+pentest-check:
+	python -m tools.pentest.check_register
+
+pentest-ga:
+	python -m tools.pentest.check_register --ga
