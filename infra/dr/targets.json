@@ -1,0 +1,5 @@
+{
+  "rto_min": 60,
+  "rpo_min": 5,
+  "s3_rpo_min": 15
+}
