@@ -1,11 +1,11 @@
-"""Avro + Apicurio for the fab topics (data/kafka_topics.yaml; replaces JSON-over-Kafka from P3).
+"""Avro + Apicurio for every Kafka topic (data/kafka_topics.yaml; replaces JSON-over-Kafka from P3).
 
-Schemas are generated from the pydantic models in `events.py`, so they cannot drift from the
-validated records. UUIDs and timestamps stay ISO strings, exactly what `_emit` publishes today.
-Apicurio is used through its Confluent-compatible API (`/apis/ccompat/v7`); messages use the
-Confluent wire format (magic byte 0, 4-byte schema id, Avro binary). Subjects are `<topic>-value`
-and set to BACKWARD compatibility. `agent.events` and `flow.events` have no record models yet.
-Needs the `avro` extra (fastavro) for encoding.
+Schemas are generated from the pydantic models in `events.py`, so they cannot drift from the validated records. UUIDs and 
+timestamps stay ISO strings, exactly what `_emit` publishes today. Apicurio is used through its Confluent-compatible API 
+(`/apis/ccompat/v7`); messages use the Confluent wire format (magic byte 0, 4-byte schema id, Avro binary). Subjects are 
+`<topic>-value` and set to BACKWARD compatibility. All six topics have a model, including `agent.events` and `flow.events`; 
+`AvroKafkaSink` is the only Kafka sink (the JSON `KafkaSink` is gone). Optional fields (`X | None`) become `["null", X]` 
+unions with a null default. Needs the `avro` extra (fastavro) for encoding.
 """
 
 from __future__ import annotations
@@ -18,19 +18,34 @@ from io import BytesIO
 
 from pydantic import BaseModel
 
-from fab_ingest.events import EqpEvent, Measurement, SensorSample, TrackEvent
+from fab_ingest.events import (
+    AgentEvent,
+    EqpEvent,
+    FlowEvent,
+    Measurement,
+    SensorSample,
+    TrackEvent,
+)
 
 MODELS: dict[str, type[BaseModel]] = {
     "eqp.trace.raw": SensorSample,
     "eqp.events": EqpEvent,
     "mes.track": TrackEvent,
     "metrology.results": Measurement,
+    "agent.events": AgentEvent,
+    "flow.events": FlowEvent,
 }
+_NAMESPACE = {"agent.events": "io.waferloop.platform", "flow.events": "io.waferloop.platform"}
 _SCALARS = {"string": "string", "integer": "long", "number": "double"}
 
 
 def _avro_type(prop: dict):
-    if "anyOf" in prop or "type" not in prop:
+    if "anyOf" in prop:  # only `X | None`; null first so the null default is legal
+        rest = [p for p in prop["anyOf"] if p.get("type") != "null"]
+        if len(rest) != 1 or len(rest) == len(prop["anyOf"]):
+            raise ValueError(f"unsupported schema node {prop}")
+        return ["null", _avro_type(rest[0])]
+    if "type" not in prop:        
         raise ValueError(f"unsupported schema node {prop}")
     t = prop["type"]
     if t == "object":  # dict[str, str | int | float]
@@ -50,7 +65,7 @@ def avro_schema(topic: str) -> dict:
     return {
         "type": "record",
         "name": model.__name__,
-        "namespace": "io.waferloop.fab",
+        "namespace": _NAMESPACE.get(topic, "io.waferloop.fab"),
         "fields": fields,
     }
 
@@ -115,18 +130,37 @@ def decode(topic: str, payload: bytes) -> tuple[int, dict]:
 
 
 class AvroKafkaSink:
-    """Drop-in for `KafkaSink`. A record with no registered model is an error, never JSON."""
+    """The Kafka `Sink`. A record with no registered model is an error, never JSON.
 
-    def __init__(self, bootstrap: str, registry: ApicurioClient):
-        from confluent_kafka import Producer  # type: ignore[import-not-found]
+    Delivery failures reported asynchronously by the broker are kept and raised by `flush()`, so
+    an idempotent producer cannot lose a record without the caller finding out. `producer` is for
+    tests; by default a confluent_kafka `Producer` is built.
+    """
 
-        self._p = Producer({"bootstrap.servers": bootstrap, "enable.idempotence": True})
+    def __init__(self, bootstrap: str, registry: ApicurioClient, producer=None):
+        if producer is None:
+            from confluent_kafka import Producer  # type: ignore[import-not-found]
+
+            producer = Producer({"bootstrap.servers": bootstrap, "enable.idempotence": True})
+        self._p = producer
         self._reg = registry
+        self._errors: list[str] = []
+
+    def _delivered(self, err, msg) -> None:
+        if err is not None:
+            self._errors.append(f"{msg.topic()}: {err}")        
 
     def publish(self, topic: str, record: dict) -> None:
         if topic not in MODELS:
             raise KeyError(f"no Avro schema for topic {topic}")
-        self._p.produce(topic, encode(topic, record, self._reg.schema_id(topic)))
+        self._p.produce(
+            topic, encode(topic, record, self._reg.schema_id(topic)), on_delivery=self._delivered
+        )
 
     def flush(self) -> None:
-        self._p.flush()
+        remaining = self._p.flush()
+        if self._errors:
+            errs, self._errors = self._errors, []
+            raise RuntimeError(f"{len(errs)} Kafka delivery failure(s): {errs[:3]}")
+        if remaining:
+            raise RuntimeError(f"{remaining} message(s) not delivered before flush returned")
