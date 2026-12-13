@@ -6,6 +6,7 @@ resources:
   - postgres.yaml
   - pg-aliases.yaml
   - seaweedfs.yaml
+  - audit.yaml
   - qdrant.yaml
   - temporal.yaml
   - litellm.yaml
