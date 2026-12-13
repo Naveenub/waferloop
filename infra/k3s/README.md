@@ -12,7 +12,7 @@ Postgres, SeaweedFS (S3), Qdrant, Temporal, Langfuse, Prometheus, Grafana and th
 | --- | --- |
 | wl-data | postgres (db `waferloop`, plus `temporal`, `temporal_visibility`, `langfuse`), seaweedfs-s3:8333, qdrant:6333/6334 |
 | wl-workflow | temporal:7233 (namespace `waferloop`), temporal-ui:8080 |
-| wl-obs | langfuse:3000, prometheus:9090, grafana:3000 |
+| wl-obs | langfuse:3000, prometheus:9090 (SLO rules from `infra/slo`), alertmanager:9093, grafana:3000 |
 | wl-identity | keycloak:8080, openfga:8080/8081, opa:8181, apicurio:8080 (Confluent API at `/apis/ccompat/v7`) |
 
 Identity stack (`identity.yaml`; config comes from `infra/auth` and `mcp/fab/policy` via kustomize):
@@ -35,6 +35,7 @@ UIs: `kubectl -n wl-obs port-forward svc/grafana 3001:3000` (admin / waferloop-d
 - Langfuse is v2 (Postgres only). v3 needs ClickHouse, Redis and a worker.
 - Loki and Tempo are not deployed yet; Grafana has Prometheus and Postgres datasources only.
 - Nothing calls the identity stack yet: `apps/api` has no auth (P7). `make infra-smoke` gets a token for the dev user and      checks its claims; `make infra-verify-token` (`infra/auth/verify_live.py`) runs `verify_token` on it against the live JWKS   and checks that a wrong audience, wrong issuer and tampered payload are refused. Run against Keycloak 26.0.7 outside the     cluster (see docs/phase-5-checklist.md); not yet seen passing in k3d.
+- Prometheus scrapes `wl-api` (:8000) and `wl-design-worker` (:9100) in `wl-workflow`; nothing deploys them yet, so `up` is    0 and the availability alerts fire. Alertmanager webhook URLs are dev placeholders (secret `alertmanager-receivers`).
 - Single replicas, no backups. HA and CloudNativePG/pgBackRest belong to P5.
 - Image tags are pinned by hand and were not pulled during authoring; confirm on first `infra-apply`.
 - Grafana is AGPL: it runs as its own container and is never linked into our code.
