@@ -62,7 +62,7 @@ spec:
           command: [/bin/sh, -c]
           args:
             - |
-              for b in waferloop-artifacts waferloop-logs langfuse-events; do
+              for b in waferloop-artifacts waferloop-logs waferloop-pg-wal langfuse-events; do
                 aws --endpoint-url http://seaweedfs-s3:8333 s3api head-bucket --bucket "$b" 2>/dev/null \
                   || aws --endpoint-url http://seaweedfs-s3:8333 s3 mb "s3://$b" || exit 1
               done
