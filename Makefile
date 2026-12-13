@@ -148,6 +148,15 @@ cluster-down:
 tenant-render:
 	@test -n "$(TENANT)" || { echo "usage: make tenant-render TENANT=<slug>" >&2; exit 2; }
 	python -m tools.tenancy.provision $(TENANT) --out build/tenants/$(TENANT)
+# Dev cluster only. apply: namespace, policies, S3 identity, buckets + SSE, OpenBao transit key.
+# prove: tenant A attacks tenant B on the network, SeaweedFS and Qdrant (both must be applied first).
+.PHONY: tenant-apply tenant-prove
+tenant-apply: require-dev-context
+	@test -n "$(TENANT)" || { echo "usage: make tenant-apply TENANT=<slug>" >&2; exit 2; }
+	python -m tools.tenancy.live apply $(TENANT)
+tenant-prove: require-dev-context
+	@test -n "$(A)" -a -n "$(B)" || { echo "usage: make tenant-prove A=<slug> B=<slug>" >&2; exit 2; }
+	python -m tools.tenancy.live prove $(A) $(B)
 infra-validate:
 	$(KUSTOMIZE) infra/k3s | kubeconform -strict -summary -kubernetes-version 1.30.0
 # Production DR overlay (CloudNativePG + off-site S3 copy). kubeconform has no CNPG schemas, so those CRs are skipped.
