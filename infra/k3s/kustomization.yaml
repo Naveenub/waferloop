@@ -13,5 +13,6 @@ resources:
   - observability.yaml
   - identity.yaml
   - ../auth
+  - ../slo
   - ../../mcp/fab
   - ../../mcp/eda
