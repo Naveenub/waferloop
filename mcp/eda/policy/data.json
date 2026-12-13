@@ -1,0 +1,31 @@
+{
+  "eda_tools": {
+    "flow_tuner": [
+      "place_route"
+    ],
+    "formal": [
+      "formal"
+    ],
+    "mutation": [
+      "simulate"
+    ],
+    "ppa_sweep": [
+      "place_route",
+      "synthesize"
+    ],
+    "reviewer": [],
+    "rtl": [
+      "lint"
+    ],
+    "rtl_fix": [
+      "synthesize"
+    ],
+    "signoff_fixer": [
+      "place_route"
+    ],
+    "spec": [],
+    "testbench": [
+      "simulate"
+    ]
+  }
+}
