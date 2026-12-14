@@ -10,6 +10,13 @@ Responses carry fixed texts only.
 
 Artifacts are read from `$WAFERLOOP_WORK_ROOT/<run_id>/` (the workflow's work directory), allow-listed by suffix, and
 never followed through symlinks.
+
+Human gates (`spec`, `release`): `POST .../{run_id}/approvals/{gate}` records one named human's decision and
+`GET .../{run_id}/approvals` lists them. Deciding needs `release:approve` + OpenFGA `can_approve` (the `approver` role;
+an engineer cannot approve their own run). The decision is an `approval.<gate>` event in the hash-chained audit log, which
+is the record: it is written first and, if it cannot be written, nothing is decided (503). A gate is decided once
+(409 after that). A `release` approval also needs the run COMPLETED with green tool results (`flow_ok`); a rejection
+never does. The `approval` table is not used yet: it has no RLS policy and is not granted to `wl_app`.
 """
 
 from __future__ import annotations
@@ -17,14 +24,16 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import threading
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
+from audit_events import approval, audit_from_env
 from authz import Principal
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from adapters.open.pdk import PDKS
 from apps.api.auth import require
@@ -38,10 +47,14 @@ _REL = r"^[A-Za-z0-9_][A-Za-z0-9_./+-]{0,254}$"
 TenantId = Annotated[str, PathParam(pattern=_ID)]
 ProjectId = Annotated[str, PathParam(pattern=_ID)]
 RunId = Annotated[str, PathParam(pattern=_RUN)]
+Gate = Annotated[str, PathParam(pattern=r"^(spec|release)$")]
 
 ARTIFACT_SUFFIXES = frozenset({".gds", ".odb", ".json", ".rpt"})
 MAX_ARTIFACTS = 200
 TERMINAL = {"COMPLETED", "FAILED", "CANCELED", "TERMINATED", "TIMED_OUT"}
+AUDIT_PATH_ENV = "WL_AUDIT_PATH"
+MAX_REASON = 256
+_decide_lock = threading.Lock()  # check-then-append of one decision; the audit file lock keeps the chain itself linear
 
 
 class BlockSpec(BaseModel):
@@ -92,6 +105,26 @@ class DesignRun(BaseModel):
 class Artifact(BaseModel):
     path: str
     size: int
+
+
+class ApprovalIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["approved", "rejected"]
+    reason: str | None = Field(default=None, max_length=MAX_REASON)
+
+    @model_validator(mode="after")
+    def _reject_needs_reason(self) -> ApprovalIn:
+        if self.decision == "rejected" and not (self.reason and self.reason.strip()):
+            raise ValueError("a rejection needs a reason")
+        return self
+
+
+class Approval(BaseModel):
+    gate: str
+    decision: str  # approved | rejected
+    decided_by: str
+    decided_at: str
+    reason: str | None = None
 
 
 def run_id_for(tenant_id: str, project_id: str, spec: DesignSpec) -> str:
@@ -244,3 +277,109 @@ async def design_artifact(
     ):
         raise HTTPException(status_code=404, detail="no such artifact")
     return FileResponse(p, media_type="application/octet-stream", filename=p.name)
+
+
+def _decisions(tenant_id: str, run_id: str) -> list[Approval]:
+    """Decisions on `run_id`, oldest first, read from this tenant's `approval.*` audit records. 503 if there is no log."""
+    raw = os.environ.get(AUDIT_PATH_ENV, "").strip()
+    path = Path(raw) if raw else None
+    if path is None or path.is_symlink() or not path.is_file():
+        raise HTTPException(status_code=503, detail="audit log is not available")
+    out: list[Approval] = []
+    resource = f"design:{run_id}"
+    with path.open(encoding="utf-8") as f:
+        for line in f:
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue  # a record being appended right now
+            if not isinstance(rec, dict) or rec.get("tenant_id") != tenant_id or rec.get("resource") != resource:
+                continue
+            action, actor, detail = rec.get("action"), rec.get("actor"), rec.get("detail")
+            if not (isinstance(action, str) and action.startswith("approval.") and isinstance(actor, str)):
+                continue
+            if rec.get("outcome") not in ("approved", "rejected") or not isinstance(rec.get("ts"), str):
+                continue
+            reason = detail.get("reason") if isinstance(detail, dict) else None
+            out.append(
+                Approval(
+                    gate=action.removeprefix("approval."),
+                    decision=rec["outcome"],
+                    decided_by=actor.removeprefix("user:"),
+                    decided_at=rec["ts"],
+                    reason=reason if isinstance(reason, str) else None,
+                )
+            )
+    return out
+
+
+@router.get(_BASE + "/{run_id}/approvals")
+async def design_approvals(
+    tenant_id: TenantId,
+    project_id: ProjectId,
+    run_id: RunId,
+    _: Annotated[
+        Principal, Depends(require("design:read", relation="can_view", resource_param="project_id"))
+    ],
+    client: Annotated[Any, Depends(temporal_client)],
+) -> list[Approval]:
+    await _owned_handle(client, tenant_id, project_id, run_id)
+    return _decisions(tenant_id, run_id)
+
+
+@router.post(_BASE + "/{run_id}/approvals/{gate}", status_code=201)
+async def decide_gate(
+    tenant_id: TenantId,
+    project_id: ProjectId,
+    run_id: RunId,
+    gate: Gate,
+    body: ApprovalIn,
+    p: Annotated[
+        Principal, Depends(require("release:approve", relation="can_approve", resource_param="project_id"))
+    ],
+    client: Annotated[Any, Depends(temporal_client)],
+) -> Approval:
+    """Record the caller's decision on a human gate of this run (once per gate)."""
+    handle, desc = await _owned_handle(client, tenant_id, project_id, run_id)
+    if gate == "release" and body.decision == "approved":
+        # The reviewer gate: tools verify, the human approves. No release without a finished, green run.
+        status = desc.status.name if desc.status is not None else "RUNNING"
+        if status != "COMPLETED":
+            raise HTTPException(status_code=409, detail="run has not completed")
+        try:
+            result = await handle.result()
+        except Exception:  # noqa: BLE001
+            raise HTTPException(status_code=503, detail="workflow engine unavailable") from None
+        if not isinstance(result, dict) or result.get("flow_ok") is not True:
+            raise HTTPException(status_code=409, detail="tool results are not green")
+    try:
+        audit = audit_from_env()
+    except Exception:  # noqa: BLE001 - missing config or an unusable path
+        audit = None
+    if audit is None:
+        raise HTTPException(status_code=503, detail="audit log is not configured")
+    with _decide_lock:
+        if any(a.gate == gate for a in _decisions(tenant_id, run_id)):
+            raise HTTPException(status_code=409, detail="gate already decided")
+        detail: dict[str, Any] = {"project": project_id}
+        if body.reason and body.reason.strip():
+            detail["reason"] = body.reason.strip()
+        try:
+            rec = approval(
+                audit,
+                actor=f"user:{p.sub}",
+                kind=gate,
+                resource=f"design:{run_id}",
+                outcome=body.decision,
+                tenant_id=tenant_id,
+                detail=detail,
+            )
+        except Exception:  # noqa: BLE001 - no audit record, no decision
+            raise HTTPException(status_code=503, detail="audit log is not available") from None
+    return Approval(
+        gate=gate,
+        decision=body.decision,
+        decided_by=p.sub,
+        decided_at=rec["ts"],
+        reason=detail.get("reason"),
+    )
