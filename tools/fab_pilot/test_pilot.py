@@ -12,7 +12,15 @@ from fab_ingest import MemorySink, ingest
 from fab_ingest.partner import METRO_COLS, TRACK_COLS, PartnerConfig, ingest_partner_dir, sha256
 from fab_ingest.sim import TENANT_ID, Fault, equipment_ids, simulate_line
 
-from tools.fab_pilot.run_pilot import analyze, confirm_file, main
+from tools.fab_pilot import run_pilot
+from tools.fab_pilot.run_pilot import confirm_file, main
+
+VETTER = "j.doe"
+
+
+def analyze(*a, **k):  # every run needs a named human to vet the baseline window
+    k.setdefault("baseline_vetted_by", VETTER)
+    return run_pilot.analyze(*a, **k)
 
 CFG = PartnerConfig(tenant_id=TENANT_ID)
 
@@ -59,7 +67,7 @@ def test_cli_confirm_records_the_human_once(tmp_path):
     d = _partner(tmp_path)
     out = tmp_path / "exc.json"
     base = ["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out),
-            "--agreement-ref", "DA-001"]
+            "--agreement-ref", "DA-001", "--baseline-vetted-by", "j.doe"]
     assert main(base) == 0
     with pytest.raises(FileExistsError):
         main(base)
@@ -152,15 +160,36 @@ def test_timestamp_format_and_dst(tmp_path):
         PartnerConfig(tenant_id=TENANT_ID, tz="Mars/Base")
 
 
-def test_baseline_is_screened_recorded_and_needs_a_named_human_when_it_fails(tmp_path):
+def test_baseline_needs_a_named_human_even_when_the_screen_passes(tmp_path):
     d = _partner(tmp_path)
+    for who in (None, "", "  ", "TBD"):
+        with pytest.raises(ValueError, match="vetted by a named partner engineer"):
+            run_pilot.analyze(d, CFG, baseline_vetted_by=who)    
     ok = analyze(d, CFG)["baseline"]
-    assert ok["status"] == "screen_passed_pending_human_vetting" and ok["vetted_by"] is None
-    # the fault starts near wafer 60; a 90-wafer "baseline" contains the excursion
-    with pytest.raises(ValueError, match="baseline"):
-        analyze(d, CFG, baseline_n=90)
-    b = analyze(d, CFG, baseline_n=90, baseline_vetted_by="j.doe")["baseline"]
-    assert b["vetted_by"] == "j.doe" and b["screen_findings"]
+    assert ok["status"] == "vetted_by_human" and ok["vetted_by"] == VETTER
+    assert not ok["screen_findings"]
+    # the fault starts near wafer 60; a 90-wafer "baseline" contains the excursion: findings are recorded
+    b = analyze(d, CFG, baseline_n=90, baseline_vetted_by="a.smith")["baseline"]
+    assert b["vetted_by"] == "a.smith" and b["screen_findings"]
+
+
+def test_cli_analyze_and_confirm_refuse_an_unvetted_baseline(tmp_path):
+    d = _partner(tmp_path)
+    out = tmp_path / "exc.json"
+    base = ["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out),
+            "--agreement-ref", "DA-001"]
+    for extra in ([], ["--baseline-vetted-by", " "], ["--baseline-vetted-by", "TBD"]):
+        with pytest.raises(SystemExit):
+            main([*base, *extra])
+        assert not out.exists()
+    main([*base, "--baseline-vetted-by", "j.doe"])
+    doc = json.loads(out.read_text())
+    doc["baseline"]["status"] = "screen_passed_pending_human_vetting"  # e.g. a report from before this rule
+    doc["baseline"]["vetted_by"] = None
+    out.write_text(json.dumps(doc))
+    with pytest.raises(PermissionError, match="baseline"):
+        confirm_file(out, "j.doe", 0)
+    assert json.loads(out.read_text())["excursion"]["confirmed_by"] is None
 
 
 class _Cur:
@@ -227,7 +256,7 @@ def test_analyze_needs_a_real_agreement_ref(tmp_path):
         with pytest.raises(SystemExit):
             main([*base, *extra])
         assert not out.exists()
-    main([*base, "--agreement-ref", "DA-001"])
+    main([*base, "--agreement-ref", "DA-001", "--baseline-vetted-by", "j.doe"])
     assert json.loads(out.read_text())["provenance"]["agreement_ref"] == "DA-001"
 
 
@@ -235,7 +264,7 @@ def test_failed_db_write_leaves_file_undecided(tmp_path):
     d = _partner(tmp_path)
     out = tmp_path / "exc.json"
     base = ["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out)]
-    main([*base, "--agreement-ref", "DA-001"])
+    main([*base, "--agreement-ref", "DA-001", "--baseline-vetted-by", "j.doe"])
     with pytest.raises(ValueError, match="already decided"):
         confirm_file(out, "j.doe", 0, _FakeDb([1, 0]), TENANT_ID)
     assert json.loads(out.read_text())["excursion"]["confirmed_by"] is None
@@ -349,7 +378,7 @@ def test_confirm_file_audits_without_a_database_and_leaves_the_file_if_audit_fai
     d = _partner(tmp_path)
     out, audit = tmp_path / "exc.json", _audit()
     main(["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out),
-          "--agreement-ref", "DA-001"])
+          "--agreement-ref", "DA-001", "--baseline-vetted-by", "j.doe"])
     before = out.read_text()
     with pytest.raises(OSError):
         confirm_file(out, "j.doe", 0, audit=_broken_audit)
