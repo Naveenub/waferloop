@@ -2,10 +2,12 @@
 
 import csv
 import json
+from datetime import datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
 import pytest
+from fab_analytics.tables import build_wafer_table
 from fab_ingest import MemorySink, ingest
 from fab_ingest.partner import METRO_COLS, TRACK_COLS, PartnerConfig, ingest_partner_dir, sha256
 from fab_ingest.sim import TENANT_ID, Fault, equipment_ids, simulate_line
@@ -356,3 +358,56 @@ def test_confirm_file_audits_without_a_database_and_leaves_the_file_if_audit_fai
     (ev,) = audit.calls
     assert ev["action"] == "approval.excursion" and ev["actor"] == "user:j.doe"
     assert json.loads(out.read_text())["excursion"]["confirmed_by"] == "j.doe"
+
+
+def _append_metrology(d: Path, rows: list[dict]) -> None:
+    with (d / "metrology.csv").open("a", newline="") as f:
+        w = csv.writer(f)
+        for r in rows:
+            w.writerow([r[c] for c in METRO_COLS])
+
+
+def test_param_read_at_several_steps_must_name_the_step(tmp_path):
+    d = _partner(tmp_path)
+    base = analyze(d, CFG)["spc"]
+    cd = [r for r in csv.DictReader((d / "metrology.csv").open()) if r["param"] == "CD_nm"]
+    _append_metrology(d, [r | {"step": "litho", "value": float(r["value"]) + 50} for r in cd])
+    with pytest.raises(ValueError, match="several steps"):
+        analyze(d, CFG)
+    rep = analyze(d, CFG, metro_step="etch")
+    assert rep["spc"] == base and rep["provenance"]["metro_step"] == "etch"
+
+
+def test_sites_average_per_wafer_and_a_reread_site_counts_once(tmp_path):
+    d = _partner(tmp_path)
+    base = analyze(d, CFG)["spc"]
+    cd = [r for r in csv.DictReader((d / "metrology.csv").open()) if r["param"] == "CD_nm"]
+    extra = []
+    for r in cd:
+        v, ts = float(r["value"]), datetime.fromisoformat(r["ts"])
+        # two more sites that average back to v, and an earlier bad read of site 0
+        extra += [r | {"site": 1, "value": v - 1}, r | {"site": 2, "value": v + 1}]
+        extra.append(r | {"value": 999.0, "ts": (ts - timedelta(minutes=1)).isoformat()})
+    _append_metrology(d, extra)
+    assert analyze(d, CFG)["spc"] == pytest.approx(base)
+
+
+def test_local_time_export_across_a_dst_change_builds_a_utc_table(tmp_path):
+    with (tmp_path / "track.csv").open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(TRACK_COLS)
+        day = "2026-03-08T"
+        w.writerow(["ETCH-01", "A", "L1", "W1", "etch", "R", day + "01:10", day + "01:30"])
+        day = "2026-03-08T"
+        w.writerow(["ETCH-01", "A", "L1", "W2", "etch", "R", day + "03:10", day + "03:30"])
+    with (tmp_path / "metrology.csv").open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(METRO_COLS)
+        w.writerow(["L1", "W1", "etch", "CD_nm", 0, 30.0, "nm", "2026-03-08T01:40:00"])
+        w.writerow(["L1", "W2", "etch", "CD_nm", 0, 31.0, "nm", "2026-03-08T03:40:00"])
+    cfg = PartnerConfig(tenant_id=TENANT_ID, tz="America/New_York")
+    sink = MemorySink()
+    assert ingest_partner_dir(tmp_path, cfg, sink).result.rejected == []
+    t = build_wafer_table(sink.topics)  # offsets -05:00 and -04:00 in one column
+    assert list(t["wafer_id"]) == ["W1", "W2"] and str(t["ts"].dt.tz) == "UTC"
+    assert (t["ts"].iloc[1] - t["ts"].iloc[0]).total_seconds() == 3600  # 01:30 EST -> 03:30 EDT
