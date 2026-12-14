@@ -16,11 +16,25 @@
   ul{list-style:none;padding:0;margin:.5rem 0 0}
   li{padding:.2rem 0;overflow-wrap:anywhere}
   .done{color:var(--ok)} .open{color:var(--open)}
+  button,input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:.25rem .6rem}
+  button{cursor:pointer}
+  #who{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+  pre{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:6px;padding:.5rem .75rem}  
 </style>
 </head>
 <body>
 <h1>waferloop</h1>
 <p class="mut">Spec to verified GDSII on open PDKs, plus fab copilots.</p>
+<h2>Account</h2>
+<div id="who" class="mut">Loading…</div>
+<div id="tenant" hidden>
+  <p>
+    <button id="audit">Audit log of my tenant</button>
+    <input id="project" placeholder="project id" maxlength="128" aria-label="project id">
+    <button id="check">Check project access</button>
+  </p>
+  <pre id="out" class="mut"></pre>
+</div>  
 <h2>PDKs</h2>
 <p id="pdks" class="mut">Loading…</p>
 <h2>Phase checklists</h2>
@@ -37,7 +51,85 @@ const get = async (u) => {
   if (!r.ok) throw new Error(u + " " + r.status);
   return r.json();
 };
-get("/v1/pdks").then((p) => {
+// ---- sign-in: authorization code + PKCE against Keycloak. The access token lives in this variable only (not in storage),
+// so a reload signs in again through the realm's SSO session. Every API call below sends it as a Bearer token.
+let token = null, me = null, cfg = null;
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const rand = () => b64u(crypto.getRandomValues(new Uint8Array(32)));
+const redirectUri = () => location.origin + location.pathname;
+const api = async (u) => {
+  const r = await fetch(u, { headers: token ? { Authorization: "Bearer " + token } : {} });
+  if (r.status === 401) { token = me = null; render(); }
+  if (!r.ok) throw new Error(u + " " + r.status);
+  return r.json();
+};
+const signIn = async () => {
+  const verifier = rand(), state = rand();
+  sessionStorage.setItem("wl_pkce", JSON.stringify({ verifier, state }));
+  const challenge = b64u(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  const q = new URLSearchParams({
+    client_id: cfg.client_id, response_type: "code", scope: "openid", redirect_uri: redirectUri(),
+    state, code_challenge: challenge, code_challenge_method: "S256",
+  });
+  location.assign(cfg.authorization_endpoint + "?" + q);
+};
+const signOut = () => {
+  token = me = null;
+  const q = new URLSearchParams({ client_id: cfg.client_id, post_logout_redirect_uri: redirectUri() });
+  location.assign(cfg.end_session_endpoint + "?" + q);
+};
+const exchange = async (code, state) => {
+  const saved = JSON.parse(sessionStorage.getItem("wl_pkce") || "null");
+  sessionStorage.removeItem("wl_pkce");
+  history.replaceState(null, "", location.pathname);  // the code is single-use; keep it out of the address bar
+  if (!saved || saved.state !== state) throw new Error("sign-in state mismatch");
+  const r = await fetch(cfg.token_endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code", client_id: cfg.client_id, code,
+      redirect_uri: redirectUri(), code_verifier: saved.verifier,
+    }),
+  });
+  if (!r.ok) throw new Error("token endpoint " + r.status);
+  token = (await r.json()).access_token;
+  me = await api("/v1/me");
+};
+const render = () => {
+  const who = document.getElementById("who");
+  who.textContent = "";
+  document.getElementById("tenant").hidden = !me;
+  if (!cfg) { who.textContent = "Sign-in is not configured on this server."; return; }
+  if (!me) {
+    const b = el("button", "Sign in");
+    b.onclick = () => signIn().catch((e) => { who.textContent = String(e); });
+    who.appendChild(b);
+    return;
+  }
+  who.appendChild(el("span", `${me.sub} · tenant ${me.tenant_id} · ${me.roles.join(", ") || "no roles"}`));
+  const b = el("button", "Sign out");
+  b.onclick = signOut;
+  who.appendChild(b);
+};
+const show = (p) => p.then((v) => { document.getElementById("out").textContent = JSON.stringify(v, null, 2); })
+  .catch((e) => { document.getElementById("out").textContent = String(e); });
+document.getElementById("audit").onclick = () => show(api(`/v1/tenants/${encodeURIComponent(me.tenant_id)}/audit?limit=50`));
+document.getElementById("check").onclick = () => {
+  const id = document.getElementById("project").value.trim();
+  if (id) show(api(`/v1/tenants/${encodeURIComponent(me.tenant_id)}/projects/${encodeURIComponent(id)}`));
+};
+(async () => {
+  try {
+    cfg = await get("/v1/auth/config");
+  } catch (e) { cfg = null; }
+  const qs = new URLSearchParams(location.search);
+  try {
+    if (cfg && qs.get("code")) await exchange(qs.get("code"), qs.get("state"));
+  } catch (e) { document.getElementById("who").textContent = String(e); return; }
+  render();
+})();
+
+  get("/v1/pdks").then((p) => {
   document.getElementById("pdks").textContent = p.map((x) => x.key).join(", ");
 }).catch((e) => { document.getElementById("pdks").textContent = String(e); });
 get("/v1/checklists").then((cs) => {
