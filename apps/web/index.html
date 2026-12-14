@@ -138,6 +138,35 @@ const download = async (url, name) => {
   a.click();
   URL.revokeObjectURL(a.href);
 };
+// Human gates: list the decisions on a run and let an approver decide the release gate (the API refuses anyone else).
+const gates = async (base, rid, box) => {
+  const div = document.createElement("div");
+  const refresh = async () => {
+    div.textContent = "";
+    div.appendChild(el("h3", "Approvals"));
+    const done = await api(`${base}/${rid}/approvals`);
+    const ul = document.createElement("ul");
+    for (const a of done) ul.appendChild(el("li", `${a.gate}: ${a.decision} by ${a.decided_by} at ${a.decided_at}` + (a.reason ? ` (${a.reason})` : "")));
+    div.appendChild(ul);
+    if (done.some((a) => a.gate === "release")) return;
+    const why = document.createElement("input");
+    why.placeholder = "reason (required to reject)";
+    why.maxLength = 256;
+    why.setAttribute("aria-label", "approval reason");
+    const send = (decision) => async () => {
+      try {
+        await api(`${base}/${rid}/approvals/release`, JSON.stringify({ decision, reason: why.value.trim() || null }));
+        await refresh();
+      } catch (e) { div.appendChild(el("p", String(e), "mut")); }
+    };
+    const yes = el("button", "Approve release"), no = el("button", "Reject release");
+    yes.onclick = send("approved");
+    no.onclick = send("rejected");
+    for (const n of [why, yes, no]) div.appendChild(n);
+  };
+  box.appendChild(div);
+  await refresh().catch((e) => { div.textContent = String(e); });
+};
 const watch = async (base, rid) => {
   const box = document.getElementById("runbox");
   for (;;) {
@@ -155,6 +184,7 @@ const watch = async (base, rid) => {
         ul.appendChild(li);
       }
       box.appendChild(ul);
+      if (j.status === "COMPLETED") await gates(base, rid, box);
       return;
     }
     await new Promise((r) => setTimeout(r, 3000));
