@@ -1,24 +1,32 @@
-"""FastAPI gateway (P7): read-only status API plus the static web UI in apps/web.
+"""FastAPI gateway (P7): status API, authenticated tenant endpoints, static web UI in apps/web.
 
-Serves repo metadata only (PDKs, phase checklists). It touches no tenant data and no database, so it needs no auth yet; 
-add authN/Z (Keycloak/OpenFGA) before any endpoint reads tenant rows.
+Public: repo metadata only (PDKs, phase checklists), `/healthz`, `/metrics`, `/v1/auth/config`. `/v1/me` and everything 
+under `/v1/tenants/{tenant_id}/` need a Keycloak access token and pass `authz.authorize` (role, tenant, and OpenFGA for 
+project resources); see apps/api/auth.py. A new endpoint that reads tenant data goes under that prefix with 
+`Depends(require(...))`; apps/api/test_auth.py fails if a tenant route is left unguarded.
 """
 
 from __future__ import annotations
 
 import hmac
+import json
 import os
 import re
 import time
+from collections import deque
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from authz import Principal
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import Path as PathParam
 from fastapi.responses import FileResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel
 
 from adapters.open.pdk import PDKS
+from apps.api.auth import OIDC_PATH, browser_origin, oidc_config, principal, require
 from tools.obs.metrics import API_LATENCY
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -36,11 +44,20 @@ _HEADERS = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     "Cross-Origin-Opener-Policy": "same-origin",
-    "Content-Security-Policy": (
-        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-    ),
 }
+
+
+def _csp() -> str:
+    # The UI signs in with the authorization-code flow + PKCE, so its script may POST to the realm's token endpoint: 
+    # that one origin (WL_OIDC_BROWSER_URL) is added to connect-src, nothing else.
+    origin = browser_origin()
+    connect = f"'self' {origin}" if origin else "'self'"
+    return (
+        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+        f"connect-src {connect}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    )
+
+
 METRICS_TOKEN_ENV = "WL_METRICS_TOKEN"
 
 
@@ -51,6 +68,7 @@ async def _secure(
     response = await call_next(request)
     for k, v in _HEADERS.items():
         response.headers.setdefault(k, v)
+    response.headers.setdefault("Content-Security-Policy", _csp())
     if request.url.path.startswith("/v1/"):
         response.headers.setdefault("Cache-Control", "no-store")
     return response
@@ -139,6 +157,107 @@ def checklist(phase: str) -> Checklist:
         if c.phase.lower() == phase.lower():
             return c
     raise HTTPException(status_code=404, detail="no such checklist")
+
+
+# ---- identity
+
+# Same shape authz.py accepts for a tenant or project id (`_FGA_ID`); anything else is a 422.
+_ID = r"^[A-Za-z0-9_.@-]{1,128}$"
+TenantId = Annotated[str, PathParam(pattern=_ID)]
+ProjectId = Annotated[str, PathParam(pattern=_ID)]
+
+
+class AuthConfig(BaseModel):
+    """What the browser needs to sign in. Public by design (the UI is a public PKCE client)."""
+
+    client_id: str
+    authorization_endpoint: str
+    token_endpoint: str
+    end_session_endpoint: str
+
+
+class Me(BaseModel):
+    sub: str
+    tenant_id: str
+    roles: list[str]
+
+
+class ProjectAccess(BaseModel):
+    tenant_id: str
+    project_id: str
+
+
+class AuditRecord(BaseModel):
+    seq: int
+    ts: str
+    tenant_id: str
+    actor: str
+    action: str
+    resource: str
+    outcome: str
+    detail: dict[str, object]
+
+
+@app.get("/v1/auth/config")
+def auth_config() -> AuthConfig:
+    cfg = oidc_config()
+    if cfg is None:
+        raise HTTPException(status_code=503, detail="authentication is not configured")
+    base = f"{cfg.browser_realm_url}{OIDC_PATH}"
+    return AuthConfig(
+        client_id=cfg.web_client_id,
+        authorization_endpoint=f"{base}/auth",
+        token_endpoint=f"{base}/token",
+        end_session_endpoint=f"{base}/logout",
+    )
+
+
+@app.get("/v1/me")
+def me(p: Annotated[Principal, Depends(principal)]) -> Me:
+    return Me(sub=p.sub, tenant_id=p.tenant_id, roles=sorted(p.roles))
+
+
+@app.get("/v1/tenants/{tenant_id}/projects/{project_id}")
+def project(
+    tenant_id: TenantId,
+    project_id: ProjectId,
+    _: Annotated[
+        Principal,
+        Depends(require("design:read", relation="can_view", resource_param="project_id")),
+    ],
+) -> ProjectAccess:
+    """Resource-level check: role, tenant and OpenFGA `can_view`. There is no project store yet; the design endpoints (P7 
+    open items) hang off this route and return project data once it exists."""
+    return ProjectAccess(tenant_id=tenant_id, project_id=project_id)
+
+
+AUDIT_PATH_ENV = "WL_AUDIT_PATH"
+
+
+@app.get("/v1/tenants/{tenant_id}/audit")
+def tenant_audit(
+    tenant_id: TenantId,
+    _: Annotated[Principal, Depends(require("audit:read"))],
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> list[AuditRecord]:
+    """The last `limit` audit records of this tenant (never another tenant's), oldest first."""
+    raw = os.environ.get(AUDIT_PATH_ENV, "").strip()
+    path = Path(raw) if raw else None
+    if path is None or path.is_symlink() or not path.is_file():
+        raise HTTPException(status_code=503, detail="audit log is not available")
+    out: deque[AuditRecord] = deque(maxlen=limit)
+    with path.open(encoding="utf-8") as f:
+        for line in f:
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue  # a record being appended right now
+            if isinstance(rec, dict) and rec.get("tenant_id") == tenant_id:
+                try:
+                    out.append(AuditRecord.model_validate(rec))
+                except ValueError:
+                    continue
+    return list(out)
 
 
 @app.get("/", include_in_schema=False)
