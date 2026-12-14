@@ -138,7 +138,7 @@ The pinned tool image (`make image`) has not been built yet, so no phase exit cr
 | P4 Analog | Block: LDO (chosen); bandgap not started. LDO passes the 45-corner gate on real SKY130 models, on the host and through the sandboxed `DockerRunner` (on a stand-in image, not the pinned one); the LDO has a scripted layout that is DRC/LVS-clean on dev tools, and `make analog-signoff` chains gate, layout, DRC and LVS, but it has not run on the pinned image, so exit not met | `docs/phase-4-checklist.md` |
 | P5 Hardening and GA | Building blocks in and tested against stubs (OPA on fab MCP, audit log, RBAC, Avro/Apicurio, air-gap bundle, SLO rules, DR drill tool and DR manifests); production OpenBao overlay, SBOM/cosign/Trivy CI gate and GA docs written but never run; nothing deployed, no pen test, no drill, exit not met | `docs/phase-5-checklist.md`, `docs/threat-model.md`, `docs/sandbox-policy.md` |
 | P6 Fab pilot | Path built and tested on simulator-generated partner-shaped CSVs; no real partner, exit not met | `docs/phase-6-checklist.md` |
-| P7 API and UI | Status API, Keycloak OIDC + OpenFGA on the tenant endpoints, UI sign-in (PKCE) in, tested with stubs only; no design or fab endpoints, exit not met | `docs/phase-7-checklist.md` |
+| P7 API and UI | Status API, Keycloak OIDC + OpenFGA on the tenant endpoints, UI sign-in (PKCE) in, tested with stubs only; design endpoints and the approval endpoint for the human gates (stubs only), no fab endpoints, exit not met | `docs/phase-7-checklist.md` |
 
 ## Tool adapter contract
 
