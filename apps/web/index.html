@@ -34,6 +34,11 @@
     <button id="check">Check project access</button>
   </p>
   <pre id="out" class="mut"></pre>
+  <h2>Design run</h2>
+  <p class="mut">Block spec (JSON) for the project id above; the PDK is part of the spec.</p>
+  <textarea id="spec" rows="10" aria-label="design spec" style="width:100%;box-sizing:border-box;font:13px ui-monospace,monospace">{"block":{"name":"","top":"","source":"git:owner/repo","rev":"","files":[],"clock_port":"clk","clock_period_ns":10},"pdk":"sky130"}</textarea>
+  <p><button id="run">Start design run</button></p>
+  <div id="runbox" class="mut"></div>
 </div>  
 <h2>PDKs</h2>
 <p id="pdks" class="mut">Loading…</p>
@@ -57,8 +62,12 @@ let token = null, me = null, cfg = null;
 const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const rand = () => b64u(crypto.getRandomValues(new Uint8Array(32)));
 const redirectUri = () => location.origin + location.pathname;
-const api = async (u) => {
-  const r = await fetch(u, { headers: token ? { Authorization: "Bearer " + token } : {} });
+const api = async (u, body) => {
+  const r = await fetch(u, {
+    method: body ? "POST" : "GET",
+    headers: { ...(token ? { Authorization: "Bearer " + token } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
+    body,
+  });
   if (r.status === 401) { token = me = null; render(); }
   if (!r.ok) throw new Error(u + " " + r.status);
   return r.json();
@@ -118,7 +127,49 @@ document.getElementById("check").onclick = () => {
   const id = document.getElementById("project").value.trim();
   if (id) show(api(`/v1/tenants/${encodeURIComponent(me.tenant_id)}/projects/${encodeURIComponent(id)}`));
 };
-(async () => {
+// ---- design run: submit the spec, poll the run until it ends, then list its artifacts (downloaded with the Bearer token).
+const runBase = (id) => `/v1/tenants/${encodeURIComponent(me.tenant_id)}/projects/${encodeURIComponent(id)}/designs`;
+const download = async (url, name) => {
+  const r = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+  if (!r.ok) throw new Error(url + " " + r.status);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await r.blob());
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+const watch = async (base, rid) => {
+  const box = document.getElementById("runbox");
+  for (;;) {
+    const j = await api(`${base}/${rid}`);
+    box.textContent = `${rid}: ${j.status}`;
+    if (j.status !== "RUNNING") {
+      if (j.result) box.appendChild(el("pre", JSON.stringify(j.result, null, 2)));
+      const files = await api(`${base}/${rid}/artifacts`);
+      const ul = document.createElement("ul");
+      for (const f of files) {
+        const li = document.createElement("li"), b = el("button", `${f.path} (${f.size} B)`);
+        b.onclick = () => download(`${base}/${rid}/artifacts/${f.path.split("/").map(encodeURIComponent).join("/")}`, f.path.split("/").pop())
+          .catch((e) => { box.textContent = String(e); });
+        li.appendChild(b);
+        ul.appendChild(li);
+      }
+      box.appendChild(ul);
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+};
+document.getElementById("run").onclick = async () => {
+  const id = document.getElementById("project").value.trim(), box = document.getElementById("runbox");
+  try {
+    if (!id) throw new Error("enter a project id");
+    const base = runBase(id);
+    const run = await api(base, JSON.stringify(JSON.parse(document.getElementById("spec").value)));
+    await watch(base, run.run_id);
+  } catch (e) { box.textContent = String(e); }
+};
+  (async () => {
   try {
     cfg = await get("/v1/auth/config");
   } catch (e) { cfg = null; }
