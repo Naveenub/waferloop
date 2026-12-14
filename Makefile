@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-pilot fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
+.PHONY: airgap-check airgap-release-check airgap-pin airgap-save airgap-build airgap-verify airgap-install sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
 install:
 	pip install -e ".[all]"
 lint:
@@ -133,7 +133,7 @@ ibex-slang-check: image
 	python -m tools.flows.ibex_slang_check
 licence-check:
 	python -m tools.licence_gate $(if $(REQUIRE_SIGNOFF),--require-signoff)
-ci: lint test licence-check
+ci: lint test licence-check airgap-check
 	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml --dry-run
 	$(FABPATH) python -m eval.fab_eval
 	PYTHONPATH=.:services/analog python -m analog_flow.cli --spec tools/analog/ldo_surrogate.yaml
@@ -202,6 +202,28 @@ audit-image:
 # Set WL_OIDC_ISSUER (and the WL_OPENFGA_* ids, WL_AUDIT_PATH) first: without WL_OIDC_ISSUER every tenant endpoint answers 503.
 api:
 	PYTHONPATH=.:data uvicorn apps.api.main:app --port 8000
+
+# Air-gap bundle (docs/airgap-install.md). Build side needs Docker and network; the install side needs neither.
+AIRGAP_SRC ?= build/airgap-src
+AIRGAP_OUT ?= build/airgap-bundle
+airgap-check:
+	python -m tools.airgap.bundle check
+# Fails while any image or model is unpinned or any model licence review is not recorded: the release gate.
+airgap-release-check:
+	python -m tools.airgap.bundle check --release
+# Pins every `digest: null` image in the manifest (make image first: the tool image is pinned by image ID)
+airgap-pin:
+	python -m tools.airgap.bundle pin
+airgap-save: airgap-release-check
+	python -m tools.airgap.bundle save --src $(AIRGAP_SRC)
+airgap-build: airgap-release-check
+	python -m tools.airgap.bundle build --src $(AIRGAP_SRC) --out $(AIRGAP_OUT)
+airgap-verify:
+	@test -n "$(ROOT)" || { echo "usage: make airgap-verify ROOT=<sha256 of bundle.json, from the release note>" >&2; exit 2; }
+	python -m tools.airgap.bundle verify $(AIRGAP_OUT) --root $(ROOT)
+airgap-install:
+	@test -n "$(ROOT)" -a -n "$(SECRETS)" || { echo "usage: make airgap-install ROOT=<sha256> SECRETS=<prod secrets.yaml>" >&2; exit 2; }
+	python -m tools.airgap.install --bundle $(AIRGAP_OUT) --root $(ROOT) --secrets $(SECRETS)
 
 # Pen test: re-run every regression test of docs/pentest-register.json, then check the register itself.
 # `pentest-ga` is the exit gate and fails until an external engagement is recorded there.
