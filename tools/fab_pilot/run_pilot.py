@@ -47,6 +47,7 @@ def analyze(
     max_reject_rate: float = 0.05,
     baseline_vetted_by: str | None = None,
     agreement_ref: str | None = None,
+    metro_step: str | None = None,
 ) -> dict:
     sink = MemorySink()
     pi = ingest_partner_dir(data_dir, cfg, sink)
@@ -54,7 +55,7 @@ def analyze(
     total = sum(pi.result.published.values()) + len(rejected)
     if total == 0 or len(rejected) / total > max_reject_rate:
         raise ValueError(f"{len(rejected)}/{total} rows rejected, e.g. {rejected[:3]}")
-    t = build_wafer_table(sink.topics, param)
+    t = build_wafer_table(sink.topics, param, metro_step)
     if param not in t:
         raise ValueError(f"no metrology rows for param {param!r}")
     t = t.dropna(subset=[param]).reset_index(drop=True)
@@ -83,6 +84,7 @@ def analyze(
             "superseded_rework_rows": len(pi.superseded),
             "superseded_samples": pi.superseded[:20],
             "param": param,
+            "metro_step": metro_step,
             "baseline_n": baseline_n,
             "sigma_k": sigma_k,
             "agreement_ref": (agreement_ref or "").strip() or None,
@@ -155,6 +157,7 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--wide", type=Path, help="JSON {param: partner_header} for wide metrology")
     a.add_argument("--units", type=Path, help="JSON {param: unit}; required with --wide")
     a.add_argument("--param", default="CD_nm")
+    a.add_argument("--metro-step", help="metrology step to use when --param is read at several")
     a.add_argument("--baseline-n", type=int, default=50)
     a.add_argument("--baseline-vetted-by", help="name of the human who vetted the baseline window")
     a.add_argument("--out", type=Path, default=Path("excursion.json"))
@@ -190,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         report = analyze(args.data, cfg, args.param, args.baseline_n,
                          baseline_vetted_by=args.baseline_vetted_by,
-                         agreement_ref=args.agreement_ref)
+                         agreement_ref=args.agreement_ref, metro_step=args.metro_step)
         with args.out.open("x") as f:  # never overwrite a report that may hold a human decision
             json.dump(report, f, indent=2)
         if args.persist and report["excursion"] is not None:
