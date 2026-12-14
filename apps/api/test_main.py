@@ -52,3 +52,66 @@ def test_pentest_metrics_token_when_configured(monkeypatch):
         r = client.get("/metrics", headers={"Authorization": auth} if auth is not None else {})
         assert r.status_code == 401, auth
     assert client.get("/metrics", headers={"Authorization": "Bearer s3cret"}).status_code == 200
+
+
+class _RlsConn:
+    """Answers the two queries rls_guard runs; `superuser` makes the role query report a superuser."""
+
+    def __init__(self, superuser):
+        self.superuser, self.closed, self._rows = superuser, False, []
+
+    def cursor(self):
+        return self
+
+    def execute(self, sql, params=None):
+        from rls_guard import RLS_TABLES
+
+        self._rows = (
+            [(t, True, True, False) for t in RLS_TABLES]
+            if "pg_class" in sql
+            else [(self.superuser, False, "wl_app")]
+        )
+
+    def fetchone(self):
+        return self._rows[0]
+
+    def fetchall(self):
+        return self._rows
+
+    def close(self):
+        self.closed = True
+
+
+def _stub_psycopg(monkeypatch, conn):
+    import sys
+    import types
+
+    monkeypatch.setenv("WL_APP_PG_URL", "postgresql://x")
+    stub = types.SimpleNamespace(connect=lambda url, autocommit: conn)
+    monkeypatch.setitem(sys.modules, "psycopg", stub)
+
+
+def test_startup_runs_rls_guard_when_db_configured(monkeypatch):
+    conn = _RlsConn(superuser=False)
+    _stub_psycopg(monkeypatch, conn)
+    with TestClient(app) as c:
+        assert c.get("/healthz").status_code == 200
+        assert app.state.db is conn and not conn.closed
+    assert conn.closed
+
+
+def test_startup_refuses_rls_bypassing_connection(monkeypatch):
+    import pytest
+    from rls_guard import RlsNotEnforced
+
+    conn = _RlsConn(superuser=True)
+    _stub_psycopg(monkeypatch, conn)
+    with pytest.raises(RlsNotEnforced, match="superuser"), TestClient(app):
+        pass
+    assert conn.closed
+
+
+def test_startup_without_db_url_skips_guard(monkeypatch):
+    monkeypatch.delenv("WL_APP_PG_URL", raising=False)
+    with TestClient(app) as c:
+        assert c.get("/healthz").status_code == 200
