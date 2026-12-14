@@ -15,7 +15,7 @@ Exit: an authenticated user can start a design run and watch it from the browser
 ## Open
 - [ ] Run the auth path for real: `make cluster-up infra-apply`, start `make api` with the env above, sign in from the        browser as `dev-engineer`, and see `/v1/me` and the `can_view` check pass and a wrong tenant refused. Not done: no          Keycloak, OpenFGA or browser in the sandbox this was written in.
 - [ ] Write OpenFGA tuples from the API when users and projects are created (only the dev fixtures exist), and add a dev      `auditor` user so `/v1/tenants/{t}/audit` can be tried by hand.
-- [ ] Call `data/rls_guard.py` at API startup once a Postgres connection is added.
+- [x] `data/rls_guard.py` runs at API startup (`apps/api/main.py` lifespan): with `WL_APP_PG_URL` set the API connects as     `wl_app` and refuses to start if the connection would bypass RLS; unset = no database, guard skipped. Tested with a stub    connection only (`apps/api/test_main.py`), not against a live Postgres.
 - [ ] Design endpoints: submit a spec, start the `design_wf` Temporal workflow, poll status, fetch artifacts.
 - [ ] Approval endpoint for the human gates (`approval` table).
 - [ ] Fab endpoints: excursions, SPC charts, SOP copilot.
