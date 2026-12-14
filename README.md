@@ -307,7 +307,7 @@ Fab plane: `make fab-demo`, `make fab-demo-hsms`, `make fab-eval`. The partner p
     make fab-pilot ARGS="analyze --data DIR --tenant-id UUID --agreement-ref DA-ID --baseline-vetted-by NAME --tz ZONE --columns map.json"
     make fab-pilot ARGS="confirm --file excursion.json --user NAME --rank N"
 
-`confirm` prints a `PILOT-DECISION {...}` line (hypothesis, p-adjusted, who confirmed, who vetted the baseline, agreement id, input hashes); paste it into `docs/phase-6-checklist.md`. `--persist` (both commands) needs `WL_APP_PG_URL`.
+`confirm` prints a `PILOT-DECISION {...}` line (hypothesis, p-adjusted, who confirmed, who vetted the baseline, agreement id, input hashes); paste it into `docs/phase-6-checklist.md`. `--persist` (both commands) needs `WL_APP_PG_URL`. Tested on a live throwaway Postgres (`tools/fab_pilot/test_persist_live.py`; set `WL_PG_URL` to a superuser URL or install the Postgres 16 server binaries).
 
 ## Layout
 
