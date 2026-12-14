@@ -51,8 +51,10 @@ class FakeHandle:
 
         return SimpleNamespace(memo=get_memo, status=status)
 
+    result_ok = True
+
     async def result(self):
-        return {"name": "alu", "flow_ok": True, "pdk": "sky130"}
+        return {"name": "alu", "flow_ok": FakeHandle.result_ok, "pdk": "sky130"}
 
 
 class FakeTemporal:
@@ -168,3 +170,105 @@ def test_engine_down_is_503(tc, monkeypatch):
     tc.start_workflow = boom
     r = client.post(BASE, json=SPEC, headers=hdr())
     assert r.status_code == 503 and "10.0.0.5" not in r.text
+
+
+# ---- human gates
+
+def _done(tc, rid, ok=True):
+    tc.runs[rid] = (tc.runs[rid][0], S.COMPLETED)
+    FakeHandle.result_ok = ok
+
+
+@pytest.fixture(autouse=True)
+def _green():
+    FakeHandle.result_ok = True
+
+
+def _approver(sub="boss"):
+    h = hdr(roles=("approver",))
+    c = jwt.decode(h["Authorization"][7:], PUB, algorithms=["RS256"], audience=AUD, issuer=ISS)
+    c["sub"] = sub
+    return {"Authorization": "Bearer " + jwt.encode(c, KEY, algorithm="RS256")}
+
+
+def test_release_approval_is_audited_once_and_listed(tc):
+    rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
+    _done(tc, rid)
+    url = f"{BASE}/{rid}/approvals"
+    assert client.get(url, headers=hdr()).json() == []
+    r = client.post(f"{url}/release", json={"decision": "approved", "reason": "signoff clean"}, headers=_approver())
+    assert r.status_code == 201
+    assert r.json()["decided_by"] == "boss" and r.json()["decision"] == "approved" and r.json()["gate"] == "release"
+    listed = client.get(url, headers=hdr(roles=("viewer",))).json()
+    assert [(a["gate"], a["decision"], a["decided_by"], a["reason"]) for a in listed] == [
+        ("release", "approved", "boss", "signoff clean")
+    ]
+    assert client.post(f"{url}/release", json={"decision": "rejected", "reason": "x"}, headers=_approver()).status_code == 409
+    # the other gate is independent
+    assert client.post(f"{url}/spec", json={"decision": "approved"}, headers=_approver()).status_code == 201
+
+
+def test_only_an_approver_may_decide(tc):
+    rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
+    _done(tc, rid)
+    url = f"{BASE}/{rid}/approvals/release"
+    body = {"decision": "approved"}
+    assert client.post(url, json=body, headers=hdr()).status_code == 403  # engineer, even the submitter
+    assert client.post(url, json=body, headers=hdr(roles=("viewer",))).status_code == 403
+    assert client.post(url, json=body).status_code == 401
+    assert client.post(url, json=body, headers=hdr(roles=("approver",), tenant="evil")).status_code == 403
+
+
+def test_no_release_without_a_completed_green_run(tc):
+    rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
+    url = f"{BASE}/{rid}/approvals/release"
+    assert client.post(url, json={"decision": "approved"}, headers=_approver()).status_code == 409  # still running
+    _done(tc, rid, ok=False)
+    assert client.post(url, json={"decision": "approved"}, headers=_approver()).status_code == 409  # red result
+    assert client.get(f"{BASE}/{rid}/approvals", headers=hdr()).json() == []
+    # a rejection is always possible, and needs a reason
+    assert client.post(url, json={"decision": "rejected"}, headers=_approver()).status_code == 422
+    assert client.post(url, json={"decision": "rejected", "reason": "red"}, headers=_approver()).status_code == 201
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [{"decision": "maybe"}, {}, {"decision": "approved", "by": "root"}, {"decision": "approved", "reason": "x" * 257}],
+)
+def test_bad_decision_body_is_422(tc, bad):
+    rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
+    assert client.post(f"{BASE}/{rid}/approvals/spec", json=bad, headers=_approver()).status_code == 422
+    assert client.post(f"{BASE}/{rid}/approvals/other", json={"decision": "approved"}, headers=_approver()).status_code == 422
+
+
+def test_other_project_or_unknown_run_is_404(tc):
+    rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
+    body = {"decision": "approved"}
+    other = "/v1/tenants/acme/projects/other/designs/"
+    assert client.post(f"{other}{rid}/approvals/spec", json=body, headers=_approver()).status_code == 404
+    assert client.get(f"{other}{rid}/approvals", headers=hdr()).status_code == 404
+    assert client.post(f"{BASE}/design-{'0' * 32}/approvals/spec", json=body, headers=_approver()).status_code == 404
+
+
+def test_decision_needs_a_writable_audit_log_and_leaves_no_decision(tc, monkeypatch, tmp_path):
+    rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
+    url = f"{BASE}/{rid}/approvals/spec"
+    audit = tmp_path / "audit.jsonl"
+    monkeypatch.setattr(designs, "approval", lambda *a, **k: (_ for _ in ()).throw(OSError("/secret/path")))
+    r = client.post(url, json={"decision": "approved"}, headers=_approver())
+    assert r.status_code == 503 and "/secret" not in r.text
+    assert client.get(f"{BASE}/{rid}/approvals", headers=hdr()).json() == []
+    assert audit.exists()  # the authorize decisions were still audited
+
+
+def test_approvals_do_not_leak_across_tenants(tc, tmp_path):
+    rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
+    _done(tc, rid)
+    assert client.post(f"{BASE}/{rid}/approvals/spec", json={"decision": "approved"}, headers=_approver()).status_code == 201
+    # another tenant's record for the same resource name is never listed
+    from audit_events import approval
+    from audit_log import AuditLog
+
+    approval(AuditLog(tmp_path / "audit.jsonl").append, actor="user:x", kind="release",
+             resource=f"design:{rid}", outcome="approved", tenant_id="evil")  # fmt: skip
+    assert [a["gate"] for a in client.get(f"{BASE}/{rid}/approvals", headers=hdr()).json()] == ["spec"]
