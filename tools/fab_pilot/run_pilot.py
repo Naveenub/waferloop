@@ -6,9 +6,11 @@
         (--rank N | --reject)
 
 `analyze` only reads DIR and writes the report (refuses to overwrite one). The excursion stays `hypotheses_ready` until 
-`confirm` is run by a named human. Baseline wafers (the first `--baseline-n` by time) are assumed in control. They are 
-screened automatically; if the screen finds anything, `analyze` refuses unless a named human passes `--baseline-vetted-by`.
-A clean screen is still recorded as pending human vetting: confirm the window against partner knowledge.
+`confirm` is run by a named human. Baseline wafers (the first `--baseline-n` by time) are assumed in control, so a
+named partner engineer must vet that window before any limit is trusted: `analyze` always requires `--baseline-vetted-by
+NAME` (blank or placeholder names such as TBD are refused). The window is also screened automatically and the findings are
+recorded next to the vetter; a clean screen never replaces the human. `confirm` refuses a report whose baseline was not
+vetted.
 
 `--persist` also stores the excursion in the `excursion` table (connects as wl_app via WL_APP_PG_URL, RLS enforced). 
 `analyze` always needs `--agreement-ref`, the id of the signed data agreement (see docs/legal/partner-data-agreement.md); 
@@ -38,6 +40,11 @@ def valid_agreement_ref(ref: str | None) -> bool:
     return bool(r) and r.lower() not in _PLACEHOLDER_REFS
 
 
+def valid_vetter(name: str | None) -> bool:
+    """True for a real-looking person name: non-blank and not a placeholder like TBD."""
+    return valid_agreement_ref(name)
+
+
 def analyze(
     data_dir: Path,
     cfg: PartnerConfig,
@@ -49,6 +56,12 @@ def analyze(
     agreement_ref: str | None = None,
     metro_step: str | None = None,
 ) -> dict:
+    vetter = (baseline_vetted_by or "").strip()
+    if not valid_vetter(vetter):
+        raise ValueError(
+            "the baseline window must be vetted by a named partner engineer before limits are "
+            "trusted: pass --baseline-vetted-by NAME (not blank or a placeholder)"
+        )    
     sink = MemorySink()
     pi = ingest_partner_dir(data_dir, cfg, sink)
     rejected = pi.result.rejected
@@ -66,13 +79,7 @@ def analyze(
         raise ValueError("no <step>_tool columns: track.csv has no equipment/chamber")
 
     x = t[param].to_numpy()
-    vetter = (baseline_vetted_by or "").strip() or None
-    findings = spc.vet_baseline(x[:baseline_n])
-    if findings and not vetter:
-        raise ValueError(
-            "baseline window fails the in-control screen (a partner engineer must review it, "
-            f"then pass --baseline-vetted-by NAME): {findings}"
-        )
+    findings = spc.vet_baseline(x[:baseline_n])  # recorded for the human; never a substitute for one
     lim = spc.limits_from_baseline(x[:baseline_n])
     hits = spc.evaluate(x[baseline_n:], lim)
     report: dict = {
@@ -96,7 +103,7 @@ def analyze(
             "last_ts": t["ts"][baseline_n - 1].isoformat(),
             "screen_findings": findings,
             "vetted_by": vetter,
-            "status": "vetted_by_human" if vetter else "screen_passed_pending_human_vetting",
+            "status": "vetted_by_human",
         },
         "spc": {"cl": lim.cl, "ucl": lim.ucl, "lcl": lim.lcl, "n_hits": len(hits)},
         "excursion": None,
@@ -127,6 +134,9 @@ def confirm_file(
     audit=None,
 ):    
     doc = json.loads(path.read_text())
+    b = doc.get("baseline") or {}
+    if b.get("status") != "vetted_by_human" or not valid_vetter(b.get("vetted_by")):
+        raise PermissionError("baseline window was not vetted by a named human; re-run analyze")
     rec = excursion.ExcursionRecord.model_validate(doc["excursion"])
     decided = excursion.confirm(rec, user, rank)
     if db is not None:  # store first: a failed DB write leaves the file undecided and retryable
@@ -159,7 +169,8 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--param", default="CD_nm")
     a.add_argument("--metro-step", help="metrology step to use when --param is read at several")
     a.add_argument("--baseline-n", type=int, default=50)
-    a.add_argument("--baseline-vetted-by", help="name of the human who vetted the baseline window")
+    a.add_argument("--baseline-vetted-by", required=True,
+                   help="name of the partner engineer who vetted the baseline window (required)")
     a.add_argument("--out", type=Path, default=Path("excursion.json"))
     a.add_argument("--agreement-ref", required=True,
                    help="id of the signed partner data agreement (required; no placeholders)")
@@ -178,6 +189,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "analyze" and not valid_agreement_ref(args.agreement_ref):
         ap.error("--agreement-ref must be the id of the signed data agreement, not blank or a "
                  "placeholder (no partner data is analyzed without one)")
+    if args.cmd == "analyze" and not valid_vetter(args.baseline_vetted_by):
+        ap.error("--baseline-vetted-by must name the partner engineer who vetted the baseline "
+                 "window, not blank or a placeholder")
     if args.persist and args.cmd == "confirm" and args.tenant_id is None:
         ap.error("--persist needs --tenant-id")
 
