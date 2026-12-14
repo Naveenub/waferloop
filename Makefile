@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
+.PHONY: sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-pilot fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
 install:
 	pip install -e ".[all]"
 lint:
@@ -60,6 +60,11 @@ fab-demo-hsms:
 	$(FABPATH) python -m tools.fab_demo.run_demo --hsms
 fab-eval:
 	$(FABPATH) python -m eval.fab_eval $(ARGS)
+# Partner pilot (P6), read-only on the partner export. ARGS e.g. analyze --data DIR --tenant-id UUID --agreement-ref DA-ID
+# --baseline-vetted-by NAME [--tz Z --columns F --persist], then: confirm --file excursion.json --user NAME --rank N (--persist --tenant-id UUID)
+fab-pilot:
+	@test -n "$(ARGS)" || { echo "usage: make fab-pilot ARGS='analyze|confirm ...' (see tools/fab_pilot/run_pilot.py)" >&2; exit 2; }
+	PYTHONPATH=.:data:services/fab-ingest:services/fab-analytics python -m tools.fab_pilot.run_pilot $(ARGS)
 # Real SECOM + WM-811K runs (needs network + the Kaggle LSWMD.pkl). ARGS e.g. --download-secom --wm811k-pkl LSWMD.pkl --calibrate
 # SOP refusal threshold on the tenant's own questions; writes the record QdrantResource(calibration_file=...) loads
 sop-calibrate:
