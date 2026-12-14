@@ -17,6 +17,24 @@ def test_realm_roles_match_authz_roles():
     assert {"tenant_id", "audience"} <= {m["name"] for m in client["protocolMappers"]}
 
 
+def test_web_client_is_a_public_pkce_client_for_the_api_audience():
+    realm = json.loads((HERE / "keycloak-realm.json").read_text())
+    web = next(c for c in realm["clients"] if c["clientId"] == "waferloop-web")
+    assert web["publicClient"] and web["standardFlowEnabled"]  # authorization code only ...
+    assert not web["implicitFlowEnabled"] and not web["directAccessGrantsEnabled"]
+    assert (
+        not web["serviceAccountsEnabled"] and "secret" not in web
+    )  # ... and no secret in a browser
+    assert web["attributes"]["pkce.code.challenge.method"] == "S256"
+    maps = {m["name"]: m for m in web["protocolMappers"]}
+    assert (
+        maps["audience"]["config"]["included.client.audience"] == "waferloop-api"
+    )  # token is for the API
+    assert maps["tenant_id"]["config"]["claim.name"] == "tenant_id"
+    for u in web["redirectUris"] + web["webOrigins"]:  # no bare wildcard origin
+        assert u.startswith("https://") and u != "*"
+
+
 def test_tenant_id_is_declared_in_the_user_profile():
     # Keycloak >= 24 drops attributes that the user profile does not declare, so the tenant_id
     # mapper would emit nothing. Only admins may view or set it: a user must not pick their tenant.
