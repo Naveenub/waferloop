@@ -14,7 +14,8 @@ import os
 import re
 import time
 from collections import deque
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
@@ -24,6 +25,7 @@ from fastapi import Path as PathParam
 from fastapi.responses import FileResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel
+from rls_guard import assert_rls_enforced
 
 from adapters.open.pdk import PDKS
 from apps.api.auth import OIDC_PATH, browser_origin, oidc_config, principal, require
@@ -35,7 +37,28 @@ WEB = ROOT / "apps" / "web"
 _ITEM = re.compile(r"^\s*- \[([ xX])\] (.*)$")
 _PHASE = re.compile(r"^phase-(\d+)-checklist\.md$")
 
-app = FastAPI(title="waferloop", version="0.0.1")
+PG_URL_ENV = "WL_APP_PG_URL"
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # No URL = no database (repo-metadata mode). With one, refuse to start on a connection that would bypass RLS.
+    url = os.environ.get(PG_URL_ENV, "").strip()
+    if not url:
+        yield
+        return
+    import psycopg  # optional dependency: `pip install waferloop[data]`
+
+    conn = psycopg.connect(url, autocommit=True)  # the wl_app role, never the owner
+    try:
+        assert_rls_enforced(conn)
+        app.state.db = conn
+        yield
+    finally:
+        conn.close()
+
+
+app = FastAPI(title="waferloop", version="0.0.1", lifespan=_lifespan)
 
 # PT-11: headers on every response. The page has one inline script and style and renders API text with textContent only, 
 # so inline is allowed and nothing else is.
