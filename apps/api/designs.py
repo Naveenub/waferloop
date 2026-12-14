@@ -1,0 +1,246 @@
+"""Design endpoints (P7): submit a spec, start the `design_wf` workflow, poll status, fetch artifacts.
+
+All routes sit under `/v1/tenants/{tenant_id}/projects/{project_id}/designs` and are guarded like every tenant route: 
+submit needs `design:run` + OpenFGA `can_edit`, the reads need `design:read` + `can_view`. A run belongs to the tenant
+and project that started it (Temporal memo); any other tenant/project asking for its id gets 404, never its data.
+
+The run id is a hash of tenant, project, spec and pdk, so resubmitting the same spec attaches to the existing run 
+(`WorkflowIDConflictPolicy.USE_EXISTING` in design_wf) and ids of other tenants cannot be guessed or collided with. 
+Responses carry fixed texts only.
+
+Artifacts are read from `$WAFERLOOP_WORK_ROOT/<run_id>/` (the workflow's work directory), allow-listed by suffix, and
+never followed through symlinks.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+from typing import Annotated, Any
+
+from authz import Principal
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi import Path as PathParam
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from adapters.open.pdk import PDKS
+from apps.api.auth import require
+
+router = APIRouter()
+
+_ID = r"^[A-Za-z0-9_.@-]{1,128}$"
+_RUN = r"^design-[0-9a-f]{32}$"
+_NAME = r"^[A-Za-z0-9_.-]{1,64}$"
+_REL = r"^[A-Za-z0-9_][A-Za-z0-9_./+-]{0,254}$"
+TenantId = Annotated[str, PathParam(pattern=_ID)]
+ProjectId = Annotated[str, PathParam(pattern=_ID)]
+RunId = Annotated[str, PathParam(pattern=_RUN)]
+
+ARTIFACT_SUFFIXES = frozenset({".gds", ".odb", ".json", ".rpt"})
+MAX_ARTIFACTS = 200
+TERMINAL = {"COMPLETED", "FAILED", "CANCELED", "TERMINATED", "TIMED_OUT"}
+
+
+class BlockSpec(BaseModel):
+    """The subset of an eval suite block a tenant may submit. `extra_files` (reads this repo) and `source_edits` are not 
+    accepted: the source is a pinned upstream commit and nothing else."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(pattern=_NAME)
+    top: str = Field(pattern=_NAME)
+    source: str = Field(pattern=r"^git:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+    rev: str = Field(pattern=r"^[0-9a-f]{40}$")
+    files: list[Annotated[str, Field(pattern=_REL)]] = Field(min_length=1, max_length=200)
+    include_dirs: list[Annotated[str, Field(pattern=_REL)]] = Field(default_factory=list, max_length=50)
+    clock_port: str | None = Field(default=None, pattern=_NAME)
+    clock_period_ns: float = Field(gt=0, le=10_000)
+    frontend: str | None = Field(default=None, pattern=r"^(yosys|slang)$")
+    defines: list[Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,63}(=[A-Za-z0-9_.-]{0,64})?$")]] = Field(
+        default_factory=list, max_length=32
+    )
+
+    @field_validator("files", "include_dirs")
+    @classmethod
+    def _no_escape(cls, v: list[str]) -> list[str]:
+        if any(".." in p.split("/") for p in v):
+            raise ValueError("paths must stay inside the source tree")
+        return v
+
+
+class DesignSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    block: BlockSpec
+    pdk: str
+
+    @field_validator("pdk")
+    @classmethod
+    def _pdk_known(cls, v: str) -> str:
+        if v not in PDKS:
+            raise ValueError("unknown pdk")
+        return v
+
+
+class DesignRun(BaseModel):
+    run_id: str
+    status: str  # RUNNING | COMPLETED | FAILED | CANCELED | TERMINATED | TIMED_OUT
+    result: dict[str, Any] | None = None  # the BlockResult, once COMPLETED
+
+
+class Artifact(BaseModel):
+    path: str
+    size: int
+
+
+def run_id_for(tenant_id: str, project_id: str, spec: DesignSpec) -> str:
+    body = json.dumps(spec.model_dump(), sort_keys=True, separators=(",", ":"))
+    h = hashlib.sha256(f"{tenant_id}\0{project_id}\0{body}".encode()).hexdigest()
+    return f"design-{h[:32]}"
+
+
+_client: Any = None
+
+
+async def temporal_client() -> Any:
+    """Dependency: a connected Temporal client, or 503. Tests override it."""
+    global _client  # noqa: PLW0603
+    if _client is None:
+        try:
+            from design_wf.workflow import connect  # optional `temporal` extra
+
+            _client = await connect()
+        except Exception:  # noqa: BLE001 - not installed or unreachable: fixed text, retry next call
+            raise HTTPException(status_code=503, detail="workflow engine unavailable") from None
+    return _client
+
+
+async def _owned_handle(client: Any, tenant_id: str, project_id: str, run_id: str) -> tuple[Any, Any]:
+    """The handle and description of `run_id`, or 404 if it does not exist or belongs to another tenant/project."""
+    from temporalio.service import RPCError
+
+    handle = client.get_workflow_handle(run_id)
+    try:
+        desc = await handle.describe()
+        memo = await desc.memo()
+    except RPCError:
+        raise HTTPException(status_code=404, detail="no such run") from None
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=503, detail="workflow engine unavailable") from None
+    if memo.get("tenant_id") != tenant_id or memo.get("project_id") != project_id:
+        raise HTTPException(status_code=404, detail="no such run")
+    return handle, desc
+
+
+_BASE = "/v1/tenants/{tenant_id}/projects/{project_id}/designs"
+
+
+@router.post(_BASE, status_code=202)
+async def submit_design(
+    tenant_id: TenantId,
+    project_id: ProjectId,
+    spec: DesignSpec,
+    _: Annotated[
+        Principal, Depends(require("design:run", relation="can_edit", resource_param="project_id"))
+    ],
+    client: Annotated[Any, Depends(temporal_client)],
+) -> DesignRun:
+    """Start the design workflow for this spec and return at once; poll `GET .../designs/{run_id}`."""
+    from design_wf.workflow import (
+        TASK_QUEUE,
+        BlockRequest,
+        DesignBlockWorkflow,
+        WorkflowIDConflictPolicy,
+    )
+
+    rid = run_id_for(tenant_id, project_id, spec)
+    req = BlockRequest(spec.block.model_dump(exclude_none=True), spec.pdk, rid)
+    try:
+        await client.start_workflow(
+            DesignBlockWorkflow.run,
+            req,
+            id=rid,
+            task_queue=TASK_QUEUE,
+            id_conflict_policy=WorkflowIDConflictPolicy.USE_EXISTING,
+            memo={"tenant_id": tenant_id, "project_id": project_id},
+        )
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=503, detail="workflow engine unavailable") from None
+    return DesignRun(run_id=rid, status="RUNNING")
+
+
+@router.get(_BASE + "/{run_id}")
+async def design_status(
+    tenant_id: TenantId,
+    project_id: ProjectId,
+    run_id: RunId,
+    _: Annotated[
+        Principal, Depends(require("design:read", relation="can_view", resource_param="project_id"))
+    ],
+    client: Annotated[Any, Depends(temporal_client)],
+) -> DesignRun:
+    handle, desc = await _owned_handle(client, tenant_id, project_id, run_id)
+    status = desc.status.name if desc.status is not None else "RUNNING"
+    result = None
+    if status == "COMPLETED":
+        try:
+            result = await handle.result()
+        except Exception:  # noqa: BLE001
+            raise HTTPException(status_code=503, detail="workflow engine unavailable") from None
+    return DesignRun(run_id=run_id, status=status, result=result)
+
+
+def _root(run_id: str) -> Path:
+    return Path(os.environ.get("WAFERLOOP_WORK_ROOT", "work/flow")).resolve() / run_id
+
+
+@router.get(_BASE + "/{run_id}/artifacts")
+async def design_artifacts(
+    tenant_id: TenantId,
+    project_id: ProjectId,
+    run_id: RunId,
+    _: Annotated[
+        Principal, Depends(require("design:read", relation="can_view", resource_param="project_id"))
+    ],
+    client: Annotated[Any, Depends(temporal_client)],
+) -> list[Artifact]:
+    await _owned_handle(client, tenant_id, project_id, run_id)
+    root = _root(run_id)
+    out: list[Artifact] = []
+    if root.is_dir() and not root.is_symlink():
+        for p in sorted(root.rglob("*")):
+            if len(out) >= MAX_ARTIFACTS:
+                break
+            if p.suffix in ARTIFACT_SUFFIXES and p.is_file() and not p.is_symlink():
+                out.append(Artifact(path=p.relative_to(root).as_posix(), size=p.stat().st_size))
+    return out
+
+
+@router.get(_BASE + "/{run_id}/artifacts/{artifact_path:path}")
+async def design_artifact(
+    tenant_id: TenantId,
+    project_id: ProjectId,
+    run_id: RunId,
+    artifact_path: Annotated[str, PathParam(pattern=_REL)],
+    _: Annotated[
+        Principal, Depends(require("design:read", relation="can_view", resource_param="project_id"))
+    ],
+    client: Annotated[Any, Depends(temporal_client)],
+) -> FileResponse:
+    await _owned_handle(client, tenant_id, project_id, run_id)
+    root = _root(run_id)
+    p = root / artifact_path
+    try:
+        inside = p.resolve() == p  # root is already resolved: a symlink anywhere in the path breaks equality
+    except OSError:
+        inside = False
+    if (
+        ".." in artifact_path.split("/")
+        or not inside
+        or p.suffix not in ARTIFACT_SUFFIXES
+        or p.is_symlink()
+        or not p.is_file()
+    ):
+        raise HTTPException(status_code=404, detail="no such artifact")
+    return FileResponse(p, media_type="application/octet-stream", filename=p.name)
