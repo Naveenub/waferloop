@@ -8,9 +8,9 @@
 `analyze` only reads DIR and writes the report (refuses to overwrite one). The excursion stays `hypotheses_ready` until 
 `confirm` is run by a named human. Baseline wafers (the first `--baseline-n` by time) are assumed in control, so a
 named partner engineer must vet that window before any limit is trusted: `analyze` always requires `--baseline-vetted-by
-NAME` (blank or placeholder names such as TBD are refused). The window is also screened automatically and the findings are
-recorded next to the vetter; a clean screen never replaces the human. `confirm` refuses a report whose baseline was not
-vetted.
+NAME` (blank or placeholder names such as TBD are refused). The window is also screened automatically and the findings 
+are recorded next to the vetter; a clean screen never replaces the human. `confirm` refuses a report whose baseline was 
+not vetted.
 
 `--persist` also stores the excursion in the `excursion` table (connects as wl_app via WL_APP_PG_URL, RLS enforced). 
 `analyze` always needs `--agreement-ref`, the id of the signed data agreement (see docs/legal/partner-data-agreement.md); 
