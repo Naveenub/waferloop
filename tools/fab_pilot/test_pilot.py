@@ -440,3 +440,52 @@ def test_local_time_export_across_a_dst_change_builds_a_utc_table(tmp_path):
     t = build_wafer_table(sink.topics)  # offsets -05:00 and -04:00 in one column
     assert list(t["wafer_id"]) == ["W1", "W2"] and str(t["ts"].dt.tz) == "UTC"
     assert (t["ts"].iloc[1] - t["ts"].iloc[0]).total_seconds() == 3600  # 01:30 EST -> 03:30 EDT
+
+
+def test_confirm_on_a_report_without_an_excursion_says_so(tmp_path):
+    d = _partner(tmp_path)
+    out = tmp_path / "exc.json"
+    main(["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out),
+          "--agreement-ref", "DA-001", "--baseline-vetted-by", "j.doe", "--sigma-k", "2.5"])
+    doc = json.loads(out.read_text())
+    doc["excursion"] = None
+    out.write_text(json.dumps(doc))
+    with pytest.raises(ValueError, match="no excursion"):
+        confirm_file(out, "j.doe", 0)
+
+
+def test_cli_confirm_prints_the_closeout_line(tmp_path, capsys):
+    d = _partner(tmp_path)
+    out = tmp_path / "exc.json"
+    main(["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out),
+          "--agreement-ref", "DA-001", "--baseline-vetted-by", "v.engineer"])
+    capsys.readouterr()
+    main(["confirm", "--file", str(out), "--user", "p.engineer", "--rank", "0"])
+    line = [x for x in capsys.readouterr().out.splitlines() if x.startswith("PILOT-DECISION ")]
+    c = json.loads(line[0].split(" ", 1)[1])
+    assert c["status"] == "confirmed" and c["confirmed_by"] == "p.engineer"
+    assert c["baseline_vetted_by"] == "v.engineer" and c["agreement_ref"] == "DA-001"
+    assert c["hypothesis"]["factor"] == "etch_tool" and 0 <= c["hypothesis"]["p_adjusted"] <= 1
+
+
+def _mk(tmp_path):
+    p = tmp_path / "x"
+    p.mkdir()
+    return p
+
+
+def test_confirm_persist_inserts_a_missing_row_once_then_decides(tmp_path):
+    from tools.fab_pilot import persist
+
+    d = _partner(tmp_path)
+    out = tmp_path / "exc.json"
+    main(["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out),
+          "--agreement-ref", "DA-001", "--baseline-vetted-by", "j.doe"])  # no --persist
+    db = _FakeDb()
+    confirm_file(out, "j.doe", 0, db, TENANT_ID, ensure_row=True)
+    sql = [c[0] for c in db.calls]
+    assert any("insert into excursion" in q for q in sql) and any("update excursion" in q for q in sql)
+    assert sql.index(next(q for q in sql if "insert into excursion" in q)) < sql.index(
+        next(q for q in sql if "update excursion" in q))
+    rec = _rec(_mk(tmp_path))  # an already stored row is left alone, with no error
+    persist.persist_excursion(_FakeDb([1, 1, 0]), TENANT_ID, rec, exist_ok=True)
