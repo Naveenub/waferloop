@@ -1,0 +1,170 @@
+"""Design endpoints with a fake Temporal client and the same stubbed auth as test_auth.py (no live Temporal/Keycloak)."""
+
+import time
+from types import SimpleNamespace
+
+import pytest
+
+jwt = pytest.importorskip("jwt")
+pytest.importorskip("temporalio")
+from cryptography.hazmat.primitives import serialization  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric import rsa  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from temporalio.client import WorkflowExecutionStatus as S  # noqa: E402
+from temporalio.service import RPCError, RPCStatusCode  # noqa: E402
+
+from apps.api import auth, designs  # noqa: E402
+from apps.api.main import app  # noqa: E402
+
+ISS, AUD = "https://kc.test/realms/waferloop", "waferloop-api"
+KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+PUB = KEY.public_key().public_bytes(
+    serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+)
+BASE = "/v1/tenants/acme/projects/demo/designs"
+SPEC = {
+    "block": {
+        "name": "alu", "top": "alu", "source": "git:acme/alu", "rev": "a" * 40,
+        "files": ["rtl/alu.v"], "clock_port": "clk", "clock_period_ns": 10.0,
+    },
+    "pdk": "sky130",
+}  # fmt: skip
+
+
+def hdr(roles=("engineer",), tenant="acme"):
+    c = {"sub": "u1", "iss": ISS, "aud": AUD, "exp": time.time() + 60, "tenant_id": tenant,
+         "realm_access": {"roles": list(roles)}}  # fmt: skip
+    return {"Authorization": "Bearer " + jwt.encode(c, KEY, algorithm="RS256")}
+
+
+class FakeHandle:
+    def __init__(self, store, rid):
+        self.store, self.rid = store, rid
+
+    async def describe(self):
+        if self.rid not in self.store.runs:
+            raise RPCError("not found", RPCStatusCode.NOT_FOUND, b"")
+        memo, status = self.store.runs[self.rid]
+
+        async def get_memo():
+            return memo
+
+        return SimpleNamespace(memo=get_memo, status=status)
+
+    async def result(self):
+        return {"name": "alu", "flow_ok": True, "pdk": "sky130"}
+
+
+class FakeTemporal:
+    def __init__(self):
+        self.runs, self.started = {}, []
+
+    async def start_workflow(self, fn, req, *, id, memo, **kw):
+        self.started.append((req, id, kw))
+        self.runs.setdefault(id, (memo, S.RUNNING))
+
+    def get_workflow_handle(self, rid):
+        return FakeHandle(self, rid)
+
+
+@pytest.fixture
+def tc(monkeypatch, tmp_path):
+    monkeypatch.setenv("WL_OIDC_ISSUER", ISS)
+    monkeypatch.delenv("WL_OIDC_AUDIENCE", raising=False)
+    monkeypatch.setenv("WL_AUDIT_PATH", str(tmp_path / "audit.jsonl"))
+    monkeypatch.delenv("WL_AUDIT_REQUIRED", raising=False)
+    monkeypatch.setenv("WAFERLOOP_WORK_ROOT", str(tmp_path / "work"))
+    monkeypatch.setattr(auth, "signing_key", lambda token, cfg: PUB)
+    fga = SimpleNamespace(check=lambda user, rel, obj: True)
+    monkeypatch.setattr(auth, "openfga", lambda: fga)
+    fake = FakeTemporal()
+    app.dependency_overrides[designs.temporal_client] = lambda: fake
+    yield fake
+    app.dependency_overrides.clear()
+
+
+client = TestClient(app)
+
+
+def test_submit_starts_workflow_and_is_idempotent(tc):
+    r = client.post(BASE, json=SPEC, headers=hdr())
+    assert r.status_code == 202 and r.json()["status"] == "RUNNING"
+    rid = r.json()["run_id"]
+    req, wf_id, kw = tc.started[0]
+    assert wf_id == rid == req.run_key and req.pdk == "sky130" and req.block["top"] == "alu"
+    assert "clock_port" in req.block and "frontend" not in req.block
+    assert client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"] == rid
+    other = {**SPEC, "pdk": "gf180"}
+    assert client.post(BASE, json=other, headers=hdr()).json()["run_id"] != rid
+
+
+def test_submit_needs_run_permission(tc):
+    assert client.post(BASE, json=SPEC, headers=hdr(roles=("viewer",))).status_code == 403
+    assert client.post(BASE, json=SPEC).status_code == 401
+    assert tc.started == []
+
+
+@pytest.mark.parametrize(
+    "mut",
+    [
+        lambda s: s["block"].update(extra_files=["data/secret"]),
+        lambda s: s["block"].update(source_edits=[]),
+        lambda s: s["block"].update(files=["../../etc/passwd"]),
+        lambda s: s["block"].update(files=["/etc/passwd"]),
+        lambda s: s["block"].update(rev="main"),
+        lambda s: s["block"].update(source="https://evil/x"),
+        lambda s: s["block"].update(clock_period_ns=0),
+        lambda s: s.update(pdk="nope"),
+    ],
+)
+def test_submit_rejects_bad_spec(tc, mut):
+    import copy
+
+    spec = copy.deepcopy(SPEC)
+    mut(spec)
+    assert client.post(BASE, json=spec, headers=hdr()).status_code == 422
+    assert tc.started == []
+
+
+def test_status_running_then_completed_with_result(tc):
+    rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
+    assert client.get(f"{BASE}/{rid}", headers=hdr()).json() == {
+        "run_id": rid, "status": "RUNNING", "result": None,
+    }  # fmt: skip
+    tc.runs[rid] = (tc.runs[rid][0], S.COMPLETED)
+    j = client.get(f"{BASE}/{rid}", headers=hdr(roles=("viewer",))).json()
+    assert j["status"] == "COMPLETED" and j["result"]["flow_ok"] is True
+
+
+def test_run_of_another_project_or_unknown_is_404(tc):
+    rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
+    assert client.get("/v1/tenants/acme/projects/other/designs/" + rid, headers=hdr()).status_code == 404
+    assert client.get(f"{BASE}/design-{'0' * 32}", headers=hdr()).status_code == 404
+    assert client.get(f"{BASE}/not-a-run-id", headers=hdr()).status_code == 422
+    assert client.get(f"{BASE}/{rid}", headers=hdr(tenant="evil")).status_code == 403
+
+
+def test_artifacts_listed_and_served_allowlisted_only(tc, tmp_path):
+    rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
+    d = tmp_path / "work" / rid / "alu-sky130"
+    d.mkdir(parents=True)
+    (d / "alu.gds").write_bytes(b"GDS")
+    (d / "run.log").write_text("host paths")
+    (tmp_path / "secret.gds").write_bytes(b"SECRET")
+    (d / "link.gds").symlink_to(tmp_path / "secret.gds")
+    assert client.get(f"{BASE}/{rid}/artifacts", headers=hdr()).json() == [
+        {"path": "alu-sky130/alu.gds", "size": 3}
+    ]
+    ok = client.get(f"{BASE}/{rid}/artifacts/alu-sky130/alu.gds", headers=hdr())
+    assert ok.status_code == 200 and ok.content == b"GDS"
+    for bad in ("alu-sky130/run.log", "alu-sky130/link.gds", "alu-sky130/missing.gds", "../secret.gds"):
+        assert client.get(f"{BASE}/{rid}/artifacts/{bad}", headers=hdr()).status_code in (404, 422), bad
+
+
+def test_engine_down_is_503(tc, monkeypatch):
+    async def boom(*a, **k):
+        raise OSError("connection refused: 10.0.0.5")
+
+    tc.start_workflow = boom
+    r = client.post(BASE, json=SPEC, headers=hdr())
+    assert r.status_code == 503 and "10.0.0.5" not in r.text
