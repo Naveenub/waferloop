@@ -29,6 +29,7 @@ from rls_guard import assert_rls_enforced
 
 from adapters.open.pdk import PDKS
 from apps.api.auth import OIDC_PATH, browser_origin, oidc_config, principal, require
+from apps.api.designs import router as designs_router
 from tools.obs.metrics import API_LATENCY
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -59,6 +60,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="waferloop", version="0.0.1", lifespan=_lifespan)
+app.include_router(designs_router)
 
 # PT-11: headers on every response. The page has one inline script and style and renders API text with textContent only, 
 # so inline is allowed and nothing else is.
@@ -249,8 +251,8 @@ def project(
         Depends(require("design:read", relation="can_view", resource_param="project_id")),
     ],
 ) -> ProjectAccess:
-    """Resource-level check: role, tenant and OpenFGA `can_view`. There is no project store yet; the design endpoints (P7 
-    open items) hang off this route and return project data once it exists."""
+    """Resource-level check: role, tenant and OpenFGA `can_view`. There is no project store yet; the design endpoints are
+    in apps/api/designs.py."""
     return ProjectAccess(tenant_id=tenant_id, project_id=project_id)
 
 
