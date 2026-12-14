@@ -302,10 +302,12 @@ Targets that need Docker and the tool image: `make image-digest`, `make image`, 
 Dev cluster (needs k3d and kubectl): `make cluster-up`, `make infra-apply`, `make db-migrate`, `make infra-smoke`, 
 `make cluster-down`; `make infra-validate` is offline (`infra/k3s/README.md`).
 
-Fab plane: `make fab-demo`, `make fab-demo-hsms`, `make fab-eval`. The partner pilot has no make target; run it as a module:
+Fab plane: `make fab-demo`, `make fab-demo-hsms`, `make fab-eval`. The partner pilot (read-only on the partner export):
 
-    PYTHONPATH=.:data:services/fab-ingest:services/fab-analytics \
-        python -m tools.fab_pilot.run_pilot analyze --data DIR --tenant-id UUID --agreement-ref DA-ID
+    make fab-pilot ARGS="analyze --data DIR --tenant-id UUID --agreement-ref DA-ID --baseline-vetted-by NAME --tz ZONE --columns map.json"
+    make fab-pilot ARGS="confirm --file excursion.json --user NAME --rank N"
+
+`confirm` prints a `PILOT-DECISION {...}` line (hypothesis, p-adjusted, who confirmed, who vetted the baseline, agreement id, input hashes); paste it into `docs/phase-6-checklist.md`. `--persist` (both commands) needs `WL_APP_PG_URL`.
 
 ## Layout
 
