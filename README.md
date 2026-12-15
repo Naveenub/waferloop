@@ -127,7 +127,7 @@ The target is one Temporal activity per step, with retries, timeouts and idempot
 
 ## Status
 
-The pinned tool image (`make image`) has not been built yet, so no phase exit criterion that depends on real EDA results is met. Unit tests and eval gates use fakes or simulated data: they prove the plumbing and the gate arithmetic, not performance. The exception is the P4 LDO gate, which has run on real ngspice with the SKY130 models. `apps/api` serves read-only repo status (PDKs, phase checklists) plus a static page; no design or fab endpoints yet.
+The pinned tool image (`make image`) has not been built yet, so no phase exit criterion that depends on real EDA results is met. Unit tests and eval gates use fakes or simulated data: they prove the plumbing and the gate arithmetic, not performance. The exception is the P4 LDO gate, which has run on real ngspice with the SKY130 models. `apps/api` serves repo status (PDKs, phase checklists), a static page, and authenticated design and fab endpoints (excursions, SPC charts, SOP copilot) that are tested with stubs, with the excursion routes also run against a real Postgres.
 
 | Phase | State | Details |
 |---|---|---|
@@ -138,7 +138,7 @@ The pinned tool image (`make image`) has not been built yet, so no phase exit cr
 | P4 Analog | Block: LDO (chosen); bandgap not started. LDO passes the 45-corner gate on real SKY130 models, on the host and through the sandboxed `DockerRunner` (on a stand-in image, not the pinned one); the LDO has a scripted layout that is DRC/LVS-clean on dev tools, and `make analog-signoff` chains gate, layout, DRC and LVS, but it has not run on the pinned image, so exit not met | `docs/phase-4-checklist.md` |
 | P5 Hardening and GA | Building blocks in and tested against stubs (OPA on fab MCP, audit log, RBAC, Avro/Apicurio, air-gap bundle, SLO rules, DR drill tool and DR manifests); production OpenBao overlay, SBOM/cosign/Trivy CI gate and GA docs written but never run; nothing deployed, no pen test, no drill, exit not met | `docs/phase-5-checklist.md`, `docs/threat-model.md`, `docs/sandbox-policy.md` |
 | P6 Fab pilot | Path built and tested on simulator-generated partner-shaped CSVs; no real partner, exit not met | `docs/phase-6-checklist.md` |
-| P7 API and UI | Status API, Keycloak OIDC + OpenFGA on the tenant endpoints, UI sign-in (PKCE) in, tested with stubs only; design endpoints and the approval endpoint for the human gates (stubs only); Next.js UI with server-rendered KLayout layout view and Surfer waveform view in, built and unit-tested but not yet run in a browser; no fab endpoints, exit not met | `docs/phase-7-checklist.md` |
+| P7 API and UI | Status API, Keycloak OIDC + OpenFGA on the tenant endpoints, UI sign-in (PKCE) in, tested with stubs only; design endpoints and the approval endpoint for the human gates (stubs only), fab endpoints (excursions with the human decision, SPC charts, SOP copilot; stubs plus a real Postgres for the excursion routes), exit not met | `docs/phase-7-checklist.md` |
 
 ## Tool adapter contract
 
@@ -313,7 +313,7 @@ Fab plane: `make fab-demo`, `make fab-demo-hsms`, `make fab-eval`. The partner p
 
 ```
 LICENSE, THIRD_PARTY_NOTICES.md
-apps/api            FastAPI gateway: read-only status endpoints (`make api`); apps/web: static page, no build
+apps/api            FastAPI gateway: status, design and fab endpoints (`make api`); apps/web: static page, no build
 services/           design (Temporal wrapper, RTL fix loop, gateway client), verify (signoff fixer, coverage, formal, PPA 
                     sweep), fab-ingest, fab-analytics, analog (corner gate, SRAM, layout hints); flow is empty
 agents/             spec, rtl, testbench, flow_tuner, fab_agents, graphs (LangGraph), policy.py
