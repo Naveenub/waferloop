@@ -1,12 +1,14 @@
 """Temporal wrapper for one (block, pdk) design run (blueprint section 10).
 
-One workflow = one run of the design graph through `eval.runner.PipelineRunner`, executed as a single activity with a 
-timeout, a heartbeat, and bounded retries. The LangGraph loops keep their own attempt caps inside the activity; Temporal 
-retries only cover infrastructure failures (worker crash, sandbox or gateway outage), so a design that is simply 
-rejected is a result, never a retry. Per-stage activities (separate synth / P&R / signoff steps) are not split out yet.
+One workflow = one run of the design graph through `eval.runner.PipelineRunner`, one activity per graph stage
+(synth, tune, ...), each with a timeout, a heartbeat, and bounded retries. Graph state lives in the LangGraph
+checkpointer (Postgres with `tenant_id` + WL_APP_PG_URL, else this worker's memory), so a retry resumes at the failed
+stage instead of rerunning the flow. The LangGraph loops keep their own attempt caps inside a stage; Temporal retries
+only cover infrastructure failures (worker crash, sandbox or gateway outage), so a rejected design is a result, never
+a retry. A later stage that finds no checkpoint (memory mode, worker restarted) restarts the workflow from stage one.
 
-Idempotency: the workflow id is the run key. Submitting the same key twice attaches to the existing run instead of starting 
-a second  one, and the work directory is keyed by it, so a retry rewrites its own files only.
+Idempotency: the workflow id is the run key. Submitting the same key twice attaches to the existing run instead of 
+starting a second  one, and the work directory is keyed by it, so a retry rewrites its own files only.
 
   python -m design_wf.workflow worker    # server: WL_TEMPORAL_ADDR, default localhost:7233
   python -m design_wf.workflow submit <suite.yaml> <block> <pdk>
@@ -20,6 +22,7 @@ import re
 import sys
 from dataclasses import asdict, dataclass
 from datetime import timedelta
+from typing import Any
 
 from temporalio import activity, workflow
 from temporalio.client import Client
@@ -45,7 +48,19 @@ def run_key(suite_sha256: str, block: str, pdk: str) -> str:
     return f"design-{suite_sha256[:12]}-{block}-{pdk}"
 
 
-def _run_block(req: BlockRequest) -> dict:
+_MEM: Any = None  # ponytail: never evicted – add delete_thread if workers run long
+
+
+def _memory_persist(key: str) -> tuple[Any, Any]:
+    global _MEM  # noqa: PLW0603
+    if _MEM is None:
+        from langgraph.checkpoint.memory import InMemorySaver
+
+        _MEM = InMemorySaver()
+    return None, _MEM
+
+
+def _run_stage(req: BlockRequest, first: bool) -> dict:
     from pathlib import Path
 
     from eval.cli_runner import default_runner
@@ -53,20 +68,24 @@ def _run_block(req: BlockRequest) -> dict:
     if not _KEY.match(req.run_key):
         raise ApplicationError("bad run_key", non_retryable=True)
     from tools.obs.metrics import FLOW_RUNS
-  
+
     runner = default_runner()
     runner.work_root = Path(runner.work_root) / req.run_key
     runner.work_root.mkdir(parents=True, exist_ok=True)
     close = None
+    runner.persist = _memory_persist
     if req.tenant_id and os.environ.get("WL_APP_PG_URL"):
         from agents.graphs.persist import pg_persist
 
         runner.persist, close = pg_persist(os.environ["WL_APP_PG_URL"], req.tenant_id)
     try:
-        res = runner.run(req.block, req.pdk)
-        # Completed runs only: an infra error is retried by Temporal and counted once it finishes.
-        FLOW_RUNS.labels(res.pdk, "success" if res.flow_ok else "failure").inc()
-        return asdict(res)
+        out = runner.step(req.block, req.pdk, first=first)
+        res = out.pop("result")
+        if res is not None:
+            # Completed runs only: an infra error is retried and counted once it finishes.
+            FLOW_RUNS.labels(res.pdk, "success" if res.flow_ok else "failure").inc()
+            out["result"] = asdict(res)
+        return out
     except (KeyError, ValueError) as e:  # malformed block or unknown pdk: retrying cannot help
         raise ApplicationError(f"bad request: {e}", non_retryable=True) from e
     finally:
@@ -75,13 +94,13 @@ def _run_block(req: BlockRequest) -> dict:
 
 
 @activity.defn
-async def run_block(req: BlockRequest) -> dict:
+async def run_stage(req: BlockRequest, first: bool) -> dict:
     from tools.obs.metrics import observe_workflow_start
 
     info = activity.info()
-    if info.attempt == 1:  # a retry's wait is backoff, not start latency
-        observe_workflow_start(info.scheduled_time, info.started_time)  
-    task = asyncio.create_task(asyncio.to_thread(_run_block, req))
+    if first and info.attempt == 1:  # a retry's wait is backoff, not start latency
+        observe_workflow_start(info.scheduled_time, info.started_time)
+    task = asyncio.create_task(asyncio.to_thread(_run_stage, req, first))
     while not task.done():
         activity.heartbeat()
         await asyncio.wait({task}, timeout=30)
@@ -92,18 +111,26 @@ async def run_block(req: BlockRequest) -> dict:
 class DesignBlockWorkflow:
     @workflow.run
     async def run(self, req: BlockRequest) -> dict:
-        return await workflow.execute_activity(
-            run_block,
-            req,
-            start_to_close_timeout=timedelta(hours=4),
-            heartbeat_timeout=timedelta(minutes=2),
-            retry_policy=RetryPolicy(
-                maximum_attempts=3,
-                initial_interval=timedelta(seconds=30),
-                backoff_coefficient=2.0,
-                non_retryable_error_types=["PermissionError"],
-            ),
-        )
+        first, cost = True, 0.0
+        while True:  # one activity per graph node; each call runs the next node
+            out = await workflow.execute_activity(
+                run_stage,
+                args=[req, first],
+                start_to_close_timeout=timedelta(hours=4),
+                heartbeat_timeout=timedelta(minutes=2),
+                retry_policy=RetryPolicy(
+                    maximum_attempts=3,
+                    initial_interval=timedelta(seconds=30),
+                    backoff_coefficient=2.0,
+                    non_retryable_error_types=["PermissionError"],
+                ),
+            )
+            if out["lost"]:  # checkpoint gone with its worker: start over from the first stage
+                first = True
+                continue
+            first, cost = False, cost + out["cost_usd"]
+            if out["done"]:
+                return {**out["result"], "cost_usd": cost}
 
 
 async def connect() -> Client:
@@ -127,7 +154,7 @@ async def serve(client: Client) -> None:
 
     serve_from_env()
     await Worker(
-        client, task_queue=TASK_QUEUE, workflows=[DesignBlockWorkflow], activities=[run_block]
+        client, task_queue=TASK_QUEUE, workflows=[DesignBlockWorkflow], activities=[run_stage]
     ).run()
 
 
