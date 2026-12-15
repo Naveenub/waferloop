@@ -6,6 +6,7 @@ live Keycloak/OpenFGA (see docs/phase-7-checklist.md).
 
 import json
 import time
+from pathlib import Path
 
 import pytest
 
@@ -233,13 +234,13 @@ def test_auth_config_and_csp_allow_only_the_realm_origin(monkeypatch):
 
 
 def test_ui_signs_in_with_pkce_and_never_writes_api_text_as_html():
-    html = client.get("/").text
-    for needle in (
-        'code_challenge_method: "S256"',
-        "code_verifier",
-        'Authorization: "Bearer " + token',
-    ):
-        assert needle in html, needle
-    assert "innerHTML" not in html and "localStorage" not in html
-    assert 'setItem("wl_pkce"' in html and "access_token" in html
-    assert 'sessionStorage.setItem("access' not in html  # the access token stays in memory
+    """Source-level checks on the Next.js UI (apps/web): the build output is not needed to run the Python tests."""
+    web = Path(__file__).resolve().parents[1] / "web"
+    src = {p: p.read_text(encoding="utf-8") for d in ("lib", "components", "app") for p in (web / d).rglob("*.ts*")}
+    text = "\n".join(src.values())
+    for needle in ('code_challenge_method: "S256"', "code_verifier", 'headers.set("Authorization", "Bearer "'):
+        assert needle in text, needle
+    for banned in ("innerHTML", "dangerouslySetInnerHTML", "localStorage", "eval("):
+        assert banned not in text, banned
+    assert 'sessionStorage.setItem("access' not in text  # the access token stays in memory
+    assert "sessionStorage.setItem(KEY" in text and "access_token" in text
