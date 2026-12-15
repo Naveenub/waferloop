@@ -1,0 +1,32 @@
+# LoRA SFT recipe for wl-coder (Axolotl). Run: axolotl train models/finetune/axolotl-qwen3-coder-lora.yml
+# Data: chat-format JSONL ({"messages": [...]}) built from runs that passed the verify/signoff gates only.
+# Hold out the eval/ suites; never train on them.
+base_model: Qwen/Qwen3-Coder-30B-A3B-Instruct
+datasets:
+  - path: data/sft/verified_runs.jsonl
+    type: chat_template
+    field_messages: messages
+val_set_size: 0.05
+output_dir: models/finetune/out/wl-coder-ft
+
+adapter: lora
+lora_r: 32
+lora_alpha: 64
+lora_dropout: 0.05
+lora_target_linear: true
+
+sequence_len: 8192
+sample_packing: true
+micro_batch_size: 1
+gradient_accumulation_steps: 16
+num_epochs: 2
+learning_rate: 1.0e-4
+lr_scheduler: cosine
+warmup_ratio: 0.03
+optimizer: adamw_torch
+bf16: auto
+gradient_checkpointing: true
+flash_attention: true
+logging_steps: 10
+eval_steps: 100
+save_steps: 100
