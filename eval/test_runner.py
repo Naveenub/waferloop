@@ -150,3 +150,34 @@ def test_runner_reports_per_block_cost_from_meter(tree, tmp_path):
     # no meter: still 0.0
     r0 = PipelineRunner(Fake(), work_root=tmp_path / "w0", cache=tmp_path).run(BLOCK, "sky130")
     assert r0.cost_usd == 0.0
+
+
+# ---- stepwise (one Temporal activity per graph node) ---------------------------------------
+def _stepper(tmp_path, saver, tree_unused=None):
+    return PipelineRunner(
+        Fake(), fixer=NullFixer(), work_root=tmp_path / "w", cache=tmp_path,
+        persist=lambda key: (None, saver),
+    )  # fmt: skip
+
+
+def test_step_runs_one_node_per_call_and_matches_run(tree, tmp_path):
+    pytest.importorskip("langgraph")
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    r = _stepper(tmp_path, InMemorySaver())
+    s1 = r.step(BLOCK, "sky130", first=True)
+    assert not s1["done"] and s1["result"] is None  # synth ran, tune has not
+    s2 = r.step(BLOCK, "sky130", first=False)
+    assert s2["done"] and s2["result"].clean
+    again = r.step(BLOCK, "sky130", first=True)  # retry after the last node: no rerun
+    assert again["done"] and again["result"].clean
+    plain = PipelineRunner(Fake(), fixer=NullFixer(), work_root=tmp_path / "w2", cache=tmp_path)
+    assert plain.run(BLOCK, "sky130").clean
+
+
+def test_step_reports_a_lost_checkpoint_for_later_stages(tree, tmp_path):
+    pytest.importorskip("langgraph")
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    r = _stepper(tmp_path, InMemorySaver())
+    assert r.step(BLOCK, "sky130", first=False)["lost"]
