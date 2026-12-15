@@ -51,9 +51,9 @@ It verifies the bundle against `ROOT` first and runs nothing else if that fails.
 
 ## Not covered yet
 
-- Serving the models. `litellm.yaml` calls an OpenAI-compatible server at `VLLM_BASE_URL`; no serving image or manifest is
-  in the repo or the bundle, so the models are on disk under `/srv/waferloop/models` but nothing serves them. Pin and
-  add the server image (and its k8s manifest) before a GA install.
+- Serving the models. `models/serving/vllm.yaml` is the vLLM manifest (apply with `kubectl apply -k models/serving`), but its
+  image is pinned by tag only and is not in the bundle or `infra/airgap/manifest.yaml`. Pin it by digest and add it before a
+  GA install.
 - Multi-node k3s: images are imported on the host running the installer only.
 - The wheelhouse is built on the connected host: same CPU architecture and Python 3.12 as the target.
 - `psql`, `alembic` run from the host; `migrate.sh` port-forwards to the in-cluster Postgres.
