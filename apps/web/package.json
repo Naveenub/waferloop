@@ -1,0 +1,23 @@
+{
+  "name": "waferloop-web",
+  "version": "0.0.1",
+  "private": true,
+  "description": "waferloop web UI (P7): Next.js static export served by apps/api",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test lib/*.test.ts"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.0.2"
+  }
+}
