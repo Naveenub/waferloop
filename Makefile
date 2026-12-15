@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: airgap-check airgap-release-check airgap-pin airgap-save airgap-build airgap-verify airgap-install sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api
+.PHONY: airgap-check airgap-release-check airgap-pin airgap-save airgap-build airgap-verify airgap-install sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api web-install web-build web-test surfer-fetch
 install:
 	pip install -e ".[all]"
 lint:
@@ -202,6 +202,19 @@ audit-image:
 # Set WL_OIDC_ISSUER (and the WL_OPENFGA_* ids, WL_AUDIT_PATH) first: without WL_OIDC_ISSUER every tenant endpoint answers 503.
 api:
 	PYTHONPATH=.:data uvicorn apps.api.main:app --port 8000
+
+# Web UI (Next.js static export in apps/web/out, served by `make api`). Needs Node 22+.
+web-install:
+	cd apps/web && npm ci
+web-build: web-install
+	cd apps/web && npm run typecheck && npm run build
+web-test:
+	cd apps/web && npm test
+# Surfer waveform viewer: unpack a pinned web build, then start the API with WL_SURFER_DIR=$(pwd)/build/surfer.
+# Usage: make surfer-fetch SURFER_URL=<release zip> SURFER_SHA256=<its sha256>
+surfer-fetch:
+	@test -n "$(SURFER_URL)" -a -n "$(SURFER_SHA256)" || { echo "usage: make surfer-fetch SURFER_URL=<web build zip> SURFER_SHA256=<digest>" >&2; exit 2; }
+	bash tools/viewers/fetch_surfer.sh "$(SURFER_URL)" "$(SURFER_SHA256)"
 
 # Air-gap bundle (docs/airgap-install.md). Build side needs Docker and network; the install side needs neither.
 AIRGAP_SRC ?= build/airgap-src
