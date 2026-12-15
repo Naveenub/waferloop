@@ -97,7 +97,7 @@ This is the target architecture from the blueprint. What exists today is under [
                                           (GDS, reports, tool SBOM, run manifest)
 ```
 
-The target is one Temporal activity per step, with retries, timeouts and idempotency keys. Today `services/design/design_wf` runs one workflow per (block, PDK) with the whole design graph (`agents/graphs/design_flow.py`) as a single heartbeating activity; the workflow id is the idempotency key. Agent decisions are meant to be logged to `agent_step`: the table exists, but no code writes to it yet. Tool output is treated as untrusted text.
+The target is one Temporal activity per step, with retries, timeouts and idempotency keys. Today `services/design/design_wf` runs one workflow per (block, PDK) with one heartbeating activity per node of the design graph (`agents/graphs/design_flow.py`), state in the LangGraph checkpointer; the workflow id is the idempotency key. Agent decisions are meant to be logged to `agent_step`: the table exists, but no code writes to it yet. Tool output is treated as untrusted text.
 
 ### Layers and open-source picks
 
