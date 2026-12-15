@@ -15,3 +15,7 @@ work/
 eval_report*.json
 *.egg-info/
 build/
+apps/web/.next/
+apps/web/out/
+apps/web/next-env.d.ts
+apps/web/*.tsbuildinfo
