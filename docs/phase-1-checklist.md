@@ -52,13 +52,13 @@ flow-tuner. Exit: 20 benchmark blocks, >= 70% reach DRC/LVS-clean GDS with no hu
       Run `make ibex-slang-check` (`tools/flows/ibex_slang_check.py`: pinned ibex, no `source_edits`, in the built image,
       `check -assert`). Exit 0 and the printed plugin is rev 446240c: drop the entry (and the note in
       `tools/flows/ibex/config.yaml`). Exit 1: keep it. Not run: needs the image
-- [ ] Synthesis and P&R of every block on every PDK; `make eval-p1` (needs Docker, the built image and `WL_GATEWAY_URL` for        the second pass; it runs `eval.harness` once without and once with an LLM, then `eval.p1_baseline` writes the per-PDK        rates into `docs/baseline.md`; the recorder rejects a report whose `llm` flag does not match its arm). Not run yet:          needs the image build first
+- [ ] Synthesis and P&R of every block on every PDK; `make eval-p1` (needs Docker, the built image and `WL_GATEWAY_URL` for       the second pass; it runs `eval.harness` once without and once with an LLM, then `eval.p1_baseline` writes the per-PDK       rates into `docs/baseline.md`; the recorder rejects a report whose `llm` flag does not match its arm). Not run yet:         needs the image build first
 - [x] Dont-use cells: LibreLane excludes some cells per PDK (`SYNTH_EXCLUDED_CELL_FILE`, `PNR_EXCLUDED_CELL_FILE`);
       P&R already applies them, but the backend's Yosys script mapped against the full liberty. `pdk.py` now carries each
       PDK's 3.0.17 list (sources and hashes in `pdk_excluded_cells.py`) and `synthesize` passes it as `-dont_use` to
       `dfflibmap` and `abc`. Not yet observed on a built image: that these cells were the cause of any routing or DRC
       failure, and a diff of the lists against the image's installed copies
-- [ ] If a PDK misses 70%, fix the cause (config, tuner ladder, RTL fixes), not the threshold Causes found without the image       (2026-12-11), fixed in `synthesize`: (1) ibex on sky130 left one `$_DLATCH_N_` (pinned `syn/rtl/prim_clock_gating.v`)        unmapped, Yosys 0.62 + slang; now mapped via `adapters/open/latch_maps/` (sky130, ihp_sg13g2; copied from open_pdks /        IHP-Open-PDK at the pinned hashes), before `dfflibmap` as LibreLane does. (2) no `setundef -zero` before `hilomap`           (LibreLane default `SYNTH_TIE_UNDEFINED=low`). The other 19 blocks synthesize on sky130 with no leftover internal            cells and no undriven nets (Yosys 0.33, no `-dont_use`). Open: gf180 has no verified latch map (the open_pdks path           returned 404 at the pinned hash), so a latch design fails on gf180; the installed PDK path of the maps is unchecked on       the image. From LibreLane 3.0.17 source: `Checker.DisconnectedPins` is not deferred, so it aborts with no `final/`;          the ladder then lowers density, which cannot fix it. `make eval-p1` now lists non-clean runs by cause in                     `docs/baseline.md`. No PDK rate is measured yet.
+- [ ] If a PDK misses 70%, fix the cause (config, tuner ladder, RTL fixes), not the threshold Causes found without the            image (2026-12-11), fixed in `synthesize`: (1) ibex on sky130 left one `$_DLATCH_N_` (pinned                                `syn/rtl/prim_clock_gating.v`) unmapped, Yosys 0.62 + slang; now mapped via `adapters/open/latch_maps/` (sky130,            ihp_sg13g2; copied from open_pdks / IHP-Open-PDK at the pinned hashes), before `dfflibmap` as LibreLane does. (2) no        `setundef -zero` before `hilomap` (LibreLane default `SYNTH_TIE_UNDEFINED=low`). The other 19 blocks synthesize on          sky130 with no leftover internal cells and no undriven nets (Yosys 0.33, no `-dont_use`). Open: gf180 has no verified       latch map (the open_pdks path returned 404 at the pinned hash), so a latch design fails on gf180; the installed PDK         path of the maps is unchecked on the image. From LibreLane 3.0.17 source: `Checker.DisconnectedPins` is not deferred,       so it aborts with no `final/`; the ladder then lowers density, which cannot fix it. `make eval-p1` now lists non-           clean runs by cause in `docs/baseline.md`. No PDK rate is measured yet.
 
 ## Public benchmarks and 100-block growth (2026-12-11)
 - [x] `eval/hdl_bench.py`: VerilogEval spec-to-RTL and RTLLM, pass@1. Reference RTL passes 153/156 and 46/50 on host
@@ -68,10 +68,9 @@ flow-tuner. Exit: 20 benchmark blocks, >= 70% reach DRC/LVS-clean GDS with no hu
 - [ ] `make eval-100` (300 runs; needs the image). The P1 exit gate stays on the 20-block suite
 
 ## Deferred items, now built (not yet exercised on the tool image)
-- [x] Temporal wrapper: `services/design/design_wf/workflow.py`, one workflow per (block, pdk), the design graph as a
-      single heartbeating activity, workflow id = idempotency key. Not split into per-stage activities. The
-      end-to-end test needs the Temporal test server download; it skips offline. Run a worker against
-      `infra/k3s/temporal.yaml` before relying on it
+- [x] Temporal wrapper: `services/design/design_wf/workflow.py`, one workflow per (block, pdk), one heartbeating
+      activity per design-graph node (state in the LangGraph checkpointer: Postgres with `tenant_id`, else worker memory;
+      policy call caps apply per stage), workflow id = idempotency key. The end-to-end test needs the Temporal test server        download; it skips offline. Run a worker against `infra/k3s/temporal.yaml` before relying on it
 - [x] RAG over standards for the spec agent: `agents/spec/rag.py` (BM25 over `*.md`/`*.txt` in `WL_STANDARDS_DIR`).
       No standards text ships: supply the excerpts you are licensed to use. Retrieval is lexical; swap in Qdrant
       embeddings if recall on your corpus is poor
