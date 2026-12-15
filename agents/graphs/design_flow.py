@@ -8,21 +8,25 @@ With a `VerifyPlan` (P2, opt-in; without one the graph is exactly the above) the
 
   synth_fix -> [verify_coverage] -> [verify_formal] -> tune -> [signoff_fix] -> [ppa_sweep] -> done
 
-Coverage and formal run after `synth_fix`, on the RTL that was actually synthesized (the synth fix
-loop may have patched it). Signoff fix and the PPA sweep start from the flow tuner's best trial.
-When signoff fix is on, a tuner that ends `exhausted` or `no_candidates` with a result in hand hands
-over to it instead of stopping; the fixer then owns the DRC/LVS verdict, confirmed by a run with the
-flow's own checkers on. Caller inputs (never produced by an agent): `tb` for coverage (spec mode
-gets it from the testbench node), `props` and optionally `formal_top` for formal.
+Coverage and formal run after `synth_fix`, on the RTL that was actually synthesized (the synth fix loop may have 
+patched it). Signoff fix and the PPA sweep start from the flow tuner's best trial. When signoff fix is on, a tuner that 
+ends `exhausted` or `no_candidates` with a result in hand hands over to it instead of stopping; the fixer then owns 
+the DRC/LVS verdict, confirmed by a run with the flow's own checkers on. Caller inputs (never produced by an agent): 
+`tb` for coverage (spec mode gets it from the testbench node), `props` and optionally `formal_top` for formal.
 
-Each node is a gate: any non-success outcome ends the run with `stop_reason` set, so a human or
-the eval harness sees exactly which gate stopped it. Nothing is retried outside the per-node
-loop caps, and no node can approve a spec: the spec must arrive approved by a human.
+Each node is a gate: any non-success outcome ends the run with `stop_reason` set, so a human or the eval harness sees 
+exactly which gate stopped it. Nothing is retried outside the per-node loop caps, and no node can approve a spec: the 
+spec must arrive approved by a human.
 
-Stop reasons added by the verify gates: `coverage_<outcome>` (anything but `met`),
-`coverage_no_testbench`, `formal_<outcome>` (anything but `proved`; `bounded` is evidence, not a
-proof), `formal_no_properties`, `signoff_<outcome>` (anything but `clean`/`closed`),
-`signoff_no_flow_result`, `ppa_no_feasible`, `ppa_no_flow_result`.
+With a `reviewer` the graph ends in a `review` gate (blueprint section 9): the reviewer reads the finished state, writes 
+its verdict to `review`, and a rejection stops the run with `review_rejected`.
+It cannot approve without green tool results, and an approval is only a recommendation to the human release gate. A 
+run that already stopped at an earlier gate is not reviewed.
+
+Stop reasons added by the verify gates: `coverage_<outcome>` (anything but `met`), `coverage_no_testbench`, 
+`formal_<outcome>` (anything but `proved`; `bounded` is evidence, not a proof), `formal_no_properties`, 
+`signoff_<outcome>` (anything but `clean`/`closed`), `signoff_no_flow_result`, `ppa_no_feasible`, `ppa_no_flow_result`; 
+by the reviewer: `review_rejected`.
 """
 
 from __future__ import annotations
@@ -37,6 +41,7 @@ from rtl_fix.graph import Fixer, run_fix_loop
 from adapters.contract import FlowBackend
 from agents.flow_tuner.tuner import Proposer, TuneResult, tune
 from agents.policy import Policy
+from agents.reviewer.agent import Reviewer
 from agents.rtl.agent import RtlAgent
 from agents.spec.agent import DesignSpec
 from agents.testbench.agent import TestbenchAgent
@@ -64,6 +69,7 @@ class DesignState(TypedDict, total=False):
     formal: dict[str, Any]
     signoff: dict[str, Any]
     ppa: dict[str, Any]
+    review: dict[str, Any]  # the reviewer's verdict (decision, reasons, checks, concerns)
     synth_attempts: int
     synth_outcome: str
     tune_result: TuneResult | None
@@ -109,6 +115,7 @@ def build_design_graph(
     max_synth_attempts: int = 4,
     max_tune_runs: int = 6,
     verify: VerifyPlan | None = None,
+    reviewer: Reviewer | None = None,
 ) -> Any:
     auth = policy.authorize
     plan = verify
@@ -191,6 +198,14 @@ def build_design_graph(
             **tr.best.cfg,
         }  # fmt: skip
 
+    def review(state: DesignState) -> DesignState:
+        assert reviewer is not None
+        v = reviewer.review(state)
+        out: DesignState = {"review": v.as_dict(), "stages": [*state["stages"], "review"]}
+        if v.decision != "approve":
+            out["stop_reason"] = "review_rejected"
+        return out
+  
     def ok(state: DesignState) -> str:
         return "stop" if state.get("stop_reason") else "next"
 
@@ -298,6 +313,9 @@ def build_design_graph(
         if ppa_axes is not None:
             nodes.append(("ppa_sweep", ppa))
             tail.append("ppa_sweep")
+    if reviewer is not None:
+        nodes.append(("review", review))
+        tail.append("review")
     for name, fn in nodes:
         g.add_node(name, fn)
     g.add_conditional_edges(START, route, {"spec_gate": "spec_gate", "synth_fix": "synth_fix"})
