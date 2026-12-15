@@ -1,9 +1,9 @@
 """Startup guard and tenant binding for the application's Postgres connection.
 
-RLS protects nothing if the connection is a superuser, has BYPASSRLS, or owns the tables without
-FORCE. `assert_rls_enforced(conn)` refuses such a connection before the app serves a request.
-Works with any DB-API 2.0 connection (psycopg). The caller must run it once per connection pool
-at startup, and call `bind_tenant` at the start of every transaction.
+RLS protects nothing if the connection is a superuser, has BYPASSRLS, or owns the tables without FORCE. 
+`assert_rls_enforced(conn)` refuses such a connection before the app serves a request. Works with any DB-API 2.0 connection
+(psycopg). The caller must run it once per connection pool at startup, and call `bind_tenant` at the start of every 
+transaction.
 
     conn = psycopg.connect(os.environ["WL_APP_PG_URL"])   # the wl_app role, never the owner
     assert_rls_enforced(conn)
@@ -17,7 +17,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-# Keep in step with migrations 0001/0003/0004 (a test enforces this).
+# Keep in step with migrations 0001/0003/0004/0006 (a test enforces this).
 RLS_TABLES = (
     "project",
     "agent_run",
@@ -31,6 +31,10 @@ RLS_TABLES = (
     "track_event",
     "measurement",
     "wafer_map",
+    "design",
+    "design_version",
+    "flow_run",
+    "approval",
 )
 
 _ROLE_SQL = "select rolsuper, rolbypassrls, current_user from pg_roles where rolname = current_user"
