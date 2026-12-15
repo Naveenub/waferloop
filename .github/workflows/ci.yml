@@ -21,6 +21,15 @@ jobs:
       - run: python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml --dry-run
       - run: python -m eval.spec_bench --suite eval/suites/p1_spec_to_rtl.yaml --dry-run
       - run: make fab-eval
+  web:
+    # Next.js UI (P7): typecheck, unit tests of the PKCE and viewport helpers, static export.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "22", cache: npm, cache-dependency-path: apps/web/package-lock.json}
+      - run: make web-build
+      - run: make web-test
   sandbox-smoke:
     # Real containers, runc only (docs/sandbox-policy.md). Uses the pinned base image: the probes
     # need only sh and coreutils. The gVisor pass is the `sandbox-gvisor` job; Kata stays manual (docs/runtime-escape-review.md).
