@@ -1,4 +1,4 @@
-"""FastAPI gateway (P7): status API, authenticated tenant endpoints, static web UI in apps/web.
+"""FastAPI gateway (P7): status API, authenticated tenant endpoints, web UI (Next.js static export of apps/web).
 
 Public: repo metadata only (PDKs, phase checklists), `/healthz`, `/metrics`, `/v1/auth/config`. `/v1/me` and everything 
 under `/v1/tenants/{tenant_id}/` need a Keycloak access token and pass `authz.authorize` (role, tenant, and OpenFGA for 
@@ -8,6 +8,8 @@ project resources); see apps/api/auth.py. A new endpoint that reads tenant data 
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import hmac
 import json
 import os
@@ -22,7 +24,8 @@ from typing import Annotated
 from authz import Principal
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel
 from rls_guard import assert_rls_enforced
@@ -30,11 +33,13 @@ from rls_guard import assert_rls_enforced
 from adapters.open.pdk import PDKS
 from apps.api.auth import OIDC_PATH, browser_origin, oidc_config, principal, require
 from apps.api.designs import router as designs_router
+from apps.api.viewers import router as viewers_router
+from apps.api.viewers import surfer_dir
 from tools.obs.metrics import API_LATENCY
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
-WEB = ROOT / "apps" / "web"
+WEB = ROOT / "apps" / "web" / "out"  # `make web-build` (next build, output: "export")
 _ITEM = re.compile(r"^\s*- \[([ xX])\] (.*)$")
 _PHASE = re.compile(r"^phase-(\d+)-checklist\.md$")
 
@@ -61,24 +66,56 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="waferloop", version="0.0.1", lifespan=_lifespan)
 app.include_router(designs_router)
+app.include_router(viewers_router)
+if (WEB / "_next").is_dir():
+    app.mount("/_next", StaticFiles(directory=WEB / "_next"), name="next-assets")
 
-# PT-11: headers on every response. The page has one inline script and style and renders API text with textContent only, 
-# so inline is allowed and nothing else is.
+# PT-11: headers on every response. The UI is a static Next.js export: its scripts load from this origin, and the few
+# inline ones Next emits are allowed by hash (`_inline_script_hashes`), so there is no 'unsafe-inline' for scripts. The UI
+# renders API text through React (escaped) and sets no inline styles, so style-src is 'self' only.
 _HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     "Cross-Origin-Opener-Policy": "same-origin",
 }
+SURFER_PREFIX = "/viewers/surfer"
+# Surfer is a third-party WASM app we serve unmodified from WL_SURFER_DIR. It needs wasm compilation and inline
+# bootstrap, so it gets its own, looser policy, but only on its own path. It may fetch only this origin and blob: URLs
+# (the UI hands it the waveform as a blob), and only this origin may frame it.
+_SURFER_CSP = (
+    "default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob:; base-uri 'none'; "
+    "form-action 'none'; frame-ancestors 'self'"
+)
+_INLINE_SCRIPT = re.compile(r"<script(?![^>]*\bsrc=)(?![^>]*type=\"application/json\")[^>]*>(.*?)</script>", re.S)
+_hash_cache: tuple[tuple[tuple[str, int], ...], str] | None = None
+
+
+def _inline_script_hashes() -> str:
+    """`'sha256-...'` sources for every inline script in the exported pages (cached until a file changes)."""
+    global _hash_cache  # noqa: PLW0603
+    files = sorted(WEB.rglob("*.html")) if WEB.is_dir() else []
+    sig = tuple((str(f), f.stat().st_mtime_ns) for f in files)
+    if _hash_cache is not None and _hash_cache[0] == sig:
+        return _hash_cache[1]
+    seen: set[str] = set()
+    for f in files:
+        for body in _INLINE_SCRIPT.findall(f.read_text(encoding="utf-8")):
+            seen.add("'sha256-" + base64.b64encode(hashlib.sha256(body.encode()).digest()).decode() + "'")
+    out = " ".join(sorted(seen))
+    _hash_cache = (sig, out)
+    return out
 
 
 def _csp() -> str:
-    # The UI signs in with the authorization-code flow + PKCE, so its script may POST to the realm's token endpoint: 
-    # that one origin (WL_OIDC_BROWSER_URL) is added to connect-src, nothing else.
+    # The UI signs in with the authorization-code flow + PKCE, so its script may POST to the realm's token endpoint:
+    # that one origin (WL_OIDC_BROWSER_URL) is added to connect-src, nothing else. blob: images are the layout tiles.
     origin = browser_origin()
     connect = f"'self' {origin}" if origin else "'self'"
+    scripts = " ".join(["'self'", _inline_script_hashes()]).strip()
     return (
-        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+        f"default-src 'none'; script-src {scripts}; style-src 'self'; img-src 'self' blob:; frame-src 'self'; "
         f"connect-src {connect}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     )
 
@@ -91,9 +128,10 @@ async def _secure(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
     response = await call_next(request)
+    surfer = request.url.path.startswith(SURFER_PREFIX + "/")
     for k, v in _HEADERS.items():
-        response.headers.setdefault(k, v)
-    response.headers.setdefault("Content-Security-Policy", _csp())
+        response.headers.setdefault(k, "SAMEORIGIN" if surfer and k == "X-Frame-Options" else v)
+    response.headers.setdefault("Content-Security-Policy", _SURFER_CSP if surfer else _csp())
     if request.url.path.startswith("/v1/"):
         response.headers.setdefault("Cache-Control", "no-store")
     return response
@@ -285,6 +323,21 @@ def tenant_audit(
     return list(out)
 
 
+_FALLBACK = (
+    "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>waferloop</title></head>"
+    "<body><h1>waferloop</h1><p>The web UI is not built. Run <code>make web-build</code> and restart the API.</p>"
+    "<p>The API is up: <a href=\"/docs\">/docs</a>.</p></body></html>"
+)
+
+
 @app.get("/", include_in_schema=False)
-def index() -> FileResponse:
-    return FileResponse(WEB / "index.html")
+def index() -> Response:
+    page = WEB / "index.html"
+    if page.is_file() and not page.is_symlink():
+        return FileResponse(page)
+    return HTMLResponse(_FALLBACK)
+
+
+_surfer = surfer_dir()
+if _surfer is not None:  # unpacked Surfer web build (`make surfer-fetch`), served unmodified
+    app.mount(SURFER_PREFIX, StaticFiles(directory=_surfer, html=True), name="surfer")
