@@ -12,7 +12,7 @@ IHP SG13G2), plus fab-operations copilots (SPC, FDC, yield, excursions).
 
 ## Architecture
 
-This is the target architecture from the blueprint. What exists today is under [Status](#status) and [Layout](#layout). Not built yet: the Next.js UI (`apps/web` is a static stopgap page), running the Keycloak/OpenFGA/OPA/Apicurio stack (manifests in `infra/k3s/identity.yaml` are validated offline but not yet seen running, and nothing is called by the API), the Planner and Reviewer agents, and Kafka, ClickHouse, Argo and Kueue in the dev cluster.
+This is the target architecture from the blueprint. What exists today is under [Status](#status) and [Layout](#layout). Not built yet: the Next.js UI (`apps/web` is a static stopgap page), running the Keycloak/OpenFGA/OPA/Apicurio stack (manifests in `infra/k3s/identity.yaml` are validated offline but not yet seen running, and nothing is called by the API), and Kafka, ClickHouse, Argo and Kueue in the dev cluster.
 
 ```
  +---------------------------------------------------------------------------------+
@@ -171,7 +171,7 @@ class FlowBackend(Protocol):
 
 | Agent | Output | Guardrail | Built in |
 |---|---|---|---|
-| Planner | Plan and sub-goals | Cannot run tools directly | not built |
+| Planner | Plan and sub-goals | Cannot run tools directly | `agents/planner` (no tools; picks verify gates and clamped bounds, `to_verify_plan` maps it to the graph's `VerifyPlan`) |
 | Spec | Structured spec (YAML): ports, protocols, PPA targets | Human sign-off on spec | `agents/spec` |
 | RTL | RTL plus lint-clean report | Must pass lint and elaborate before handoff | `agents/rtl`, `services/design/rtl_fix` |
 | Testbench | Tests, coverage report | Coverage and mutation score thresholds | `agents/testbench`, `services/verify/wl_verify/coverage.py` |
@@ -179,12 +179,12 @@ class FlowBackend(Protocol):
 | Flow-tuner | Best config and PPA table | Bounded sweep budget and cost cap | `agents/flow_tuner` |
 | Signoff-fixer | Patched config or ECO | Max N iterations, then escalate to human | `services/verify/wl_verify/signoff_fix.py` |
 | Analog assist | Netlist, sim corners, layout hints | Sim corners must pass before layout | `services/analog/analog_flow` (corner gate and deterministic layout hints, no LLM) |
-| Reviewer | Approve or reject with reasons | Cannot approve without green tool results | not built (`agents/policy.py` has an entry that allows no tools) |
+| Reviewer | Approve or reject with reasons | Cannot approve without green tool results | `agents/reviewer` (deterministic tool-evidence check first; an optional model can only add concerns, never approve; no tools) |
 | Fab-analyst | Ranked root-cause hypotheses with evidence | Read-only; cites queries and data | `agents/fab_agents`, `services/fab-analytics` |
 | Yield-copilot | Yield loss attribution | Reports uncertainty | `agents/fab_agents`, `services/fab-analytics` |
 | SOP-copilot | Answer with citations | Refuses if no source found | `agents/fab_agents`, `services/fab-analytics` |
 
-`agents/graphs/design_flow.py` sequences the spec, RTL, testbench and flow-tuner agents. The coverage, formal, signoff-fix and PPA-sweep loops live in `services/verify`; the design graph runs them as gates when given a `VerifyPlan` (opt-in; without one the graph is unchanged), and `eval/p2.py` still drives them directly for the P2 gates. The testbench coverage and mutation gates are opt-in (off by default).
+`agents/graphs/design_flow.py` sequences the spec, RTL, testbench and flow-tuner agents, and ends in the reviewer gate when given a `Reviewer` (opt-in; a rejection stops the run with `review_rejected`, an approval is still only a recommendation to the human release gate). The planner runs before the graph: `PlannerAgent.draft(spec)` then `to_verify_plan(...)`; nothing calls it automatically yet. The coverage, formal, signoff-fix and PPA-sweep loops live in `services/verify`; the design graph runs them as gates when given a `VerifyPlan` (opt-in; without one the graph is unchanged), and `eval/p2.py` still drives them directly for the P2 gates. The testbench coverage and mutation gates are opt-in (off by default).
 
 Memory: short-term in LangGraph state (checkpointed to Postgres); long-term per tenant in Qdrant. Never shared across tenants. Today only the SOP index follows this (one Qdrant collection per tenant); no code checkpoints graph state to Postgres yet.
 
