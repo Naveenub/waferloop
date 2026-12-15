@@ -119,6 +119,7 @@ def build_design_graph(
     reviewer: Reviewer | None = None,
     recorder: Any | None = None,  # PgStepSink-like: .step(node, update) after each node
     checkpointer: Any | None = None,  # LangGraph saver (agents.graphs.persist.pg_checkpointer)
+    stepwise: bool = False,  # pause after each node (Temporal: one per call)
 ) -> Any:
     auth = policy.authorize
     plan = verify
@@ -325,14 +326,18 @@ def build_design_graph(
     head = ["spec_gate", "rtl", "testbench", "synth_fix"]
     for src, nxt in (*zip(head, head[1:], strict=False), *zip(tail, [*tail[1:], END], strict=True)):
         g.add_conditional_edges(src, ok, {"stop": END, "next": nxt})
-    return g.compile(checkpointer=checkpointer)
+    return g.compile(
+        checkpointer=checkpointer, interrupt_after=[n for n, _ in nodes] if stepwise else None
+    )
 
 
-def run_design(graph: Any, init: DesignState, *, thread_id: str | None = None) -> DesignState:
+def run_design(
+    graph: Any, init: DesignState, *, thread_id: str | None = None, resume: bool = False
+) -> DesignState:
+    """`resume`: continue the checkpointed thread where it paused, not from `init`."""
     final: DesignState = init
     cfg = {"configurable": {"thread_id": thread_id}} if thread_id else None
-    for ev in graph.stream(
-        {"stages": [], "stop_reason": None, **init}, cfg, stream_mode="values"
-    ):
+    start = None if resume else {"stages": [], "stop_reason": None, **init}
+    for ev in graph.stream(start, cfg, stream_mode="values"):
         final = ev
     return final
