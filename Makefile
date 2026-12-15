@@ -198,10 +198,11 @@ db-migrate: require-dev-context
 audit-image:
 	docker build -f images/audit-ship.Dockerfile -t waferloop/audit-ship:0.0.1 .
 	k3d image import waferloop/audit-ship:0.0.1 -c waferloop-dev
-# apps/api imports data/authz.py and data/audit_events.py by bare module name (as pytest's pythonpath does).
-# Set WL_OIDC_ISSUER (and the WL_OPENFGA_* ids, WL_AUDIT_PATH) first: without WL_OIDC_ISSUER every tenant endpoint answers 503.
+# apps/api imports data/authz.py, data/audit_events.py and (fab routes) services/fab-analytics by bare module name (as
+# pytest's pythonpath does). Set WL_OIDC_ISSUER (and the WL_OPENFGA_* ids, WL_AUDIT_PATH) first: without WL_OIDC_ISSUER every
+# tenant endpoint answers 503. The fab routes also need WL_APP_PG_URL (excursions, charts) and WL_SOP_EMBEDDER (SOP copilot).
 api:
-	PYTHONPATH=.:data uvicorn apps.api.main:app --port 8000
+	PYTHONPATH=.:data:services/fab-analytics uvicorn apps.api.main:app --port 8000
 
 # Web UI (Next.js static export in apps/web/out, served by `make api`). Needs Node 22+.
 web-install:
