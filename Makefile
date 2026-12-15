@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: airgap-check airgap-release-check airgap-pin airgap-save airgap-build airgap-verify airgap-install sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api web-install web-build web-test surfer-fetch
+.PHONY: airgap-check airgap-release-check airgap-pin airgap-save airgap-build airgap-verify airgap-install sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api web-install web-build web-test surfer-fetch api-p95
 install:
 	pip install -e ".[all]"
 lint:
@@ -210,6 +210,10 @@ web-build: web-install
 	cd apps/web && npm run typecheck && npm run build
 web-test:
 	cd apps/web && npm test
+# API p95 vs the api_latency SLO in infra/slo/slos.yaml (client wall-clock + the /metrics histogram delta). Exit 0 met, 1 not met, 2 API down.
+# Usage: make api-p95 [API_URL=http://localhost:8000]; WL_API_TOKEN / WL_METRICS_TOKEN if the API needs them. Point it at k3d for the real number.
+api-p95:
+	python -m tools.obs.measure_api_p95 --base-url $(or $(API_URL),http://localhost:8000) $(ARGS)
 # Surfer waveform viewer: unpack a pinned web build, then start the API with WL_SURFER_DIR=$(pwd)/build/surfer.
 # Usage: make surfer-fetch SURFER_URL=<release zip> SURFER_SHA256=<its sha256>
 surfer-fetch:
