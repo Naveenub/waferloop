@@ -315,7 +315,7 @@ Fab plane: `make fab-demo`, `make fab-demo-hsms`, `make fab-eval`. The partner p
 LICENSE, THIRD_PARTY_NOTICES.md
 apps/api            FastAPI gateway: status, design and fab endpoints (`make api`); apps/web: static page, no build
 services/           design (Temporal wrapper, RTL fix loop, gateway client), verify (signoff fixer, coverage, formal, PPA 
-                    sweep), fab-ingest, fab-analytics, analog (corner gate, SRAM, layout hints); the RTL-to-GDS flow                           driver lives in `adapters/open/flow.py`
+                    sweep), fab-ingest, fab-analytics, analog (corner gate, SRAM, layout hints, gate-to-DRC/LVS signoff                         chain); the RTL-to-GDS flow driver lives in `adapters/open/flow.py`
 agents/             spec, rtl, testbench, flow_tuner, fab_agents, graphs (LangGraph), policy.py
 mcp/                MCP servers: eda, fab, knowledge (read-only cited retrieval)
 adapters/           FlowBackend and AnalogBackend contracts, manifest, open/ (backend, sandboxed runner, PDK table, 
@@ -327,8 +327,7 @@ infra/k3s           k3d/k3s dev cluster manifests (Postgres, SeaweedFS, Temporal
 images/             tool container Dockerfile, pinned tool versions, Magic smoke script
 docs/               ADR 001, phase checklists (P0-P7), baseline, threat model, sandbox policy, runtime escape review, 
                     legal/, standards/
-tools/              flows (per-block configs), baseline, analog (LDO, surrogate), fab_demo, fab_pilot, sandbox smoke, 
-                    licence gate
+tools/              flows (per-block configs), baseline, analog (LDO netlist, schematic and scripted layout; surrogate),                        fab_demo, fab_pilot, sandbox smoke, licence gate
 models/             LiteLLM gateway config, vLLM serving manifest (serving/, GPU node, not in the default dev cluster),                         Axolotl LoRA recipe (finetune/)
 ```
 
