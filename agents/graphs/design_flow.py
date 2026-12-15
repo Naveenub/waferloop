@@ -40,6 +40,7 @@ from rtl_fix.graph import Fixer, run_fix_loop
 
 from adapters.contract import FlowBackend
 from agents.flow_tuner.tuner import Proposer, TuneResult, tune
+from agents.graphs.persist import recorded
 from agents.policy import Policy
 from agents.reviewer.agent import Reviewer
 from agents.rtl.agent import RtlAgent
@@ -81,9 +82,9 @@ class DesignState(TypedDict, total=False):
 class VerifyPlan:
     """Which P2 verify loops the design graph runs, and their bounds. Every loop keeps its own caps.
 
-    Coverage runs only with a `coverage_writer`, formal only with `formal=True`, the PPA sweep only
-    with `ppa_axes`. The sweep's run cap defaults to the default `place_route` call cap of
-    `agents.policy`, so a default sweep cannot trip the policy cap mid-run.
+    Coverage runs only with a `coverage_writer`, formal only with `formal=True`, the PPA sweep only with `ppa_axes`. 
+    The sweep's run cap defaults to the default `place_route` call cap of `agents.policy`, so a default sweep 
+    cannot trip the policy cap mid-run.
     """
 
     coverage_writer: TbWriter | None = None
@@ -116,6 +117,8 @@ def build_design_graph(
     max_tune_runs: int = 6,
     verify: VerifyPlan | None = None,
     reviewer: Reviewer | None = None,
+    recorder: Any | None = None,  # PgStepSink-like: .step(node, update) after each node
+    checkpointer: Any | None = None,  # LangGraph saver (agents.graphs.persist.pg_checkpointer)
 ) -> Any:
     auth = policy.authorize
     plan = verify
@@ -317,16 +320,19 @@ def build_design_graph(
         nodes.append(("review", review))
         tail.append("review")
     for name, fn in nodes:
-        g.add_node(name, fn)
+        g.add_node(name, recorded(name, fn, recorder) if recorder else fn)
     g.add_conditional_edges(START, route, {"spec_gate": "spec_gate", "synth_fix": "synth_fix"})
     head = ["spec_gate", "rtl", "testbench", "synth_fix"]
     for src, nxt in (*zip(head, head[1:], strict=False), *zip(tail, [*tail[1:], END], strict=True)):
         g.add_conditional_edges(src, ok, {"stop": END, "next": nxt})
-    return g.compile()
+    return g.compile(checkpointer=checkpointer)
 
 
-def run_design(graph: Any, init: DesignState) -> DesignState:
+def run_design(graph: Any, init: DesignState, *, thread_id: str | None = None) -> DesignState:
     final: DesignState = init
-    for ev in graph.stream({"stages": [], "stop_reason": None, **init}, stream_mode="values"):
+    cfg = {"configurable": {"thread_id": thread_id}} if thread_id else None
+    for ev in graph.stream(
+        {"stages": [], "stop_reason": None, **init}, cfg, stream_mode="values"
+    ):
         final = ev
     return final
