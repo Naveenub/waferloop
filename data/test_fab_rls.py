@@ -1,8 +1,8 @@
 """Fab-plane row-level security (migration 0003).
 
-Static test always runs. The live test runs the real SQL against Postgres: set WL_PG_URL to a
-superuser URL (e.g. postgresql://postgres@localhost:5432/postgres), or leave it unset and the
-test starts a throwaway cluster if the Postgres 16 server binaries are installed.
+Static test always runs. The live test runs the real SQL against Postgres: set WL_PG_URL to a superuser URL (e.g. 
+postgresql://postgres@localhost:5432/postgres), or leave it unset and the test starts a throwaway cluster if the Postgres 
+16 server binaries are installed.
 """
 
 import importlib.util
@@ -30,6 +30,7 @@ def _load(name: str):
 
 M3 = _load("0003_fab_child_rls.py")
 M4 = _load("0004_force_rls_app_role.py")
+M6 = _load("0006_design_plane_rls.py")
 
 HERE_DATA = str(HERE)
 FAB_TABLES = ("equipment", "process_step", "lot", "wafer", "track_event", "measurement")
@@ -139,6 +140,8 @@ def pg():
         assert not sql(M3.policy_sql(t, fk, parent)).startswith("ERR")
     for stmt in M4.upgrade_sql():  # 0004: FORCE RLS + the non-owner wl_app role and its grants
         assert not sql(stmt).startswith("ERR"), stmt
+    for stmt in M6.upgrade_sql():  # 0006: design plane + approval
+        assert not sql(stmt).startswith("ERR"), stmt
     sql("alter role wl_app login")  # the deployment does this out of band
     sql.url = url
     yield sql
@@ -202,6 +205,50 @@ def test_no_tenant_set_fails_closed(pg):
     assert out.startswith("ERR")  # current_setting('app.tenant_id') unset -> error, not rows
 
 
+# ---------------------------------------------------------------- 0006: design plane + approval
+
+
+def test_0006_fk_columns_exist_in_schema():
+    for table, (fk, parent) in M6.CHILDREN.items():
+        m = re.search(rf"create table {table}\((.*?)\);", SQL, re.S)
+        assert m, table
+        assert re.search(rf"\b{fk} uuid references {parent}\b", m.group(1)), (table, fk, parent)
+        s = M6.policy_sql(table, fk, parent)
+        assert " using (" in s and " with check (" in s
+
+
+def test_design_plane_and_approval_are_tenant_isolated(pg):
+    ta, tb = _seed(pg)
+    ids = {}
+    for tid in (ta, tb):
+        proj, des, ver, run, agent, appr = (str(uuid.uuid4()) for _ in range(6))
+        ids[tid] = (proj, des, ver, run, agent, appr)
+        out = pg(
+            f"insert into project(id,tenant_id,name,pdk) values('{proj}','{tid}','p{proj}','x');"
+            f"insert into design(id,project_id) values('{des}','{proj}');"
+            f"insert into design_version(id,design_id) values('{ver}','{des}');"
+            f"insert into flow_run(id,design_version_id) values('{run}','{ver}');"
+            f"insert into agent_run(id,tenant_id) values('{agent}','{tid}');"
+            f"insert into approval(id,agent_run_id) values('{appr}','{agent}')"
+        )
+        assert not out.startswith("ERR"), out
+    for t in M6.CHILDREN:
+        assert pg(f"select count(*) from {t}", "wl_app", ta) == "1", t
+    # cross-tenant writes are refused at each level of the chain
+    b_proj, b_des, b_ver, _, b_agent, _ = ids[tb]
+    for q in (
+        f"insert into design(id,project_id) values(gen_random_uuid(),'{b_proj}')",
+        f"insert into design_version(id,design_id) values(gen_random_uuid(),'{b_des}')",
+        f"insert into flow_run(id,design_version_id) values(gen_random_uuid(),'{b_ver}')",
+        f"insert into approval(id,agent_run_id) values(gen_random_uuid(),'{b_agent}')",
+    ):
+        out = pg(q, "wl_app", ta)
+        assert out.startswith("ERR") and "row-level security" in out, q
+    # an orphan row (NULL parent) is invisible and cannot be created by the app role
+    assert pg("insert into approval(id) values(gen_random_uuid())", "wl_app", ta).startswith("ERR")
+    assert pg("select count(*) from approval", "wl_app").startswith("ERR")  # no tenant: closed
+
+
 # ---------------------------------------------------------------- 0004: owner bypass closed
 
 
@@ -212,9 +259,7 @@ def test_migration_covers_exactly_the_rls_tables_and_guard_agrees():
     import rls_guard
 
     assert set(M4.RLS_TABLES) == (set(M3.CHILDREN) | {"fab", "project", "agent_run"})
-    assert tuple(M4.RLS_TABLES) == rls_guard.RLS_TABLES or set(M4.RLS_TABLES) == set(
-        rls_guard.RLS_TABLES
-    )
+    assert set(rls_guard.RLS_TABLES) == set(M4.RLS_TABLES) | set(M6.CHILDREN)
     assert "password" not in " ".join(M4.upgrade_sql()).lower()  # no credential in a migration
 
 
