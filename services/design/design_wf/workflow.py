@@ -37,6 +37,7 @@ class BlockRequest:
     block: dict  # a suite block (eval/suites/*.yaml)
     pdk: str
     run_key: str  # idempotency key; also the work-dir name
+    tenant_id: str | None = None  # with WL_APP_PG_URL: log agent_step rows and checkpoint graph state
 
 
 def run_key(suite_sha256: str, block: str, pdk: str) -> str:
@@ -56,6 +57,11 @@ def _run_block(req: BlockRequest) -> dict:
     runner = default_runner()
     runner.work_root = Path(runner.work_root) / req.run_key
     runner.work_root.mkdir(parents=True, exist_ok=True)
+    close = None
+    if req.tenant_id and os.environ.get("WL_APP_PG_URL"):
+        from agents.graphs.persist import pg_persist
+
+        runner.persist, close = pg_persist(os.environ["WL_APP_PG_URL"], req.tenant_id)
     try:
         res = runner.run(req.block, req.pdk)
         # Completed runs only: an infra error is retried by Temporal and counted once it finishes.
@@ -63,6 +69,9 @@ def _run_block(req: BlockRequest) -> dict:
         return asdict(res)
     except (KeyError, ValueError) as e:  # malformed block or unknown pdk: retrying cannot help
         raise ApplicationError(f"bad request: {e}", non_retryable=True) from e
+    finally:
+        if close:
+            close()
 
 
 @activity.defn
