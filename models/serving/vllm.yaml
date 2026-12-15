@@ -1,0 +1,65 @@
+# vLLM server for wl-coder. Not in infra/k3s/kustomization.yaml: it needs a GPU node and the model weights on the PVC.
+# Apply: kubectl apply -k models/serving, then set VLLM_BASE_URL=http://vllm.wl-workflow.svc:8000/v1 in litellm-secrets.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: vllm-models, namespace: wl-workflow}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 100Gi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: vllm, namespace: wl-workflow}
+spec:
+  selector: {app: vllm}
+  ports:
+    - {name: http, port: 8000}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: vllm, namespace: wl-workflow}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}  # one GPU: the old pod must release it before the new one starts
+  selector:
+    matchLabels: {app: vllm}
+  template:
+    metadata:
+      labels: {app: vllm}
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.10.2  # ponytail: tag pin – pin by digest (and mirror it in infra/airgap/manifest.yaml) before GA
+          args:
+            - --model=/models/Qwen3-Coder-30B-A3B-Instruct
+            - --served-model-name=Qwen/Qwen3-Coder-30B-A3B-Instruct  # must match litellm_params.model after "openai/"
+            - --max-model-len=65536
+            - --enable-auto-tool-choice
+            - --tool-call-parser=qwen3_coder
+            - --port=8000
+            # Fine-tuned adapter (models/finetune): add --enable-lora --lora-modules wl-coder-ft=/models/adapters/wl-coder-ft
+          env:
+            - name: VLLM_API_KEY
+              valueFrom: {secretKeyRef: {name: litellm-secrets, key: VLLM_API_KEY}}
+            - {name: HF_HUB_OFFLINE, value: "1"}
+          ports: [{name: http, containerPort: 8000}]
+          readinessProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 10
+          startupProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 10
+            failureThreshold: 90  # up to 15 min to load weights
+          resources:
+            requests: {cpu: "4", memory: 32Gi}
+            limits: {memory: 64Gi, nvidia.com/gpu: 1}
+          volumeMounts:
+            - {name: models, mountPath: /models, readOnly: true}
+            - {name: shm, mountPath: /dev/shm}
+      volumes:
+        - name: models
+          persistentVolumeClaim: {claimName: vllm-models}
+        - name: shm
+          emptyDir: {medium: Memory, sizeLimit: 8Gi}
