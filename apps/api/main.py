@@ -12,6 +12,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import time
@@ -26,6 +27,9 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel
 from rls_guard import assert_rls_enforced
@@ -35,6 +39,7 @@ from apps.api.auth import OIDC_PATH, browser_origin, oidc_config, principal, req
 from apps.api.designs import router as designs_router
 from apps.api.viewers import router as viewers_router
 from apps.api.viewers import surfer_dir
+from apps.api.fab import router as fab_router
 from tools.obs.metrics import API_LATENCY
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -66,6 +71,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="waferloop", version="0.0.1", lifespan=_lifespan)
 app.include_router(designs_router)
+app.include_router(fab_router)
 app.include_router(viewers_router)
 if (WEB / "_next").is_dir():
     app.mount("/_next", StaticFiles(directory=WEB / "_next"), name="next-assets")
@@ -121,6 +127,16 @@ def _csp() -> str:
 
 
 METRICS_TOKEN_ENV = "WL_METRICS_TOKEN"
+
+
+@app.exception_handler(RequestValidationError)
+async def _invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # FastAPI's own 422 body, except that a NaN or Infinity in the request (Python's JSON parser
+    # accepts both) is not echoed back in `input`: it cannot be written as JSON, and the default
+    # handler turned such a request into a 500.
+    finite = {float: lambda v: v if math.isfinite(v) else None}
+    detail = jsonable_encoder(exc.errors(), custom_encoder=finite)
+    return JSONResponse(status_code=422, content={"detail": detail})
 
 
 @app.middleware("http")
