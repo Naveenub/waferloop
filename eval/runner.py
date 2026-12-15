@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import re
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from adapters.contract import FlowBackend
 from agents.graphs.design_flow import build_design_graph, run_design
@@ -50,7 +51,9 @@ class PipelineRunner:
         max_synth_attempts: int = 4,
         max_tune_runs: int = 6,
         meter: Meter | None = None,
+        persist: Callable[[str], tuple[Any, Any]] | None = None,  # run key -> (step sink, checkpointer)
     ) -> None:
+        self.persist = persist
         self.meter = meter
         self.backend = backend
         self.fixer = fixer or NullFixer()
@@ -89,10 +92,13 @@ class PipelineRunner:
         }
 
         policy = Policy(caps={"synthesize": self.max_synth, "place_route": self.max_tune})
+        key = f"{self.work_root.name}/{block['name']}-{pdk}"
+        rec, ckpt = self.persist(key) if self.persist else (None, None)
         graph = build_design_graph(
             self.backend, self.work_root / f"{block['name']}-{pdk}",
             synth_fixer=self.fixer, policy=policy, proposer=self.proposer,
             max_synth_attempts=self.max_synth, max_tune_runs=self.max_tune,
+            recorder=rec, checkpointer=ckpt,
         )  # fmt: skip
         synth_cfg: dict = {}
         if incs:
@@ -106,11 +112,15 @@ class PipelineRunner:
                 "mode": "source", "sources": sources, "top": block["top"], "pdk": pdk,
                 "clock_port": block.get("clock_port"),
                 "clock_period_ns": float(block["clock_period_ns"]), "synth_cfg": synth_cfg,
-            })  # fmt: skip
+            }, **({"thread_id": key} if ckpt else {}))  # fmt: skip
         except PermissionError as e:
             res.stop_reason = f"policy_denied: {e}"[:140]
+            if rec:
+                rec.finish("denied")
             return res
         res.stop_reason = final.get("stop_reason") or ""
+        if rec:
+            rec.finish("stopped" if res.stop_reason else "done")
         res.iterations = final.get("synth_attempts", 0)
         if tr := final.get("tune_result"):
             res.tune_runs = tr.runs
