@@ -329,7 +329,7 @@ docs/               ADR 001, phase checklists (P0-P7), baseline, threat model, s
                     legal/, standards/
 tools/              flows (per-block configs), baseline, analog (LDO, surrogate), fab_demo, fab_pilot, sandbox smoke, 
                     licence gate
-models/             LiteLLM gateway config (fine-tuning recipes and serving manifests are not written yet)
+models/             LiteLLM gateway config, vLLM serving manifest (serving/, GPU node, not in the default dev cluster),                         Axolotl LoRA recipe (finetune/)
 ```
 
 ## License
