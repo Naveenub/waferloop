@@ -22,6 +22,9 @@ class FakeRunner:
             name=block["name"], pdk=pdk, flow_ok=True, drc_clean=True, lvs_clean=True
         )
 
+    def step(self, block, pdk, *, first):  # one stage: the whole fake flow
+        return {"done": True, "lost": False, "cost_usd": 0.5, "result": self.run(block, pdk)}
+
 
 def _patch(monkeypatch, runner):
     import eval.cli_runner as cli
@@ -32,7 +35,8 @@ def _patch(monkeypatch, runner):
 def test_activity_returns_result_dict_and_keys_workdir_by_run_key(tmp_path, monkeypatch):
     r = FakeRunner(tmp_path)
     _patch(monkeypatch, r)
-    out = wf._run_block(wf.BlockRequest({"name": "alu"}, "sky130", "design-abc-alu-sky130"))
+    out = wf._run_stage(wf.BlockRequest({"name": "alu"}, "sky130", "design-abc-alu-sky130"), True)
+    out = out["result"]
     assert out["name"] == "alu" and out["flow_ok"] and out["pdk"] == "sky130"
     assert (tmp_path / "design-abc-alu-sky130").is_dir()
 
@@ -40,17 +44,17 @@ def test_activity_returns_result_dict_and_keys_workdir_by_run_key(tmp_path, monk
 def test_bad_run_key_and_bad_block_are_not_retried(tmp_path, monkeypatch):
     _patch(monkeypatch, FakeRunner(tmp_path, KeyError("name")))
     with pytest.raises(ApplicationError) as e:
-        wf._run_block(wf.BlockRequest({"name": "x"}, "sky130", "ok-key"))
+        wf._run_stage(wf.BlockRequest({"name": "x"}, "sky130", "ok-key"), True)
     assert e.value.non_retryable
     with pytest.raises(ApplicationError) as e:
-        wf._run_block(wf.BlockRequest({"name": "x"}, "sky130", "../escape"))
+        wf._run_stage(wf.BlockRequest({"name": "x"}, "sky130", "../escape"), True)
     assert e.value.non_retryable
 
 
 def test_infra_errors_propagate_so_temporal_retries(tmp_path, monkeypatch):
     _patch(monkeypatch, FakeRunner(tmp_path, OSError("docker down")))
     with pytest.raises(OSError):
-        wf._run_block(wf.BlockRequest({"name": "x"}, "sky130", "k"))
+        wf._run_stage(wf.BlockRequest({"name": "x"}, "sky130", "k"), True)
 
 
 def test_run_key_is_stable_and_pdk_specific():
@@ -62,7 +66,7 @@ def test_run_key_is_stable_and_pdk_specific():
 def test_workflow_end_to_end_with_temporal_test_server(tmp_path, monkeypatch):
     _patch(monkeypatch, FakeRunner(tmp_path))
     first, again = asyncio.run(_e2e())
-    assert first["name"] == "alu" and again == first
+    assert first["name"] == "alu" and first["cost_usd"] == 0.5 and again == first
 
 
 async def _e2e():
@@ -78,7 +82,7 @@ async def _e2e():
             env.client,
             task_queue=wf.TASK_QUEUE,
             workflows=[wf.DesignBlockWorkflow],
-            activities=[wf.run_block],
+            activities=[wf.run_stage],
         ):
             req = wf.BlockRequest({"name": "alu"}, "sky130", "k1")
             first = await wf.submit(env.client, req)
@@ -95,7 +99,7 @@ def test_flow_runs_counted_per_pdk_and_status(tmp_path, monkeypatch):
 
     ok0, bad0 = n("sky130", "success"), n("gf180", "failure")
     _patch(monkeypatch, FakeRunner(tmp_path))
-    wf._run_block(wf.BlockRequest({"name": "alu"}, "sky130", "k1"))
+    wf._run_stage(wf.BlockRequest({"name": "alu"}, "sky130", "k1"), True)
     assert n("sky130", "success") == ok0 + 1
 
     class Failing(FakeRunner):
@@ -103,5 +107,39 @@ def test_flow_runs_counted_per_pdk_and_status(tmp_path, monkeypatch):
             return BlockResult(name=block["name"], pdk=pdk, flow_ok=False)
 
     _patch(monkeypatch, Failing(tmp_path))
-    wf._run_block(wf.BlockRequest({"name": "alu"}, "gf180", "k2"))
+    wf._run_stage(wf.BlockRequest({"name": "alu"}, "gf180", "k2"), True)
     assert n("gf180", "failure") == bad0 + 1
+
+
+def test_workflow_runs_one_activity_per_stage_and_restarts_when_a_checkpoint_is_lost(tmp_path):
+    calls, script = [], iter(
+        [
+            {"done": False, "lost": False, "cost_usd": 0.1, "result": None},
+            {"done": False, "lost": True, "cost_usd": 0.0, "result": None},  # worker restarted
+            {"done": False, "lost": False, "cost_usd": 0.2, "result": None},
+            {"done": True, "lost": False, "cost_usd": 0.3, "result": {"name": "alu"}},
+        ]
+    )
+    out = asyncio.run(_staged(calls, script))
+    assert [c for c in calls] == [True, False, True, False]  # `first` flag per activity call
+    assert out == {"name": "alu", "cost_usd": pytest.approx(0.6)}
+
+
+async def _staged(calls, script):
+    from temporalio import activity
+    from temporalio.testing import WorkflowEnvironment
+    from temporalio.worker import Worker
+
+    @activity.defn(name="run_stage")
+    async def fake(req: wf.BlockRequest, first: bool) -> dict:
+        calls.append(first)
+        return next(script)
+
+    try:
+        env = await WorkflowEnvironment.start_time_skipping()
+    except Exception as e:
+        pytest.skip(f"temporal test server unavailable: {e}")
+    async with env, Worker(
+        env.client, task_queue=wf.TASK_QUEUE, workflows=[wf.DesignBlockWorkflow], activities=[fake]
+    ):
+        return await wf.submit(env.client, wf.BlockRequest({"name": "alu"}, "sky130", "k3"))
