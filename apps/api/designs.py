@@ -49,7 +49,8 @@ ProjectId = Annotated[str, PathParam(pattern=_ID)]
 RunId = Annotated[str, PathParam(pattern=_RUN)]
 Gate = Annotated[str, PathParam(pattern=r"^(spec|release)$")]
 
-ARTIFACT_SUFFIXES = frozenset({".gds", ".odb", ".json", ".rpt"})
+# .vcd/.fst/.ghw are waveforms for the Surfer viewer
+ARTIFACT_SUFFIXES = frozenset({".gds", ".odb", ".json", ".rpt", ".vcd", ".fst", ".ghw"})
 MAX_ARTIFACTS = 200
 TERMINAL = {"COMPLETED", "FAILED", "CANCELED", "TERMINATED", "TIMED_OUT"}
 AUDIT_PATH_ENV = "WL_AUDIT_PATH"
@@ -228,6 +229,24 @@ def _root(run_id: str) -> Path:
     return Path(os.environ.get("WAFERLOOP_WORK_ROOT", "work/flow")).resolve() / run_id
 
 
+def resolve_artifact(run_id: str, artifact_path: str, suffixes: frozenset[str] = ARTIFACT_SUFFIXES) -> Path:
+    """The file of `artifact_path` under the run's work directory, or 404. Allow-listed by suffix, never through a symlink."""
+    p = _root(run_id) / artifact_path
+    try:
+        inside = p.resolve() == p  # root is already resolved: a symlink anywhere in the path breaks equality
+    except OSError:
+        inside = False
+    if (
+        ".." in artifact_path.split("/")
+        or not inside
+        or p.suffix not in suffixes
+        or p.is_symlink()
+        or not p.is_file()
+    ):
+        raise HTTPException(status_code=404, detail="no such artifact")
+    return p
+
+
 @router.get(_BASE + "/{run_id}/artifacts")
 async def design_artifacts(
     tenant_id: TenantId,
@@ -262,20 +281,7 @@ async def design_artifact(
     client: Annotated[Any, Depends(temporal_client)],
 ) -> FileResponse:
     await _owned_handle(client, tenant_id, project_id, run_id)
-    root = _root(run_id)
-    p = root / artifact_path
-    try:
-        inside = p.resolve() == p  # root is already resolved: a symlink anywhere in the path breaks equality
-    except OSError:
-        inside = False
-    if (
-        ".." in artifact_path.split("/")
-        or not inside
-        or p.suffix not in ARTIFACT_SUFFIXES
-        or p.is_symlink()
-        or not p.is_file()
-    ):
-        raise HTTPException(status_code=404, detail="no such artifact")
+    p = resolve_artifact(run_id, artifact_path)
     return FileResponse(p, media_type="application/octet-stream", filename=p.name)
 
 
