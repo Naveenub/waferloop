@@ -164,6 +164,7 @@ tenant-prove: require-dev-context
 	python -m tools.tenancy.live prove $(A) $(B)
 infra-validate:
 	$(KUSTOMIZE) infra/k3s | kubeconform -strict -summary -kubernetes-version 1.30.0
+	$(KUSTOMIZE) models/serving | kubeconform -strict -summary -kubernetes-version 1.30.0
 # Production DR overlay (CloudNativePG + off-site S3 copy). kubeconform has no CNPG schemas, so those CRs are skipped.
 dr-validate:
 	$(KUSTOMIZE) infra/dr | kubeconform -strict -ignore-missing-schemas -summary -kubernetes-version 1.30.0
