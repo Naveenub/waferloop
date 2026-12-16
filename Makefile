@@ -126,9 +126,12 @@ eval-p1: image
 	@# exit 1 = ran to completion but missed the gate (report written, still recorded); anything else is a real failure
 	env -u WL_GATEWAY_URL python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --out eval_p1_nollm.json || [ $$? -eq 1 ]
 	@# the LLM arm needs the gateway; without it only the no-LLM arm is recorded and the other reads "not run"
-	@if [ -n "$$WL_GATEWAY_URL" ]; then \
-		python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --out eval_p1_llm.json || [ $$? -eq 1 ] || exit $$?; \
-	else echo "WL_GATEWAY_URL not set: skipping the with-LLM arm" >&2; fi
+	@# keep the harness's own exit code: in `a || [ $$? -eq 1 ] || exit $$?` the `exit` sees the test's status (1), so a
+	@# real failure (2) was reported as a gate miss
+		@if [ -n "$$WL_GATEWAY_URL" ]; then \
+		python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --out eval_p1_llm.json; rc=$$?; \
+		[ $$rc -eq 0 ] || [ $$rc -eq 1 ] || exit $$rc; \
+	else echo "WL_GATEWAY_URL not set: skipping the with-LLM arm; the P1 exit criterion stays unmeasured for it" >&2; fi
 	python -m eval.p1_baseline --no-llm eval_p1_nollm.json $$(test -f eval_p1_llm.json && echo --llm eval_p1_llm.json)
 # Elaborates ibex UNEDITED with the image's yosys-slang plugin; exit 0 = the p1 suite's `source_edits` entry can be dropped.
 ibex-slang-check: image
