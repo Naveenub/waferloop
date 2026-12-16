@@ -1,7 +1,7 @@
 """Per-PDK constants for OpenBackend (blueprint section 2: SKY130, GF180MCU, IHP SG13G2).
 
-Everything the Yosys script and the LibreLane invocation need that differs between PDKs lives here,
-so backend.py has no PDK literals. `PDK_ROOT` is where the tool image bakes the open_pdks installs.
+Everything the Yosys script and the LibreLane invocation need that differs between PDKs lives here, so backend.py has no 
+PDK literals. `PDK_ROOT` is where the tool image bakes the open_pdks installs.
 
 Sources, checked 2026-11-28 against the versions LibreLane 3.0.17 pins (`pdk_hashes.yaml`):
 - sky130, gf180: open_pdks `<pdk>/openlane/<std cell lib>/config.tcl` at the pinned hash
@@ -38,15 +38,16 @@ class Pdk:
     tiehi: str  # "<cell> <pin>" as taken by Yosys hilomap
     tielo: str
     buf: str  # "<cell> <in> <out>" as taken by Yosys insbuf
-    # StageResult metric keys that must be present AND zero for the GDS to count as DRC-clean /
-    # LVS-clean. Absent means "not checked", which is never clean.
+    # StageResult metric keys that must be present AND zero for the GDS to count as DRC-clean / LVS-clean. Absent means 
+    # "not checked", which is never clean.
     drc_metrics: tuple[str, ...]
     lvs_metrics: tuple[str, ...] = ("lvs_error_count",)
     # Dont-use cells LibreLane drops from the liberty (SYNTH_/PNR_EXCLUDED_CELL_FILE).
     excluded_cells: tuple[str, ...] = ()
-    # File under adapters/open/latch_maps/ mapping $_DLATCH_* to the PDK's latch cells (LibreLane's
-    # SYNTH_LATCH_MAP). None: the PDK has no map we could verify, so latches stay unmapped and the
-    # run fails loudly in synthesis (see `synthesize`) instead of reaching P&R.
+    # File under adapters/open/latch_maps/ mapping $_DLATCH_* to the PDK's latch cells (LibreLane's SYNTH_LATCH_MAP). None:
+    # the PDK has no map we could verify, so latches stay unmapped and the # run fails loudly in synthesis (see 
+    # `synthesize`) instead of reaching P&R. gf180's is ours (open_pdks ships none), written from the cell library; see 
+    # the header of latch_maps/gf180.v.
     latch_map: str | None = None
     default_core_util: int = 40
     default_density_pct: int = 50
@@ -76,6 +77,7 @@ PDKS: dict[str, Pdk] = {
         buf="gf180mcu_fd_sc_mcu7t5v0__buf_1 I Z",
         drc_metrics=("drc_count", "klayout_drc_count"),
         excluded_cells=GF180_EXCLUDED_CELLS,
+        latch_map="gf180.v",
         default_core_util=35,
         default_density_pct=45,
     ),
