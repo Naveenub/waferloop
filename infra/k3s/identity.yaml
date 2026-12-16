@@ -240,6 +240,7 @@ spec:
             requests: {cpu: 50m, memory: 64Mi}
             limits: {memory: 256Mi}
           volumeMounts:
+            - {name: policy, mountPath: /policy}
             - {name: policy-eda, mountPath: /policy-eda}
       volumes:
         - name: policy
