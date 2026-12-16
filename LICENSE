@@ -32,7 +32,8 @@ this repository, and every copy or derivative of any of them.
 3. THIRD-PARTY COMPONENTS. The Software interoperates with third-party open-source tools and libraries (for example 
    Yosys, OpenROAD, OpenSTA, Magic, KLayout, Netgen, Verilator, secsgem and others). Those components are licensed by
    their respective authors under their own terms and are not covered by this license. Nothing here restricts your 
-   rights under those licenses. See the project SBOM for the component list. THIRD_PARTY_NOTICES.md lists the components        that the repository names, with their licenses. The same applies to process design kits, benchmark sources, datasets 
+   rights under those licenses. See the project SBOM for the component list. THIRD_PARTY_NOTICES.md lists the components
+   that the repository names, with their licenses. The same applies to process design kits, benchmark sources, datasets 
    and machine-learning models that the Software downloads, fetches or refers to: they stay under their own licenses 
    and acceptable-use terms, which you must read and follow.
 
