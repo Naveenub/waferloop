@@ -37,7 +37,8 @@ flow-tuner. Exit: 20 benchmark blocks, >= 70% reach DRC/LVS-clean GDS with no hu
       `ciel enable` default libraries include the three std cell libs)
       The build now enforces this: `images/check_pdk_liberty.py` runs as a layer after `ciel enable` and fails `make image`
       unless the list equals the `pdk.py` liberty paths (checked offline against the Dockerfile `ls` by
-      `adapters/open/test_pdk_liberty_check.py`). Tick this box when `make image` has passed
+      `adapters/open/test_pdk_liberty_check.py`). `make image-verify` repeats the check on the built image. Tick this box
+      when `make image` and `make image-verify` have passed
 - [x] Yosys version inside LibreLane 3.0.17's closure: 0.62 (flake.nix pins nix-eda 6.11.0, whose yosys.nix defaults to the
       v0.62 release; no override). Read from upstream sources, image not built; `make image` now fails if `yosys -V`
       differs (`YOSYS_VERSION` in `tools.lock.env`)
@@ -50,8 +51,8 @@ flow-tuner. Exit: 20 benchmark blocks, >= 70% reach DRC/LVS-clean GDS with no hu
       446240c). The 0.62 pass above used a different yosys-slang rev and does not carry over to 446240c. If it passes
       unedited there, drop the `source_edits` entry from `p1_rtl_to_gds.yaml`
       Run `make ibex-slang-check` (`tools/flows/ibex_slang_check.py`: pinned ibex, no `source_edits`, in the built image,
-      `check -assert`). Exit 0 and the printed plugin is rev 446240c: drop the entry (and the note in
-      `tools/flows/ibex/config.yaml`). Exit 1: keep it. Not run: needs the image
+      `check -assert`). Exit 0 (it only passes when the output names rev 446240c): drop the entry (and the note in
+      `tools/flows/ibex/config.yaml`). Exit 1 or 2 (rev not confirmed): keep it. Not run: needs the image
 - [ ] Synthesis and P&R of every block on every PDK; `make eval-p1` (needs Docker, the built image and `WL_GATEWAY_URL` for       the second pass; it runs `eval.harness` once without and once with an LLM, then `eval.p1_baseline` writes the per-PDK       rates into `docs/baseline.md`; the recorder rejects a report whose `llm` flag does not match its arm). Not run yet:         needs the image build first
 - [x] Dont-use cells: LibreLane excludes some cells per PDK (`SYNTH_EXCLUDED_CELL_FILE`, `PNR_EXCLUDED_CELL_FILE`);
       P&R already applies them, but the backend's Yosys script mapped against the full liberty. `pdk.py` now carries each
