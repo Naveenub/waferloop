@@ -80,8 +80,20 @@ Only a PASS on `runsc`, `kata` or `kata-runtime` counts; `runc` rows are informa
 
 ## Sign-off
 
-The reviewer writes this line themselves after reading the PASS row and findings 6-9 (say for each whether it is
-resolved or accepted risk, with the reviewer's name). `make sandbox-signoff-check` fails until it and a strong-runtime
-PASS row both exist.
+The reviewer is a person other than whoever recorded the run. They read the PASS row and findings 6-9, then write
+the lines below themselves, replacing `PENDING`. Nobody else edits them (not CI, not the recorder, not an assistant).
+`make sandbox-signoff-check` fails until all five lines are filled in and a strong-runtime PASS row exists that the
+reviewer did not record and that is not newer than the sign-off date.
+
+Line formats (the gate parses these):
+
+- `Finding N: resolved - <how, with a commit or doc link>`
+- `Finding N: accepted by <name> - <why the risk is acceptable and until when>`
+- `Sandbox sign-off: APPROVED by <name> on <YYYY-MM-DD>`
+
+Finding 6: PENDING
+Finding 7: PENDING
+Finding 8: PENDING
+Finding 9: PENDING
 
 Sandbox sign-off: PENDING
