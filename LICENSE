@@ -4,7 +4,10 @@ Copyright (c) 2026 Naveen Badiger. All rights reserved.
 
 This software and associated documentation files (the "Software") are the confidential and proprietary property of Naveen Badiger ("Owner").
 
-In this license, "Written Agreement" means a license, evaluation, pilot or services agreement that the Owner has signed (or confirmed in writing) and that names you or your organization. "Software" includes the source code, the documentation, the tests, the configuration and infrastructure manifests, the benchmark suites and the data files in this repository, and every copy or derivative of any of them.
+In this license, "Written Agreement" means a license, evaluation, pilot or services agreement that the Owner has signed 
+(or confirmed in writing) and that names you or your organization. "Software" includes the source code, the 
+documentation, the tests, the configuration and infrastructure manifests, the benchmark suites and the data files in 
+this repository, and every copy or derivative of any of them.
 
 1. NO LICENSE GRANTED. No right or license to use, copy, modify, merge, publish, distribute, sublicense, sell, host, or         create derivative works of the Software is granted except under a separate written agreement signed by the Owner. Having     access to the Software, for example because it was shared with you, because you can read a repository that holds it, or
    because you received an archive, a container image or a bundle that contains it, does not grant any license and does not     imply one.
