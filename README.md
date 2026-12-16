@@ -165,7 +165,7 @@ and the production OpenBao overlay. Not built: Kafka, ClickHouse, Loki, Tempo, A
                                           (GDS, reports, tool SBOM, run manifest)
 ```
 
-+The target is one Temporal activity per step, with retries, timeouts and idempotency keys. Today
+The target is one Temporal activity per step, with retries, timeouts and idempotency keys. Today
 `services/design/design_wf` runs one workflow per (block, PDK) with one heartbeating activity per node of the design graph
 (`agents/graphs/design_flow.py`); the workflow id is the idempotency key. Graph state lives in the LangGraph checkpointer:
 when the request carries a `tenant_id` and `WL_APP_PG_URL` is set, the worker checkpoints to Postgres and writes one
