@@ -1,12 +1,12 @@
 """End-to-end flow driver: RTL -> synthesize -> place_route, through any FlowBackend.
 
-By hand:  python -m adapters.open.flow --rtl a.v b.v --top top --clock-port clk --clock-period 10
-Stops at the first stage that is not "ok"; the failing StageResult is returned so a caller (an
-agent loop or a human) sees the structured violations. Writes a manifest next to the results.
+By hand:  python -m adapters.open.flow --rtl a.v b.v --top top --clock-port clk --clock-period 10 Stops at the first stage 
+that is not "ok"; the failing StageResult is returned so a caller (an agent loop or a human) sees the structured violations.
+Writes a manifest next to the results.
 
-Reproducibility: the manifest pins the tool image (tag, image ID, the tool versions it reports) and
-the record carries the output digests (netlist, GDS with its date fields masked, metrics).
-`--repeat N` runs the flow N times and exits 1 unless every run's manifest and outputs match.
+Reproducibility: the manifest pins the tool image (tag, image ID, the tool versions it reports) and the record carries the
+output digests (netlist, GDS with its date fields masked, metrics). `--repeat N` runs the flow N times and exits 1 unless 
+every run's manifest and outputs match.
 """
 
 from __future__ import annotations
@@ -97,11 +97,20 @@ def differing(a: dict, b: dict) -> list[str]:
     )
 
 
+def describe_diff(runs: list[dict[str, Any]], keys: list[str]) -> list[str]:
+    """One line per differing key with each run's value, so a failed repro can be diagnosed."""
+    lines = []
+    for k in keys:
+        vals = [r["manifest"] if k == "manifest" else r["outputs"].get(k) for r in runs]
+        lines.append(f"  {k}: " + " | ".join(_canon(v) for v in vals))
+    return lines
+
+
 def image_info(backend: Any) -> dict[str, Any]:
     """What actually ran: the image tag and ID plus the tool versions the image reports.
 
-    The versions are read inside the same sandbox every stage uses, so they describe the tools the
-    flow will execute, not whatever the host has. Raises RuntimeError when they cannot be read.
+    The versions are read inside the same sandbox every stage uses, so they describe the tools the flow will execute, 
+    not whatever the host has. Raises RuntimeError when they cannot be read.
     """
     job = backend._job("probe")
     out = backend.runner.run(["cat", "/opt/tool-versions.txt"], job, 60, "tool-versions.log")
@@ -194,6 +203,8 @@ def main(argv: list[str] | None = None) -> int:
             for viol in v["violations"][:5]:
                 print(f"       {viol['kind']}: {viol.get('message', '')}")
     out = {**runs[0], "image_tool_versions": tool_info["tool_versions"]}
+    # Every run's manifest and output digests, so a mismatch can be read from the record alone.
+    out["run_records"] = [{"manifest": r["manifest"], "outputs": r["outputs"]} for r in runs]
     ok = all(r["ok"] for r in runs)
     if a.repeat > 1:
         diff = sorted({d for r in runs[1:] for d in differing(runs[0], r)})
@@ -201,6 +212,8 @@ def main(argv: list[str] | None = None) -> int:
                         "differing": diff}  # fmt: skip
         ok = out["repro"]["identical"]
         print("reproducible: yes" if ok else f"NOT reproducible: {diff or 'a run failed'}")
+        if diff:
+            print("\n".join(describe_diff(runs, diff)))
     out["ok"] = ok
     Path(a.out).write_text(json.dumps(out, indent=2))
     print(f"wrote {a.out}")
