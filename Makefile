@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: airgap-check airgap-release-check airgap-pin airgap-save airgap-build airgap-verify airgap-install sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api web-install web-build web-test surfer-fetch api-p95
+.PHONY: image-verify airgap-check airgap-release-check airgap-pin airgap-save airgap-build airgap-verify airgap-install sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api web-install web-build web-test surfer-fetch api-p95
 install:
 	pip install -e ".[all]"
 lint:
@@ -133,6 +133,10 @@ eval-p1: image
 		[ $$rc -eq 0 ] || [ $$rc -eq 1 ] || exit $$rc; \
 	else echo "WL_GATEWAY_URL not set: skipping the with-LLM arm; the P1 exit criterion stays unmeasured for it" >&2; fi
 	python -m eval.p1_baseline --no-llm eval_p1_nollm.json $$(test -f eval_p1_llm.json && echo --llm eval_p1_llm.json)
+# Re-checks the BUILT image (not just the build layer): /opt/pdk-liberty.txt equals the pdk.py liberty paths and each is a file.
+image-verify:
+	docker run --rm --user 10001:10001 --read-only --network=none --cap-drop=ALL --security-opt no-new-privileges --ipc=none --pull=never \
+		--entrypoint /usr/bin/python3 -w /opt/wl-check $(IMAGE_TAG) check_pdk_liberty.py /opt/pdk-liberty.txt
 # Elaborates ibex UNEDITED with the image's yosys-slang plugin; exit 0 = the p1 suite's `source_edits` entry can be dropped.
 ibex-slang-check: image
 	python -m tools.flows.ibex_slang_check
