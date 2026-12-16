@@ -14,8 +14,6 @@ with copyleft or unusual terms, because those decide how waferloop may be built,
 ## Components with copyleft or special terms
 
 ### secsgem
-
-## secsgem
 - Purpose: SECS/GEM and HSMS protocol stack used by `services/fab-ingest/fab_ingest/hsms.py`
 - Project: https://github.com/bparzella/secsgem
 - Licence: GNU Lesser General Public License v2.1 or later (LGPL-2.1+)
