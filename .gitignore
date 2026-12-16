@@ -19,3 +19,5 @@ apps/web/.next/
 apps/web/out/
 apps/web/next-env.d.ts
 apps/web/*.tsbuildinfo
+flow_repro.json
+flow_result.json
