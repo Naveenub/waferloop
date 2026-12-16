@@ -72,6 +72,11 @@ def test_opa_serves_the_package_the_fab_server_queries():
     c = _deploy("opa")["spec"]["template"]["spec"]["containers"][0]
     assert {"/policy/fab.rego", "/policy/data.json"} <= set(c["args"])
     assert "--server" in c["args"] and c["ports"][0]["containerPort"] == 8181
+    # Every policy file in args must sit under a mounted volume, or OPA exits at start and the
+    # identity rollout in `make infra-apply` never completes.
+    spec = _deploy("opa")["spec"]["template"]["spec"]
+    assert {"name": "policy", "mountPath": "/policy"} in c["volumeMounts"]
+    assert {"name": "policy", "configMap": {"name": "opa-policy"}} in spec["volumes"]
     kust = yaml.safe_load((ROOT / "mcp/fab/kustomization.yaml").read_text())
     files = kust["configMapGenerator"][0]["files"]
     assert files == ["policy/fab.rego", "policy/data.json"]  # not fab_test.rego
