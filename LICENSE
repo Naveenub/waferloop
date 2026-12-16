@@ -10,9 +10,10 @@ documentation, the tests, the configuration and infrastructure manifests, the be
 this repository, and every copy or derivative of any of them.
 
 1. NO LICENSE GRANTED. No right or license to use, copy, modify, merge, publish, distribute, sublicense, sell, host, 
-   or create derivative works of the Software is granted except under a separate written agreement signed by the Owner.         Having access to the Software, for example because it was shared with you, because you can read a repository that 
-   holds it, or because you received an archive, a container image or a bundle that contains it, does not grant any 
-   license and does not imply one.
+   or create derivative works of the Software is granted except under a separate written agreement signed by the 
+   Owner. Having access to the Software, for example because it was shared with you, because you can read a repository 
+   that holds it, or because you received an archive, a container image or a bundle that contains it, does not grant 
+   any license and does not imply one.
 
 2. RESTRICTIONS. Without the Owner's prior written permission you may not:
    (a) copy or redistribute the Software, in whole or in part, in source or binary form;
