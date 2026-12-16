@@ -89,6 +89,8 @@ flow-run:
 # Bare `make flow-repro` uses the bundled tools/flows/repro/repro_counter.v. Runs the flow RUNS times (default 2) in the sandbox; exits non-zero unless manifest, netlist, GDS digest and metrics all match.
 flow-repro: RTL ?= tools/flows/repro/repro_counter.v
 flow-repro: TOP ?= repro_counter
+# Needs the pinned tool image (the sandbox runs with --pull=never); `image` is a cached no-op once built.
+flow-repro: image
 flow-repro:
 	python -m adapters.open.flow --rtl $(RTL) --top $(TOP) --clock-port $(or $(CLOCK),clk) --clock-period $(or $(PERIOD),10) --repeat $(or $(RUNS),2) --out flow_repro.json
 flow-all: image
