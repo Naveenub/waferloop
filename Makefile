@@ -115,12 +115,19 @@ baseline: image
 	bash tools/baseline/run_baseline.sh
 eval-spec: image
 	PYTHONPATH=.:services/design:mcp/eda python -m eval.spec_bench --suite eval/suites/p1_spec_to_rtl.yaml $(ARGS)
+# 300 runs. Own report file (the harness default eval_report.json belongs to the smoke suite). Exit 1 = ran, gate missed
+# (report still written); 2 = infrastructure failure, so make fails. The report's `llm` flag says whether
+# WL_GATEWAY_URL was set for the run.
 eval-100: image
-	python -m eval.harness --suite eval/suites/rtl_to_gds_100.yaml $(ARGS)
+	python -m eval.harness --suite eval/suites/rtl_to_gds_100.yaml --out eval_100.json $(ARGS) || [ $$? -eq 1 ]
 # VerilogEval and RTLLM: needs WL_GATEWAY_URL, or ARGS=--golden to score the datasets' own reference RTL.
+# Both suites always run: a gate miss (exit 1) on the first no longer skips the second. Exit is the worse of the two
+# (2 = infrastructure failure beats 1 = gate missed).
 eval-hdl: image
-	PYTHONPATH=.:services/design python -m eval.hdl_bench --suite eval/suites/verilogeval.yaml --out eval_report_verilogeval.json $(ARGS)
-	PYTHONPATH=.:services/design python -m eval.hdl_bench --suite eval/suites/rtllm.yaml --out eval_report_rtllm.json $(ARGS)
+	@rc=0; for s in verilogeval rtllm; do \
+		PYTHONPATH=.:services/design python -m eval.hdl_bench --suite eval/suites/$$s.yaml --out eval_report_$$s.json $(ARGS); \
+		r=$$?; [ $$r -le $$rc ] || rc=$$r; \
+	done; exit $$rc
 eval-p1: image
 	@rm -f eval_p1_nollm.json eval_p1_llm.json
 	@# exit 1 = ran to completion but missed the gate (report written, still recorded); anything else is a real failure
