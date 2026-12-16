@@ -3,11 +3,11 @@
     python tools/sandbox/record.py --runtime runsc --image ubuntu:24.04  # run smoke, write row
     python tools/sandbox/record.py --check                              # gate: PASS row + sign-off
 
-`make sandbox-record RUNTIME=runsc` / `make sandbox-signoff-check`. The row is generated from the
-host (kernel, Docker, runtime version, image ID), never typed by hand. The sign-off line is
-human-only: `Sandbox sign-off: APPROVED by <name> on <date>` (state findings 6-9 as resolved or
-accepted next to it). `--check` exits 1 until a strong-runtime (runsc/kata/kata-runtime) row reads
-PASS and that line exists.
+`make sandbox-record RUNTIME=runsc` / `make sandbox-signoff-check`. The row is generated from the host (kernel, Docker, 
+runtime version, image ID), never typed by hand. The sign-off line is human-only: `Sandbox sign-off: APPROVED by <name> 
+on <date>`, plus one line per open finding: `Finding 6: resolved - <how>` or `Finding 6: accepted by <name> - <why>` 
+(6 to 9). `--check` exits 1 until a strong-runtime (runsc/kata/kata-runtime) row reads PASS, was not recorded by the 
+reviewer, is not newer than the sign-off date, and all of those lines exist.
 """
 
 from __future__ import annotations
@@ -26,7 +26,16 @@ DOC = ROOT / "docs/runtime-escape-review.md"
 STRONG = ("runsc", "kata", "kata-runtime")
 RUNTIMES = (*STRONG, "runc")
 HEADING = "## Smoke record"
-SIGNED_RE = re.compile(r"^Sandbox sign-off: APPROVED by .+ on \d{4}-\d{2}-\d{2}\b.*$", re.M)
+SIGNED_RE = re.compile(
+    r"^Sandbox sign-off: APPROVED by (?P<name>.+?) on (?P<date>\d{4}-\d{2}-\d{2})\b.*$", re.M
+)
+OPEN_FINDINGS = (6, 7, 8, 9)  # docs/runtime-escape-review.md: the reviewer must dispose of each
+
+
+def _finding_re(n: int) -> re.Pattern[str]:
+    return re.compile(rf"^Finding {n}: (?:resolved|accepted by \S.*?) +[-\u2014] +\S.*$", re.M)
+
+
 COLS = 7  # date | kernel | docker | runtime + version | image | result | who
 
 
@@ -105,12 +114,24 @@ def check(text: str) -> list[str]:
     passed = [
         r for r in rows(text) if r[3].split()[:1] and r[3].split()[0] in STRONG and r[5] == "PASS"
     ]
+    signed = SIGNED_RE.search(text)
+    reviewer = signed["name"].strip().lower() if signed else ""
     if not passed:
         errors.append("no PASS row for runsc/kata/kata-runtime in the smoke record")
     elif not any(r[1] and r[2] and "unknown" not in r[3] and "(" in r[4] for r in passed):
         errors.append("PASS row lacks kernel, Docker or runtime version, or the image ID")
-    if not SIGNED_RE.search(text):
-        errors.append("missing line 'Sandbox sign-off: APPROVED by <name> on <date>'")
+    elif signed:
+        # The reviewer signs a run somebody else recorded, and signs it after it happened.
+        indep = [r for r in passed if r[6].strip().lower() != reviewer]
+        if not indep:
+            errors.append("every PASS row was recorded by the reviewer; a second person must sign")
+        elif all(r[0] > signed["date"] for r in indep):
+            errors.append("sign-off is dated before every PASS row it would cover")
+    if not signed:
+            errors.append("missing line 'Sandbox sign-off: APPROVED by <name> on <date>'")
+    for n in OPEN_FINDINGS:
+        if not _finding_re(n).search(text):
+            errors.append(f"missing line 'Finding {n}: resolved - <how>' or 'accepted by <name> - <why>'")
     return errors
 
 
