@@ -254,6 +254,7 @@ def test_synth_ties_undefined_low_before_hilomap(tmp_path, rtl):
 
 
 @pytest.mark.parametrize(("pdk", "cell"), [("sky130", "sky130_fd_sc_hd__dlxtn_1"),
+                                           ("gf180", "gf180mcu_fd_sc_mcu7t5v0__latq_1"),
                                            ("ihp_sg13g2", "sg13g2_dllrq_1")])  # fmt: skip
 def test_synth_maps_latches_before_dfflibmap(tmp_path, rtl, pdk, cell):
     job, s = _synth_lines(tmp_path, rtl, pdk)
@@ -263,6 +264,29 @@ def test_synth_maps_latches_before_dfflibmap(tmp_path, rtl, pdk, cell):
     assert cell in (job / "latch_map.v").read_text()
 
 
-def test_gf180_has_no_latch_map_yet(tmp_path, rtl):
-    job, s = _synth_lines(tmp_path, rtl, "gf180")
-    assert not any("latch_map" in ln for ln in s) and not (job / "latch_map.v").exists()
+@pytest.mark.parametrize("pdk", ["sky130", "gf180", "ihp_sg13g2"])
+def test_latch_map_uses_only_usable_cells_of_its_pdk(pdk):
+    """Every cell a latch map instantiates belongs to the PDK's library and is not a dont-use cell (a mapped latch that 
+    P&R then drops would fail late, after synthesis looked fine)."""
+    import re
+
+    from adapters.open.backend import LATCH_MAP_DIR
+    from adapters.open.pdk import get_pdk
+
+    p = get_pdk(pdk)
+    assert p.latch_map, pdk
+    text = (LATCH_MAP_DIR / p.latch_map).read_text()
+    cells = set(re.findall(r"^\s+(\w+)\s+_TECHMAP_", text, re.M))
+    prefix = {"sky130": "sky130_fd_sc_hd__", "gf180": "gf180mcu_fd_sc_mcu7t5v0__", "ihp_sg13g2": "sg13g2_"}[pdk]
+    assert cells and all(c.startswith(prefix) for c in cells)
+    assert not cells & set(p.excluded_cells)
+
+
+def test_gf180_latch_map_pins_and_polarity(tmp_path, rtl):
+    """Pins and polarity from the cell library: E is active high, RN/SETN active low, so the negative-enable and 
+    active-high-reset variants go through an inverter."""
+    job, _ = _synth_lines(tmp_path, rtl, "gf180")
+    m = (job / "latch_map.v").read_text()
+    assert ".E(E), .D(D), .Q(Q)" in m  # $_DLATCH_P_ -> latq_1
+    assert ".E(~E), .D(D), .Q(Q)" in m  # $_DLATCH_N_ -> latq_1 behind an inverter
+    assert ".RN(R)" in m and ".SETN(R)" in m and ".RN(~R)" in m and ".SETN(~R)" in m
