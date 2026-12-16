@@ -135,6 +135,15 @@ def test_repeat_fails_and_names_the_output_that_differs(tmp_path, monkeypatch):
         assert rc == 1 and not rec["ok"] and rec["repro"]["differing"] == [key]
 
 
+def test_record_keeps_every_runs_digests_and_failure_prints_them(tmp_path, monkeypatch, capsys):
+    rc, rec = _run_main(tmp_path, monkeypatch, wobble="netlist")
+    assert rc == 1 and len(rec["run_records"]) == 2
+    a, b = (r["outputs"]["netlist_sha256"] for r in rec["run_records"])
+    assert a != b
+    shown = capsys.readouterr().out
+    assert "netlist_sha256" in shown and a in shown and b in shown
+
+
 def test_single_run_has_no_repro_verdict(tmp_path, monkeypatch):
     rc, rec = _run_main(tmp_path, monkeypatch, wobble=None, repeat=1)
     assert rc == 0 and "repro" not in rec
@@ -187,4 +196,5 @@ def test_bare_flow_repro_has_a_default_design():
     mk = (root / "Makefile").read_text()
     assert "flow-repro: RTL ?= tools/flows/repro/repro_counter.v" in mk
     assert "flow-repro: TOP ?= repro_counter" in mk
+    assert "flow-repro: image\n" in mk  # a clean checkout builds the pinned image first
     assert "module repro_counter" in (root / "tools/flows/repro/repro_counter.v").read_text()
