@@ -1,0 +1,74 @@
+name: Bug report
+description: Something does not work as the docs or the tests say it should. Not for security problems.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security problem?** Do not file it here. Email the maintainer as described in SECURITY.md.
+        Do not paste customer or partner data, tokens or secrets. Use synthetic data.
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: Output of `git rev-parse --short HEAD`.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Adapters and tool runner (adapters/)
+        - Agents and policy (agents/)
+        - MCP servers (mcp/)
+        - Verify and signoff (services/verify)
+        - Design services (services/design)
+        - Analog (services/analog)
+        - Fab ingest or analytics
+        - Data, schema and isolation (data/)
+        - API (apps/api)
+        - Web UI (apps/web)
+        - Evals (eval/)
+        - Infra manifests (infra/)
+        - Tools and release tooling (tools/)
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: The exact command and the full output, with secrets removed.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The smallest input and commands that show it, with synthetic data.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: |
+        OS, Python version, whether Docker was available, which tool image you used (the pinned one from `make image`, a
+        stand-in, or none), whether `WL_GATEWAY_URL` was set, and which extras are installed.
+    validations:
+      required: true
+  - type: textarea
+    id: not-run
+    attributes:
+      label: What you did not run
+      description: Tests you skipped or could not run, so we know what is unverified.
