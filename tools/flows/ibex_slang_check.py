@@ -1,14 +1,15 @@
 """Does ibex elaborate UNEDITED with the yosys-slang plugin LibreLane's closure ships (nix-eda rev 446240c)?
 
-Fetches ibex at the suite's pinned rev on the host, then runs, inside the built tool image (sandboxed like
-run_block.sh: no network, read-only, caps dropped), the same pass the P1 checklist describes:
+Fetches ibex at the suite's pinned rev on the host, then runs, inside the built tool image (sandboxed like run_block.sh: 
+no network, read-only, caps dropped), the same pass the P1 checklist describes:
 
     plugin -i slang; read_slang ...; hierarchy -check; proc; flatten; check -assert
 
 with the suite's file list, include dirs, defines and shim, and WITHOUT the `source_edits` entry. Exit 0 = it elaborates
 unedited, so the `source_edits` entry in eval/suites/p1_rtl_to_gds.yaml can be dropped (and its twin in
-tools/flows/ibex/); exit 1 = it does not, keep the edit. The tool versions and the plugin's store path are printed:
-confirm the plugin is rev 446240c before acting on a pass (a different rev proves nothing, see docs/phase-1-checklist.md).
+tools/flows/ibex/); exit 1 = it does not, keep the edit; exit 2 = it elaborated but the output never names plugin rev 
+446240c, so the pass proves nothing (a different rev does not carry over, see docs/phase-1-checklist.md) and the edit 
+stays. The tool versions, the plugin's store path and `slang_version` are printed and searched for the rev.
 
     make ibex-slang-check
 """
@@ -42,6 +43,21 @@ def yosys_script(top: str, defines: list[str], incs: list[str], files: list[str]
     )
 
 
+def verdict(rc: int, output: str) -> tuple[int, str]:
+    """(exit code, message). A pass only counts when the output names the pinned plugin rev."""
+    if rc:
+        return 1, f"FAIL: ibex does not elaborate unedited (exit {rc}); keep `source_edits`."
+    if PLUGIN_REV not in output:
+        return 2, (
+            f"UNCONFIRMED: ibex elaborates unedited, but nothing above names yosys-slang rev {PLUGIN_REV}; "
+            "a different rev proves nothing. Keep `source_edits`."
+        )
+    return 0, (
+        f"PASS: ibex elaborates unedited on yosys-slang {PLUGIN_REV}. Drop the `source_edits` entry from "
+        "eval/suites/p1_rtl_to_gds.yaml and the matching note in tools/flows/ibex/config.yaml."
+    )
+
+
 def container_paths(files: list[Path], incs: list[Path], src: Path) -> tuple[list[str], list[str]]:
     """Map host paths to the two read-only mounts: fetched tree -> /src, this repo -> /repo."""
 
@@ -68,6 +84,7 @@ def main() -> int:
     script = yosys_script(block["top"], block.get("defines", []), cincs, cfiles)
     sh = (
         "yosys -V; ls -d /nix/store/*yosys-slang* 2>/dev/null || echo 'no yosys-slang store path found'; "
+        "yosys -p 'plugin -i slang; slang_version' 2>&1 || true; "
         f'yosys -p "{script}"'
     )
     cmd = [
@@ -77,18 +94,11 @@ def main() -> int:
         "-v", f"{src}:/src:ro", "-v", f"{REPO_ROOT}:/repo:ro",
         lock["IMAGE_TAG"], "ll", "bash", "-c", sh,
     ]  # fmt: skip
-    r = subprocess.run(cmd, check=False)
-    if r.returncode:
-        print(
-            f"\nFAIL: ibex does not elaborate unedited (exit {r.returncode}); keep `source_edits`.",
-            file=sys.stderr,
-        )
-        return 1
-    print(
-        f"\nPASS: ibex elaborates unedited. If the plugin above is rev {PLUGIN_REV}, drop the `source_edits` entry "
-        "from eval/suites/p1_rtl_to_gds.yaml and the matching note in tools/flows/ibex/config.yaml."
-    )
-    return 0
+    r = subprocess.run(cmd, check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    print(r.stdout, end="")
+    code, msg = verdict(r.returncode, r.stdout)
+    print(f"\n{msg}", file=sys.stderr if code else sys.stdout)
+    return code
 
 
 if __name__ == "__main__":
