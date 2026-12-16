@@ -1,41 +1,45 @@
-Proprietary License
+Waferloop Proprietary Software License
 
 Copyright (c) 2026 Naveen Badiger. All rights reserved.
 
-This software and associated documentation files (the "Software") are the
-confidential and proprietary property of Naveen Badiger ("Owner").
+This software and associated documentation files (the "Software") are the confidential and proprietary property of Naveen Badiger ("Owner").
 
-1. NO LICENSE GRANTED. No right or license to use, copy, modify, merge,
-   publish, distribute, sublicense, sell, host, or create derivative works
-   of the Software is granted except under a separate written agreement
-   signed by the Owner.
+In this license, "Written Agreement" means a license, evaluation, pilot or services agreement that the Owner has signed (or confirmed in writing) and that names you or your organization. "Software" includes the source code, the documentation, the tests, the configuration and infrastructure manifests, the benchmark suites and the data files in this repository, and every copy or derivative of any of them.
+
+1. NO LICENSE GRANTED. No right or license to use, copy, modify, merge, publish, distribute, sublicense, sell, host, or         create derivative works of the Software is granted except under a separate written agreement signed by the Owner. Having     access to the Software, for example because it was shared with you, because you can read a repository that holds it, or
+   because you received an archive, a container image or a bundle that contains it, does not grant any license and does not     imply one.
 
 2. RESTRICTIONS. Without the Owner's prior written permission you may not:
-   (a) copy or redistribute the Software, in whole or in part, in source or
-       binary form;
-   (b) reverse engineer, decompile, or disassemble the Software, except to
-       the extent applicable law forbids this restriction, or to the extent
-       needed to debug your own modifications of a third-party library that
-       the Software uses under a license requiring that right (for example
-       secsgem under LGPL-2.1, section 6);
-   (c) use the Software, its outputs, or its data to build a competing
-       product or service;
-   (d) remove or alter any proprietary notice in the Software.
+   (a) copy or redistribute the Software, in whole or in part, in source or binary form;
+   (b) reverse engineer, decompile, or disassemble the Software, except to the extent applicable law forbids this                restriction, or to the extent needed to debug your own modifications of a third-party library that the Software uses         under a license requiring that right (for example secsgem under LGPL-2.1, section 6);
+   (c) use the Software, its outputs, or its data to build a competing product or service;
+   (d) remove or alter any proprietary notice in the Software;
+   (e) use the Software, its outputs or its data to train, fine-tune or evaluate a machine-learning model that you offer to      others, except under a Written Agreement;
+   (f) circumvent, disable or probe a security control, sandbox, policy, license check or audit mechanism of the Software,       other than as described in section 8;
+   (g) publish benchmark, evaluation or security results about the Software without the Owner's prior written consent,           other than a report made under section 8.
 
-3. THIRD-PARTY COMPONENTS. The Software interoperates with third-party
-   open-source tools and libraries (for example Yosys, OpenROAD, OpenSTA,
-   Magic, KLayout, Netgen, Verilator, secsgem and others). Those components are
-   licensed by their respective authors under their own terms and are not
-   covered by this license. Nothing here restricts your rights under those
-   licenses. See the project SBOM for the component list.
+3. THIRD-PARTY COMPONENTS. The Software interoperates with third-party open-source tools and libraries (for example Yosys,      OpenROAD, OpenSTA, Magic, KLayout, Netgen, Verilator, secsgem and others). Those components are licensed by their            respective authors under their own terms and are not covered by this license. Nothing here restricts your rights under       those licenses. See the project SBOM for the component list. THIRD_PARTY_NOTICES.md lists the components that the            repository names, with their licenses. The same applies to process design kits, benchmark sources, datasets and machine-     learning models that the Software downloads, fetches or refers to: they stay under their own licenses and acceptable-use     terms, which you must read and follow.
 
-4. NO WARRANTY. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
-   KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+4. NO WARRANTY. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT           LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 
-5. LIMITATION OF LIABILITY. IN NO EVENT SHALL THE OWNER BE LIABLE FOR ANY
-   CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT
-   OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
-   THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+   The Software generates chip designs, reports and analyses with the help of third-party tools and language models, and        language models can produce wrong output. Nothing the Software produces is a guarantee that a design will pass signoff,      tape out, yield or work in silicon, and nothing it produces is a substitute for review and approval by qualified             engineers. The Software is not intended for, and must not be used as the sole basis of, decisions where failure could        cause death, injury or serious property or environmental damage.
+
+5. LIMITATION OF LIABILITY. IN NO EVENT SHALL THE OWNER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN      ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER           DEALINGS IN THE SOFTWARE. Nothing in this license excludes or limits liability that applicable law does not allow to be      excluded or limited.
+
+6. CONFIDENTIALITY. The Software, and any non-public information about it (including its design, roadmap, benchmark results,    security findings and infrastructure), is the Owner's confidential information. If you have access to it you must keep it    confidential, use it only for the purpose for which the Owner gave you access, protect it with at least the care you use     for your own confidential information, and not disclose it to anyone who is not bound by a duty of confidentiality at        least as strict and who does not need it for that purpose. This section does not apply to information that is public         through no fault of yours, that you already knew or independently developed without using the Software, or that you must     disclose by law (tell the Owner first where the law allows).
+
+7. OWNERSHIP AND FEEDBACK. The Owner keeps all right, title and interest in the Software, including all intellectual            property rights. No right is granted by implication, estoppel or otherwise, and every right not expressly granted in a       Written Agreement is reserved. "waferloop" and the project's logos and names are the Owner's marks; you may not use them     without permission. If you send the Owner a suggestion, bug report or other feedback about the Software, the Owner may       use it for any purpose without payment or attribution, and you confirm that you have the right to give it. Source code or    other material that you contribute is accepted only under a separate written contributor agreement (see CONTRIBUTING.md).
+
+8. SECURITY RESEARCH. Reporting a vulnerability in good faith, by the channel and under the rules in SECURITY.md, is not a      breach of sections 2(f) or 2(g) or of section 6, as long as you follow those rules, do not access or keep data that is       not yours, and keep the details confidential until the Owner has had the time that SECURITY.md allows to fix the problem.
+
+9. YOUR DATA. This license does not transfer to the Owner any ownership of the designs, process data, partner data or other     data that you or your partners put through a copy of the Software that you are allowed to run. The terms for handling        such data (retention, access, air-gap, deletion) are those of the Written Agreement under which you run it.
+
+10. EXPORT AND SANCTIONS. You are responsible for complying with the export control, sanctions and trade laws that apply to      the Software and to the designs and data you process with it, including the laws of India and any other country that         applies to you. You may not use the Software in breach of them.
+
+11. TERMINATION. Any right you have under a Written Agreement ends if you breach this license and do not fix the breach          within thirty days of the Owner's written notice (immediately, for a breach of section 2(a), 2(c) or 6 that cannot be        fixed). When your rights end you must stop using the Software and delete or return every copy, and confirm that in           writing if the Owner asks. Sections 2 to 7 and 9 to 13 survive termination.
+
+12. GOVERNING LAW. This license and any dispute about it are governed by the laws of India, without regard to rules about        conflicts of laws. The courts at Hubballi-Dharwad, Karnataka, India have exclusive jurisdiction, except that the Owner       may seek an injunction or other urgent relief to protect the Software or confidential information from any court that        has jurisdiction.
+
+13. GENERAL. A Written Agreement prevails over this license where they conflict. If a provision of this license is               unenforceable, the rest stays in force. A failure to enforce a provision is not a waiver of it. You may not assign or        transfer any right under this license without the Owner's written consent; the Owner may assign it to a successor to the     Software. This license and any Written Agreement are the whole agreement about the Software. The Owner may update this       license for future versions of the Software; a version applies to the copies of the Software that you received with it.
 
 For licensing inquiries contact: badigernaveen2@gmail.com
