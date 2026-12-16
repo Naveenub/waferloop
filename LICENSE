@@ -2,7 +2,8 @@ Waferloop Proprietary Software License
 
 Copyright (c) 2026 Naveen Badiger. All rights reserved.
 
-This software and associated documentation files (the "Software") are the confidential and proprietary property of Naveen Badiger ("Owner").
+This software and associated documentation files (the "Software") are the confidential and proprietary property of Naveen
+Badiger ("Owner").
 
 In this license, "Written Agreement" means a license, evaluation, pilot or services agreement that the Owner has signed 
 (or confirmed in writing) and that names you or your organization. "Software" includes the source code, the 
@@ -37,10 +38,12 @@ this repository, and every copy or derivative of any of them.
    and machine-learning models that the Software downloads, fetches or refers to: they stay under their own licenses 
    and acceptable-use terms, which you must read and follow.
 
-4. NO WARRANTY. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT           LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+4. NO WARRANTY. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+   LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
 
    The Software generates chip designs, reports and analyses with the help of third-party tools and language models, 
-   and language models can produce wrong output. Nothing the Software produces is a guarantee that a design will pass           signoff, tape out, yield or work in silicon, and nothing it produces is a substitute for review and approval by 
+   and language models can produce wrong output. Nothing the Software produces is a guarantee that a design will pass
+   signoff, tape out, yield or work in silicon, and nothing it produces is a substitute for review and approval by 
    qualified engineers. The Software is not intended for, and must not be used as the sole basis of, decisions where 
    failure could cause death, injury or serious property or environmental damage.
 
@@ -57,7 +60,8 @@ this repository, and every copy or derivative of any of them.
    to information that is public through no fault of yours, that you already knew or independently developed without 
    using the Software, or that you must disclose by law (tell the Owner first where the law allows).
 
-7. OWNERSHIP AND FEEDBACK. The Owner keeps all right, title and interest in the Software, including all intellectual            property rights. No right is granted by implication, estoppel or otherwise, and every right not expressly granted 
+7. OWNERSHIP AND FEEDBACK. The Owner keeps all right, title and interest in the Software, including all intellectual
+   property rights. No right is granted by implication, estoppel or otherwise, and every right not expressly granted 
    in a Written Agreement is reserved. "waferloop" and the project's logos and names are the Owner's marks; you may 
    not use them without permission. If you send the Owner a suggestion, bug report or other feedback about the 
    Software, the Owner may use it for any purpose without payment or attribution, and you confirm that you have the 
@@ -70,13 +74,15 @@ this repository, and every copy or derivative of any of them.
    the problem.
 
 9. YOUR DATA. This license does not transfer to the Owner any ownership of the designs, process data, partner data or 
-   other data that you or your partners put through a copy of the Software that you are allowed to run. The terms for           handling such data (retention, access, air-gap, deletion) are those of the Written Agreement under which you run it.
+   other data that you or your partners put through a copy of the Software that you are allowed to run. The terms for
+   handling such data (retention, access, air-gap, deletion) are those of the Written Agreement under which you run it.
 
 10. EXPORT AND SANCTIONS. You are responsible for complying with the export control, sanctions and trade laws that 
     apply to the Software and to the designs and data you process with it, including the laws of India and any other 
     country that applies to you. You may not use the Software in breach of them.
 
-11. TERMINATION. Any right you have under a Written Agreement ends if you breach this license and do not fix the breach          within thirty days of the Owner's written notice (immediately, for a breach of section 2(a), 2(c) or 6 that cannot 
+11. TERMINATION. Any right you have under a Written Agreement ends if you breach this license and do not fix the breach
+    within thirty days of the Owner's written notice (immediately, for a breach of section 2(a), 2(c) or 6 that cannot 
     be fixed). When your rights end you must stop using the Software and delete or return every copy, and confirm that 
     in writing if the Owner asks. Sections 2 to 7 and 9 to 13 survive termination.
 
@@ -85,9 +91,11 @@ this repository, and every copy or derivative of any of them.
     the Owner may seek an injunction or other urgent relief to protect the Software or confidential information from 
     any court that has jurisdiction.
 
-13. GENERAL. A Written Agreement prevails over this license where they conflict. If a provision of this license is               unenforceable, the rest stays in force. A failure to enforce a provision is not a waiver of it. You may not assign
+13. GENERAL. A Written Agreement prevails over this license where they conflict. If a provision of this license is
+    unenforceable, the rest stays in force. A failure to enforce a provision is not a waiver of it. You may not assign
     or transfer any right under this license without the Owner's written consent; the Owner may assign it to a successor
     to the Software. This license and any Written Agreement are the whole agreement about the Software. The Owner may 
-    update this license for future versions of the Software; a version applies to the copies of the Software that you            received with it.
+    update this license for future versions of the Software; a version applies to the copies of the Software that you
+    received with it.
 
 For licensing inquiries contact: badigernaveen2@gmail.com
