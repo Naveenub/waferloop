@@ -1,0 +1,55 @@
+name: Feature request
+description: Propose a change or an addition. New agents, schema changes and contract changes need an RFC first.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A new agent, a schema change or a change to a public contract (`FlowBackend`, `StageResult`, the API) starts as a short
+        written proposal; see CONTRIBUTING.md. A change to a security control needs an ADR.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What can you not do today, and who is affected (design plane, fab plane, operators, partners)?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What you would change, and the options you considered.
+    validations:
+      required: true
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Phase
+      description: Which phase checklist item does this belong to, if any?
+      options:
+        - P0 Foundation
+        - P1 Design MVP
+        - P2 Verify and signoff
+        - P3 Fab plane
+        - P4 Analog and mixed
+        - P5 Hardening and GA
+        - P6 Fab pilot
+        - P7 API and UI
+        - None or new
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Effect on the safety model
+      description: |
+        Does it add a tool, a permission, a data path, an approval, or a way for untrusted text to reach a prompt? How does
+        it fail closed? What stays human-approved?
+    validations:
+      required: true
+  - type: textarea
+    id: verify
+    attributes:
+      label: How we would know it works
+      description: The test, eval or measurement that would show it, and the threshold. Do not propose lowering an existing gate.
