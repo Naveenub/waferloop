@@ -1,0 +1,41 @@
+# P0 baseline on a Docker host: `make baseline` builds the tool image, then runs PicoRV32 to GDS on SKY130.
+# Manual only. Download the `baseline` artifact and commit docs/baseline.md and docs/baseline.json.
+name: baseline
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner label (needs at least 4 CPUs, 12 GB RAM and a large disk)
+        default: ubuntu-latest
+permissions: {contents: read}
+jobs:
+  baseline:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      # run_baseline.sh asks Docker for --cpus=4, which fails on a smaller host only after the long build
+      - name: Check CPU count
+        run: test "$(nproc)" -ge 4 || { echo "need at least 4 CPUs, found $(nproc); pick a larger runner" >&2; exit 2; }
+      - name: Free disk space (hosted runners only)
+        if: runner.environment == 'github-hosted'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af
+          df -h /
+      - run: make baseline
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: baseline
+          path: |
+            docs/baseline.md
+            docs/baseline.json
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: baseline-run-logs
+          path: |
+            tools/baseline/work/runs/**/*.log
+            tools/baseline/work/runs/**/metrics.json
+          if-no-files-found: ignore
