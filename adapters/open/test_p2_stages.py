@@ -224,20 +224,63 @@ def test_simulate_rejects_bad_names(tmp_path, f):
 
 # ---- sta / drc / lvs ----------------------------------------------------------------------------
 def test_sta(tmp_path, f):
-    clean = "wns max 0.00\ntns max 0.00\nworst slack max 0.40\nworst slack min 0.10\n"
+    clean = "wns max 0.00\ntns max 0.00\nworst slack max 0.40\nworst slack min 0.10\nWL_STA_DONE\n"
     r = backend(tmp_path, log=clean).sta(f("d.odb"), {"clock_period_ns": 10})
     assert r.status == "ok" and r.metrics["setup_ws_ns"] == 0.4
     tcl = next((tmp_path / "w").glob("sta-*/sta.tcl")).read_text()
     assert (
         "create_clock -name clk -period 10.0" in tcl and "sky130_fd_sc_hd__tt_025C_1v80.lib" in tcl
     )
-    bad = "wns max -0.3\ntns max -2\nworst slack max -0.3\nworst slack min -0.1\n"
+    bad = "wns max -0.3\ntns max -2\nworst slack max -0.3\nworst slack min -0.1\nWL_STA_DONE\n"
     r = backend(tmp_path, log=bad).sta(f("d.odb"), {"clock_period_ns": 10})
     assert r.status == "fail" and {v["rule"] for v in r.violations} == {"setup", "hold"}
     assert backend(tmp_path, log="").sta(f("d.odb"), {"clock_period_ns": 10}).status == "error"
     assert (
         backend(tmp_path).sta(f("d.odb"), {"corner": "xx", "clock_period_ns": 1}).status == "error"
     )
+
+
+def test_sta_needs_every_figure_and_the_end_marker(tmp_path, f):
+    full = "wns max 0.00\ntns max 0.00\nworst slack max 0.40\nworst slack min 0.10\n"
+    no_hold = "wns max 0.00\ntns max 0.00\nworst slack max 0.40\nWL_STA_DONE\n"
+    for log in (
+        full,
+        no_hold,
+    ):  # no end marker / no hold line: an unprinted hold slack is not "met"
+        r = backend(tmp_path, log=log).sta(f("d.odb"), {"clock_period_ns": 10})
+        assert r.status == "error" and r.violations[0]["kind"] == "tool_error"
+    r = backend(tmp_path, log=full + "WL_STA_DONE\n", exit_code=1).sta(
+        f("d.odb"), {"clock_period_ns": 10}
+    )
+    assert r.status == "error"
+
+
+def test_sta_script_sets_wire_rc_before_estimating_parasitics(tmp_path, f):
+    backend(tmp_path, log="").sta(f("d.odb"), {"clock_period_ns": 10})
+    tcl = next((tmp_path / "w").glob("sta-*/sta.tcl")).read_text()
+    assert tcl.index("set_wire_rc -signal") < tcl.index("estimate_parasitics -placement")
+    assert tcl.index("report_worst_slack -min") < tcl.index("puts WL_STA_DONE")
+
+
+def test_drc_log_saying_the_layout_did_not_load_is_never_clean(tmp_path, f):
+    clean = "t\n" + "-" * 40 + "\n[INFO] COUNT: 0\n"
+    for log in (
+        "WL_DRC_FATAL no top cell\n",
+        "File d.gds couldn't be read\n",
+        "Cannot open d.gds\n",
+    ):
+        r = backend(tmp_path, log=log, files={"drc.rpt": clean}).drc(f("d.gds"), {"top": "t"})
+        assert r.status == "error", log
+
+
+def test_lvs_without_a_verdict_line_is_a_tool_error(tmp_path, f):
+    for rpt in ("", "Reading netlist file\nCircuit 1 contains 3 devices\n"):
+        r = backend(tmp_path, files={"lvs.rpt": rpt}).lvs(f("d.gds"), f("n.v"), {"top": "t"})
+        assert r.status == "error", rpt
+    r = backend(tmp_path, exit_code=1, files={"lvs.rpt": "Circuits match uniquely.\n"}).lvs(
+        f("d.gds"), f("n.v"), {"top": "t"}
+    )
+    assert r.status == "error"
 
 
 def test_drc(tmp_path, f):
