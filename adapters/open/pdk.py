@@ -4,12 +4,12 @@ Everything the Yosys script and the LibreLane invocation need that differs betwe
 PDK literals. `PDK_ROOT` is where the tool image bakes the open_pdks installs.
 
 Sources, checked 2026-11-28 against the versions LibreLane 3.0.17 pins (`pdk_hashes.yaml`):
-- sky130, gf180: open_pdks `<pdk>/openlane/<std cell lib>/config.tcl` at the pinned hash
-  (LIB_SYNTH path under `libs.ref/<lib>/lib/`, SYNTH_TIEHI/TIELO/MIN_BUF ports).
-- ihp_sg13g2: IHP-Open-PDK `ihp-sg13g2/libs.tech/librelane/` `config.tcl` and
-  `sg13g2_stdcell/config.tcl` (liberty, tie cells, buffer).
-- Signoff: LibreLane's Classic flow runs Magic.DRC, KLayout.DRC and Netgen.LVS by default, and all
-  three PDKs ship the tech files for all three (IHP: magicrc/tech, KLayout DRC deck, netgen setup).
+- sky130, gf180: open_pdks `<pdk>/openlane/<std cell lib>/config.tcl` at the pinned hash (LIB_SYNTH path under 
+  `libs.ref/<lib>/lib/`, SYNTH_TIEHI/TIELO/MIN_BUF ports).
+- ihp_sg13g2: IHP-Open-PDK `ihp-sg13g2/libs.tech/librelane/` `config.tcl` and `sg13g2_stdcell/config.tcl` (liberty, tie 
+  cells, buffer).
+- Signoff: LibreLane's Classic flow runs Magic.DRC, KLayout.DRC and Netgen.LVS by default, and all three PDKs ship the 
+  tech files for all three (IHP: magicrc/tech, KLayout DRC deck, netgen setup).
 Verified 2026-11-29 against the ciel-releases packages for the pinned hashes (sky130_fd_sc_hd, gf180mcu_fd_sc_mcu7t5v0, 
 sg13g2_stdcell): the three liberty paths below exist in those trees, and the tie/buffer cells and pins match (sky130 
 conb_1 HI/LO, buf_2 A X; gf180 tieh Z, tiel ZN, buf_1 I Z; IHP tiehi L_HI, tielo L_LO, buf_1 A X). Not yet confirmed on a 
