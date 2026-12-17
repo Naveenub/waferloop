@@ -120,6 +120,29 @@ def test_missing_metrics_is_unmeasurable():
     assert r["outcome"] == "tool_error" and r["reason"] == "no measurable result"
 
 
+def test_failed_candidate_is_discarded_not_tool_error():
+    class Infeasible(FakeFlow):
+        def place_route(self, netlist, cfg):
+            res = super().place_route(netlist, cfg)
+            if len(self.calls) == 2:  # the first candidate dies before reporting any count
+                return StageResult(status="fail", exit_code=1, metrics={})
+            return res
+
+    r = go(Infeasible(floor_util=40))
+    failed = [h for h in r["history"] if "attempt" in h][1]
+    assert failed["total"] is None and failed["accepted"] is False
+    assert r["outcome"] == "closed" and r["closed"] == r["initial_total"] > 0
+
+
+def test_candidate_infra_error_still_stops():
+    class Dies(FakeFlow):
+        def place_route(self, netlist, cfg):
+            res = super().place_route(netlist, cfg)
+            return StageResult(status="error", exit_code=125) if len(self.calls) == 2 else res
+
+    assert go(Dies())["outcome"] == "tool_error"
+
+
 class Fixed:
     def __init__(self, *props):
         self.props = list(props)
