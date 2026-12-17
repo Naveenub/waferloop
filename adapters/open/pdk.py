@@ -44,10 +44,10 @@ class Pdk:
     lvs_metrics: tuple[str, ...] = ("lvs_error_count",)
     # Dont-use cells LibreLane drops from the liberty (SYNTH_/PNR_EXCLUDED_CELL_FILE).
     excluded_cells: tuple[str, ...] = ()
-    # File under adapters/open/latch_maps/ mapping $_DLATCH_* to the PDK's latch cells (LibreLane's SYNTH_LATCH_MAP). None:
-    # the PDK has no map we could verify, so latches stay unmapped and the # run fails loudly in synthesis (see 
-    # `synthesize`) instead of reaching P&R. gf180's is ours (open_pdks ships none), written from the cell library; see 
-    # the header of latch_maps/gf180.v.
+    # File under adapters/open/latch_maps/ mapping $_DLATCH_* to the PDK's latch cells (LibreLane's SYNTH_LATCH_MAP). None: 
+    # no verified map, so latches stay unmapped and the run fails loudly in synthesis (see `synthesize`) instead of 
+    # reaching P&R. gf180's is ours (open_pdks ships none), written from the cell library and checked at gate level by 
+    # test_gf180_latch_map.py.
     latch_map: str | None = None
     default_core_util: int = 40
     default_density_pct: int = 50
