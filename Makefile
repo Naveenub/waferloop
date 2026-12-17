@@ -3,7 +3,7 @@ include images/tools.lock.env
 FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: image-verify airgap-check airgap-release-check airgap-pin airgap-save airgap-build airgap-verify airgap-install sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api web-install web-build web-test surfer-fetch api-p95
+.PHONY: image-signoff-smoke image-verify airgap-check airgap-release-check airgap-pin airgap-save airgap-build airgap-verify airgap-install sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api web-install web-build web-test surfer-fetch api-p95
 install:
 	pip install -e ".[all]"
 lint:
@@ -97,8 +97,14 @@ flow-all: image
 	@rc=0; for b in $(FLOW_BLOCKS); do bash tools/flows/run_block.sh $$b || rc=1; done; exit $$rc
 flow-%: image
 	bash tools/flows/run_block.sh $*
+# Real Magic DRC + extraction, Netgen LVS and OpenROAD STA on tiny layouts with positive and negative controls
+# (tools/signoff_smoke.py). The P2 gates below depend on it: a fixer closure rate means nothing if the tools' output
+# was never read correctly. 1 = a check failed (see eval/reports/signoff_smoke.json), 2 = no docker or image.
+image-signoff-smoke: image
+	@mkdir -p eval/reports
+	python -m tools.signoff_smoke eval/reports/signoff_smoke.json
 # P2 gates against the real image. Fetches the signoff blocks first; pass ARGS=--llm for the gateway proposers.
-eval-p2: image
+eval-p2: image image-signoff-smoke
 	@for b in uart_tx fifo_sync alu32; do bash tools/flows/run_block.sh $$b || echo "flow $$b exited non-zero; eval.p2 preflight checks what it needs" >&2; done
 	@rm -f eval/reports/p2_report.json
 	@# exit 1 = ran to completion but missed a gate (still recorded); 2 = preflight failed, nothing recorded
@@ -106,7 +112,7 @@ eval-p2: image
 	python -m eval.p2_record eval/reports/p2_report.json
 # Fixer closure only (the >=50% DRC/LVS criterion): no sby, Verilator or LLM needed, so it can be measured
 # as soon as the image builds. Rewrites the same results block; the other rows read "arm not run".
-eval-p2-fixer: image
+eval-p2-fixer: image image-signoff-smoke
 	@for b in uart_tx fifo_sync alu32; do bash tools/flows/run_block.sh $$b || echo "flow $$b exited non-zero; eval.p2 preflight checks what it needs" >&2; done
 	@rm -f eval/reports/p2_report.json
 	python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml --only signoff || [ $$? -eq 1 ]
