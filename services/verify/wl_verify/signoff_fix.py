@@ -1,14 +1,12 @@
 """Signoff-fixer loop (LangGraph): place_route, read violations, propose a config patch, repeat.
 
-Blueprint section 9: inputs are DRC/LVS/STA violations, output is a patched config, guardrail is
-"max N iterations, then escalate to a human". The loop never touches tools directly (every flow run
-goes through the MCP dispatch layer and its `authorize` hook), and a proposer can only change what
-`knobs.validate_proposal` allows.
+Blueprint section 9: inputs are DRC/LVS/STA violations, output is a patched config, guardrail is "max N iterations, then 
+escalate to a human". The loop never touches tools directly (every flow run goes through the MCP dispatch layer and its 
+`authorize` hook), and a proposer can only change what `knobs.validate_proposal` allows.
 
-Closure is measured by the tools, never claimed: after each run the DRC (Magic + KLayout) and LVS
-counts come from LibreLane's metrics. The best configuration so far is kept, every proposal is
-applied on top of it (a regression is simply discarded), and a clean result must also pass a
-confirming run with the flow's own signoff checkers enabled.
+Closure is measured by the tools, never claimed: after each run the DRC (Magic + KLayout) and LVS counts come from 
+LibreLane's metrics. The best configuration so far is kept, every proposal is applied on top of it (a regression is simply
+discarded), and a clean result must also pass a confirming run with the flow's own signoff checkers enabled.
 
 Outcomes:
   clean       no DRC/LVS violations on the first run (and the confirming run passed)
@@ -98,12 +96,11 @@ class Proposer(Protocol):
         ...
 
 
-# LVS class (see `summarize`) -> overrides per playbook rung, on top of the shared routing ladder.
-# Only knobs the allowlist accepts. Net mismatches (shorts/opens) follow congested routing, so they
-# get a stronger global-route margin and more detailed-route effort; device and pin mismatches are
-# well/tap-connectivity symptoms, so they tighten tap spacing. `property_fail` is a device-sizing
-# mismatch with no config-level fix: it gets nothing extra and ends in escalation. These are
-# heuristics, not measured closure rates (nothing has run against the real tool image yet).
+# LVS class (see `summarize`) -> overrides per playbook rung, on top of the shared routing ladder. Only knobs the allowlist 
+# accepts. Net mismatches (shorts/opens) follow congested routing, so they get a stronger global-route margin and more 
+# detailed-route effort; device and pin mismatches are well/tap-connectivity symptoms, so they tighten tap spacing. 
+# `property_fail` is a device-sizing mismatch with no config-level fix: it gets nothing extra and ends in 
+# escalation. These are heuristics, not measured closure rates (nothing has run against the real tool image yet).
 _NET_RUNGS: tuple[dict[str, Any], ...] = (
     {"GRT_ADJUSTMENT": 0.2, "DRT_OPT_ITERS": 64},
     {"GRT_ADJUSTMENT": 0.3, "GRT_OVERFLOW_ITERS": 100},
@@ -247,12 +244,17 @@ def build_graph(
             "last": res.model_dump(),
             "seen": [*state.get("seen", []), _key(cand)],
         }
-        if res.status == "error" or total is None:
+        # A candidate the flow rejects before it can report counts (e.g. an infeasible floorplan) is a bad candidate, 
+        # not an infrastructure failure: discard it and keep the best so far. The first run has nothing to fall back on, 
+        # and "error" is infrastructure, so both still stop.
+        if res.status == "error" or (total is None and n == 1):
             out["history"] = [*state.get("history", []), entry]
             out["outcome"], out["reason"] = "tool_error", "no measurable result"
             return out
         best = state.get("best_total")
-        if best is None or _score(total, summary) < _score(best, state["best_summary"]):
+        if total is not None and (
+            best is None or _score(total, summary) < _score(best, state["best_summary"])
+        ):
             entry["accepted"] = True
             out |= {"cfg": cand, "best_total": total, "best_summary": summary}
         if n == 1:
@@ -368,8 +370,8 @@ def run_signoff_fix(
     best = final.get("best_total")
     outcome = final.get("outcome")
     closed = max(0, initial - best) if initial is not None and best is not None else 0
-    # A report-only run that read zero is a claim until the confirming run (flow's own checkers on)
-    # agrees. If it did not, or errored, nothing was closed: counting it would inflate the rate.
+    # A report-only run that read zero is a claim until the confirming run (flow's own checkers on) agrees. If it did  
+    # not, or errored, nothing was closed: counting it would inflate the rate.
     if best == 0 and outcome not in ("clean", "closed"):
         closed = 0
     return {
