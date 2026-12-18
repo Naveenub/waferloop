@@ -87,3 +87,29 @@ def test_ibex_source_patch_is_wired_and_scoped():
     # patch is applied only after the pinned-rev check and before .git is removed
     assert sh.index("fetched rev != pinned rev") < sh.index("source.patch\"") < sh.index('rm -rf "$RUN/src/.git"')
     assert not (ROOT / "tools/flows/uart_tx/source.patch").exists()
+
+
+LARGER = yaml.safe_load((ROOT / "eval/suites/p2_signoff_blocks.yaml").read_text())["blocks"]
+
+
+def test_larger_signoff_flow_configs_match_blocks():
+    assert len(LARGER) >= 3
+    for b in LARGER:
+        d = ROOT / f"tools/flows/{b['name']}"
+        assert b["flow_config"] == f"tools/flows/{b['name']}/config.yaml"
+        cfg = yaml.safe_load((d / "config.yaml").read_text())
+        assert cfg["DESIGN_NAME"] == b["top"] and cfg["CLOCK_PORT"] == "clk"  # eval/p2.py assumes clk
+        files = [f.removeprefix("dir::") for f in cfg["VERILOG_FILES"]]
+        assert files == [f"src/{f}" for f in b["files"]]
+        env = (d / "source.env").read_text()
+        assert re.search(rf"^REV={b['rev']}$", env, re.M)
+        assert f"https://github.com/{b['source'].removeprefix('git:')}" in env
+        assert re.fullmatch(r"[0-9a-f]{40}", b["rev"])
+
+
+def test_larger_signoff_blocks_are_fetched_by_the_p2_targets():
+    mk = (ROOT / "Makefile").read_text()
+    suite = yaml.safe_load((ROOT / "eval/suites/p2_verify_signoff.yaml").read_text())
+    p2 = re.search(r"^P2_BLOCKS := (.+)$", mk, re.M).group(1).split()
+    assert {c["block"] for c in suite["signoff_cases"]} == set(p2)
+    assert "for b in $(P2_BLOCKS)" in mk and "for b in uart_tx fifo_sync alu32;" not in mk
