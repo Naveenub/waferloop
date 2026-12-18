@@ -85,3 +85,11 @@ def test_seed_set_has_enough_questions_and_calibrates():
     r = calibrate(docs, qs, HashEmbedder())
     assert r["n_answerable"] >= 50 and r["n_unanswerable"] >= 50 and r["enough_data"]
     assert r["false_answer_rate"] == 0.0 and r["wrong_doc"] == []
+
+
+def test_recorded_min_score_never_rounds_below_the_unanswerable_scores(monkeypatch):
+    import eval.sop_calibrate as sc
+
+    monkeypatch.setattr(sc, "choose_threshold", lambda pos, neg, m=0.0: 0.41231)
+    r = calibrate(DOCS, QS, HashEmbedder())
+    assert r["min_score"] >= 0.41231  # round(0.41231, 4) == 0.4123 would sit below it
