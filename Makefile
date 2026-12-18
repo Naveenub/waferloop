@@ -1,6 +1,8 @@
 include images/tools.lock.env
 
-FLOW_BLOCKS := ibex uart_tx fifo_sync alu32
+FLOW_BLOCKS := ibex uart_tx fifo_sync alu32 picorv32 axis_switch axis_crosspoint
+# Blocks the P2 signoff arm runs on (the signoff_cases in eval/suites/p2_verify_signoff.yaml); ibex needs slang, so it is not one.
+P2_BLOCKS := uart_tx fifo_sync alu32 picorv32 axis_switch axis_crosspoint
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
 .PHONY: image-signoff-smoke image-verify airgap-check airgap-release-check airgap-pin airgap-save airgap-build airgap-verify airgap-install sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api web-install web-build web-test surfer-fetch api-p95
@@ -105,7 +107,7 @@ image-signoff-smoke: image
 	python -m tools.signoff_smoke eval/reports/signoff_smoke.json
 # P2 gates against the real image. Fetches the signoff blocks first; pass ARGS=--llm for the gateway proposers.
 eval-p2: image image-signoff-smoke
-	@for b in uart_tx fifo_sync alu32; do bash tools/flows/run_block.sh $$b || echo "flow $$b exited non-zero; eval.p2 preflight checks what it needs" >&2; done
+	@for b in $(P2_BLOCKS); do bash tools/flows/run_block.sh $$b || echo "flow $$b exited non-zero; eval.p2 preflight checks what it needs" >&2; done
 	@rm -f eval/reports/p2_report.json
 	@# exit 1 = ran to completion but missed a gate (still recorded); 2 = preflight failed, nothing recorded
 	python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml $(ARGS) || [ $$? -eq 1 ]
@@ -113,7 +115,7 @@ eval-p2: image image-signoff-smoke
 # Fixer closure only (the >=50% DRC/LVS criterion): no sby, Verilator or LLM needed, so it can be measured
 # as soon as the image builds. Rewrites the same results block; the other rows read "arm not run".
 eval-p2-fixer: image image-signoff-smoke
-	@for b in uart_tx fifo_sync alu32; do bash tools/flows/run_block.sh $$b || echo "flow $$b exited non-zero; eval.p2 preflight checks what it needs" >&2; done
+	@for b in $(P2_BLOCKS); do bash tools/flows/run_block.sh $$b || echo "flow $$b exited non-zero; eval.p2 preflight checks what it needs" >&2; done
 	@rm -f eval/reports/p2_report.json
 	python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml --only signoff || [ $$? -eq 1 ]
 	python -m eval.p2_record eval/reports/p2_report.json
