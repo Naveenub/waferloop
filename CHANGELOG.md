@@ -29,7 +29,7 @@ All notable changes to waferloop are recorded here. The format follows
 
 #### P2 Verify and signoff
 - `make image-signoff-smoke` (`tools/signoff_smoke.py`, shared scripts in `adapters/open/signoff_scripts.py`): real-image      DRC/extract/LVS/STA check with controls, required by `eval-p2` and `eval-p2-fixer`; signoff stages reject incomplete tool    output.
-- `p2_verify_signoff` suite (3 signoff, 11 coverage, 16 formal cases), `make eval-p2` and `make eval-p2-fixer`, and a          recorder that writes "unmeasured" rather than a guess.
+- `p2_verify_signoff` suite (6 signoff, 11 coverage, 16 formal cases), `make eval-p2` and `make eval-p2-fixer`, and a          recorder that writes "unmeasured" rather than a guess.
 
 #### P3 Fab plane
 - Ingestion with typed records, SECS/GEM over HSMS (with TLS tunnel and per-tool data dictionaries), a simulated line with     fault injection, SPC (Western Electric, Nelson, CUSUM), FDC (PCA T2/Q), wafer-map classifiers (random forest, CNN), a        SimPy digital twin, excursion, yield and SOP copilots, read-only MCP servers for fab and knowledge, a Qdrant SOP retriever   with a refusal gate, a ClickHouse sink with row policies, Dagster assets, and the fab eval gates in CI.
