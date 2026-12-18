@@ -35,6 +35,7 @@ def test_secom_path_runs_on_secom_shaped_files(tmp_path):
     out = secom_auc(*_secom_files(tmp_path))
     # uncorrelated noise has no PCA subspace to speak of: the shift shows up in Q, not T2
     assert out["secom_auc_q"] > 0.7 and 0 <= out["secom_auc_t2"] <= 1
+    assert out["secom_auc_exceed"] > 0.7
 
 
 def test_wm811k_pickle_to_npz_to_eval(tmp_path):
@@ -75,10 +76,17 @@ def test_calibrate_sets_floors_and_gates_real_metrics(tmp_path):
 
     path = tmp_path / "real_gates.json"
     assert real_gates_for("rf", path) == {}  # no file -> real data reported, not gated
-    m = {"secom_auc_q": 0.70, "secom_auc_t2": 0.60, "wm811k_acc": 0.90, "wm811k_macro_f1": 0.80}
+    m = {
+        "secom_auc_q": 0.70,
+        "secom_auc_t2": 0.60,
+        "secom_auc_exceed": 0.65,
+        "wm811k_acc": 0.90,
+        "wm811k_macro_f1": 0.80,
+    }
     calibrate(m, "rf", path)
     g = real_gates_for("rf", path)
     assert g["secom_auc_q"] == round(0.70 - REAL_MARGIN, 2)
+    assert g["secom_auc_exceed"] == round(0.65 - REAL_MARGIN, 2)
     assert g["wm811k_macro_f1"] == round(0.80 - REAL_MARGIN, 2)
     assert real_gates_for("cnn", path) == {k: v for k, v in g.items() if k.startswith("secom")}
 
