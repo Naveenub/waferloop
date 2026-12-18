@@ -14,18 +14,21 @@ from analog_flow.spec import AnalogSpec
 ROOT = Path(__file__).resolve().parents[3]
 SKY = ROOT / "tools" / "analog" / "ldo_sky130.yaml"
 PDK = "8afc8346a57fe1ab7934ba5a6056ea8b43078e71"
-PINS = {"MAGIC_VERSION": "8.3.623", "NETGEN_VERSION": "1.5.316", "SKY130_PDK_HASH": PDK}
+PINS = {"NGSPICE_APT_VERSION": "42+ds-3build1", "MAGIC_VERSION": "8.3.623", "NETGEN_VERSION": "1.5.316", 
+        "SKY130_PDK_HASH": PDK}
 GOOD = {"vout_v": 1.2, "load_reg_mv": 5, "line_reg_mv_per_v": 1, "iq_ua": 10, "peaking_db": 1,
         "pm_deg": 60}  # fmt: skip
 
 
 class FakeSandbox(DockerRunner):
     def __init__(\
-        self, magic="8.3.623", netgen="1.5.316", drc=0, lvs_ok=True, vacuous_lvs=False, pdk=PDK\
+        self, magic="8.3.623", netgen="1.5.316", drc=0, lvs_ok=True, vacuous_lvs=False, pdk=PDK,\
+        ng_path="/usr/bin/ngspice", ng="42",\
     ):
         super().__init__(image="fake", uid=1000, gid=1000)
         self.magic, self.netgen, self.drc = magic, netgen, drc
         self.lvs_ok, self.vacuous, self.pdk = lvs_ok, vacuous_lvs, pdk
+        self.ng_path, self.ng = ng_path, ng
 
     def run(self, argv, workdir, timeout_s, log_name):
         a = list(argv)
@@ -33,6 +36,10 @@ class FakeSandbox(DockerRunner):
         if a[0] == "ngspice":
             n = re.search(r"WL_MEAS_([a-f0-9]+)", (workdir / "deck.cir").read_text())[1]
             log = "\n".join(f"WL_MEAS_{n} {k} {v}" for k, v in GOOD.items())
+        elif a[:3] == ["ll", "sh", "-c"]:
+            log = f"{self.ng_path}\n" if self.ng_path else ""
+        elif a[:3] == ["ll", "ngspice", "-v"]:
+            log = f"ngspice-{self.ng} : Circuit level simulation program\n"
         elif a[:2] == ["ll", "cat"]:
             log = f"/opt/pdk/ciel/sky130/versions/{self.pdk}/sky130A\n" if self.pdk else ""
         elif a[:3] == ["ll", "magic", "--version"]:
@@ -110,6 +117,19 @@ def test_vacuous_lvs_is_caught_by_the_negative_control(tmp_path):
 @pytest.mark.parametrize("kw", [{"magic": "8.3.709"}, {"netgen": "1.5.133"}, {"magic": ""}])
 def test_unpinned_or_unreadable_tool_versions_block(tmp_path, kw):
     assert not go(tmp_path, FakeSandbox(**kw)).exit_criterion_met
+
+
+@pytest.mark.parametrize(
+    "kw", [{"ng_path": "/root/.nix/bin/ngspice"}, {"ng": "43"}, {"ng": ""}, {"ng_path": ""}]
+)
+def test_stand_in_ngspice_blocks(tmp_path, kw):
+    v = go(tmp_path, FakeSandbox(**kw))
+    assert not v.exit_criterion_met and any("ngspice" in r for r in v.reasons)
+
+
+def test_missing_ngspice_pin_blocks(tmp_path):
+    v = go(tmp_path, pins={k: x for k, x in PINS.items() if k != "NGSPICE_APT_VERSION"})
+    assert not v.exit_criterion_met and any("ngspice" in r for r in v.reasons)
 
 
 @pytest.mark.parametrize("pdk", ["1" * 40, "", PDK[:12]])
