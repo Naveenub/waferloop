@@ -35,6 +35,8 @@ All notable changes to waferloop are recorded here. The format follows
 - Ingestion with typed records, SECS/GEM over HSMS (with TLS tunnel and per-tool data dictionaries), a simulated line with     fault injection, SPC (Western Electric, Nelson, CUSUM), FDC (PCA T2/Q), wafer-map classifiers (random forest, CNN), a        SimPy digital twin, excursion, yield and SOP copilots, read-only MCP servers for fab and knowledge, a Qdrant SOP retriever   with a refusal gate, a ClickHouse sink with row policies, Dagster assets, and the fab eval gates in CI.
 - Migrations 0002 to 0004: `track_event.chamber`, row-level security on the fab child tables, forced RLS and the `wl_app`      role, and `data/rls_guard.py`.
 - SECOM run (2026-12-11): AUC Q 0.545 and T2 0.513, close to chance. FDC now also reports a robust exceedance score (AUC       0.631 on the same split, gated at 0.58); `FdcModel.capped_` flags a moot `var_explained`. Live ClickHouse 25.8 row-policy    test passed.
+- HSMS collector reconnect: a dropped tool session is replaced and S1F17/S2F33/S2F35/S2F37 are repeated                        (`HsmsCollector(reconnect=True)`), found by `fab_ingest/test_hsms_independent.py` running against                            `fab_ingest/hsms_peer.py`, an independent raw-socket E37/E5 tool peer. Not a real tool or vendor simulator: that run is      still open.
+- `HsmsCollector.stop()` no longer hangs on a dead peer.
 
 #### P4 Analog and mixed
 - LDO block (netlist, generated schematic, scripted layout), a 45-corner simulation gate that fails closed, a surrogate gate   in CI, OpenRAM integration, `make analog-gate-sky130`, `make analog-signoff` and `make sram-signoff`.
