@@ -65,7 +65,7 @@ air-gap bundle build, an external penetration test, the web UI in a browser, and
 |---|---|---|
 | P0 Foundation | In progress: pinned image build, PicoRV32 baseline, a real k3s cluster run and the gVisor/Kata sandbox sign-off are pending | `docs/phase-0-checklist.md`, `docs/baseline.md`, `docs/runtime-escape-review.md` |
 | P1 Design MVP | Code and tests in, plus the 20-block x 3-PDK suite and a 6-case spec-to-RTL benchmark; neither has run (they need the image, and the gateway for the LLM pass). Temporal wrapper, standards RAG and the optional Postgres step log and checkpointer are built, not exercised on the image | `docs/phase-1-checklist.md` |
-| P2 Verify and signoff | Code, tests and eval gates in (3 signoff, 11 coverage and 16 formal cases); stages run once on real sby/Verilator/Netgen outside the image; exit criteria not met, nothing run on the real image | `docs/phase-2-checklist.md` |
+| P2 Verify and signoff | Code, tests and eval gates in (6 signoff, 11 coverage and 16 formal cases); stages run once on real sby/Verilator/Netgen outside the image; exit criteria not met, nothing run on the real image | `docs/phase-2-checklist.md` |
 | P3 Fab plane | Implemented against simulated data, including HSMS ingest and forced row-level security; SECOM run (AUC near chance, see checklist); WM-811K run, SOP threshold calibration and a real-tool run are still open; live ClickHouse test passed | `docs/phase-3-checklist.md` |
 | P4 Analog | Block: LDO (chosen); bandgap not started. LDO passes the 45-corner gate on real SKY130 models, on the host and through the sandboxed `DockerRunner` (on a stand-in image, not the pinned one); the LDO has a scripted layout that is DRC/LVS-clean on dev tools, and `make analog-signoff` chains gate, layout, DRC and LVS, but it has not run on the pinned image, so exit not met | `docs/phase-4-checklist.md` |
 | P5 Hardening and GA | Building blocks in and tested against stubs (OPA on the EDA and fab MCP servers, audit log, RBAC, Avro/Apicurio, air-gap bundle, SLO rules, DR drill tool and DR manifests, tenant provisioning); production OpenBao overlay, supply-chain workflow and GA docs written but never run; two internal pen-test passes (15 findings, all fixed), no external test; nothing deployed, no drill, exit not met | `docs/phase-5-checklist.md`, `docs/threat-model.md`, `docs/sandbox-policy.md`, `docs/pentest-findings.md` |
@@ -372,7 +372,7 @@ Licenses of the tools, libraries, services and models the repository names are i
   | `rtl_to_gds_smoke` | 5 blocks, SKY130 | `make eval` |
   | `p1_rtl_to_gds` | 20 blocks x 3 PDKs, gate 0.70 per PDK | `make eval-p1` (`WL_GATEWAY_URL` for the LLM pass) |
   | `p1_spec_to_rtl` | 6 cases | `make eval-spec` |
-  | `p2_verify_signoff` | 3 signoff, 11 coverage and 16 formal cases | `make eval-p2` (`ARGS=--llm` for the gateway
+  | `p2_verify_signoff` | 6 signoff, 11 coverage and 16 formal cases | `make eval-p2` (`ARGS=--llm` for the gateway
   proposers), `make eval-p2-fixer` |
   | fab eval | synthetic wafer maps, excursion injection, optional SECOM and WM-811K files | `make fab-eval` |
   | `verilogeval`, `rtllm` | 156 and 50 cases, fetched at pinned revisions | `make eval-hdl` (`ARGS=--golden` scores the
