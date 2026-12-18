@@ -61,6 +61,29 @@ def test_fdc_flags_fault_and_ranks_culprit_variable():
     assert model.contributions(bad, 0, top=1)[0][0] == "f"
 
 
+def test_fdc_exceedance_score_flags_fault_and_ignores_missing():
+    x = _fdc_data()
+    model = fdc.FdcModel().fit(x.iloc[:200])
+    test = x.iloc[200:].copy()
+    assert model.score(test).exceed.mean() < model.exceed_limit_ + 0.05
+    bad = test.iloc[:5].copy()
+    bad[["a", "b", "c", "d"]] += 20.0
+    s = model.score(bad)
+    assert (s.exceed > s.exceed_limit).all()
+    assert (s.exceed >= 4 / 12 - 1e-9).all()
+    blank = test.iloc[:3].copy()
+    blank[:] = np.nan  # a missing value is not an exceedance
+    assert (model.score(blank).exceed == 0).all()
+
+
+def test_fdc_reports_when_component_cap_made_var_explained_moot():
+    x = _fdc_data()
+    assert not fdc.FdcModel(var_explained=0.9).fit(x).capped_
+    noise = pd.DataFrame(np.random.default_rng(3).normal(size=(200, 60)))
+    noise.columns = [f"n{i}" for i in range(60)]
+    assert fdc.FdcModel(var_explained=0.95, max_components=5).fit(noise).capped_
+
+
 def test_fdc_handles_nan_and_constant_columns():
     x = _fdc_data()
     x["const"] = 1.0
