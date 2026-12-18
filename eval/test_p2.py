@@ -41,7 +41,8 @@ def test_suite_loads_and_references_real_files():
     for c in s["formal_cases"]:
         assert all((root / p).is_file() for p in [*c["rtl"], c["props"]])
     smoke = yaml.safe_load((SUITE.parent / "rtl_to_gds_smoke.yaml").read_text())
-    names = {b["name"] for b in smoke["blocks"]}
+    larger = yaml.safe_load((SUITE.parent / "p2_signoff_blocks.yaml").read_text())
+    names = {b["name"] for b in smoke["blocks"] + larger["blocks"]}
     assert {c["block"] for c in s["signoff_cases"]} <= names
     assert len(s["signoff_cases"]) >= s["thresholds"]["min_dirty_signoff_cases"]
 
