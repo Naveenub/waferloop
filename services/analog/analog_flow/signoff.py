@@ -1,21 +1,20 @@
 """P4 exit chain: sim gate -> layout -> DRC -> LVS, recorded as one verdict.
 
-`run_signoff` is the only place that says "an analog block went through sim and DRC/LVS". It
-reports `exit_criterion_met` only when all of these hold, and lists every reason otherwise:
+`run_signoff` is the only place that says "an analog block went through sim and DRC/LVS". It reports `exit_criterion_met` 
+only when all of these hold, and lists every reason otherwise:
 
 * the real (non-surrogate) corner gate passed and unlocked layout (`require_gate_pass`);
 * the layout was generated through the same sandboxed `DockerRunner` as the checks, not on the host;
-* Magic DRC reports 0 violations and Netgen LVS matches uniquely against the exact netlist the gate
-  simulated (its sha256 is taken before the gate and again at the end; a change fails the run);
-* an LVS negative control (reference with one device width doubled) is rejected, so a vacuous LVS
-  cannot pass;
-* the gate ran all 45 corners, and ngspice under `ll` is `/usr/bin/ngspice` at the pinned major
-  (`NGSPICE_APT_VERSION`): the corners must have run on the pinned image, not a stand-in with the right Magic;
-* Magic (and Netgen, when `NETGEN_VERSION` is set) report the versions pinned in
-  `images/tools.lock.env`. An unreadable version is a mismatch;
+* Magic DRC reports 0 violations and Netgen LVS matches uniquely against the exact netlist the gate simulated (its sha256 
+  is taken before the gate and again at the end; a change fails the run);
+* an LVS negative control (reference with one device width doubled) is rejected, so a vacuous LVS cannot pass;
+* the gate ran all 45 corners, and ngspice under `ll` is `/usr/bin/ngspice` at the pinned major (`NGSPICE_APT_VERSION`): 
+  the corners must have run on the pinned image, not a stand-in with the right Magic;
+* Magic (and Netgen, when `NETGEN_VERSION` is set) report the versions pinned in `images/tools.lock.env`. An unreadable 
+  version is a mismatch;
 * the baked sky130A PDK is the pinned open_pdks revision (`SKY130_PDK_HASH`, recorded by the image build in
-  `/opt/pdk/wl-pdk-rev.txt`). A missing pin, an unreadable record or another revision is a mismatch: a pass on
-  some other PDK build is not a pass on the pinned image.
+  `/opt/pdk/wl-pdk-rev.txt`). A missing pin, an unreadable record or another revision is a mismatch: a pass on some other 
+  PDK build is not a pass on the pinned image.
 
 `python -m analog_flow.signoff` exits 0 met, 1 ran but not met, 2 preflight failed (nothing recorded).
 """
