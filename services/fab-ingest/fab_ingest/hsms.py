@@ -12,20 +12,26 @@ The default dictionary is the demo convention:
 clock formats are read too (see `DataDictionary.parse_time`). With `request_online=True` the host sends S1F17 before report 
 setup. Events with no timestamp or an unknown CEID/RPTID/TRID are rejected (dead-lettered), not guessed.
 
-Report setup: with `setup_reports=True` the host configures each tool itself (S2F33 define report,
-S2F35 link event report, S2F37 enable event) from the dictionary and requires a zero ACK for each,
-so the tool, not a convention, decides what it sends. Report decoding is by RPTID, in dictionary
-order. DATAID/VID/CEID/RPTID are sent as secsgem's smallest unsigned integer type; for a tool that
-demands fixed-width IDs pass `u4_ids=True` (all four go out as U4). Checked on the wire format only,
-not yet against a real tool.
+Report setup: with `setup_reports=True` the host configures each tool itself (S2F33 define report, S2F35 link event report,
+S2F37 enable event) from the dictionary and requires a zero ACK for each, so the tool, not a convention, decides what it 
+sends. Report decoding is by RPTID, in dictionary order. DATAID/VID/CEID/RPTID are sent as secsgem's smallest unsigned 
+integer type; for a tool that demands fixed-width IDs pass `u4_ids=True` (all four go out as U4). Checked on the wire 
+format and against `hsms_peer.ToolPeer` (an independent E37/E5 implementation), not yet against a real tool.
 
-Transport: plain HSMS is accepted only on loopback. For anything else pass a `TlsConfig` (mutual
-TLS, see fab_ingest.tls) or explicitly set `allow_insecure=True`.
+Reconnect: when a tool drops (power cycle, network), secsgem 0.3.0 reconnects at the HSMS layer but its GEM state machine 
+then raises and the host never redoes S1F17/S2F33/S2F35/S2F37, so a tool that forgot the host's reports stays silent 
+forever. The collector therefore replaces the dropped session with a fresh one and repeats online request and report setup 
+(`reconnect=True`, backoff `reconnect_delay` .. `reconnect_max_delay`); `reconnects` counts them, `last_error` says why
+a try failed.
 
-`HsmsEquipment` is a simulator that speaks these messages over a real socket; `HsmsCollector` is the
-host side (active connect, one session per tool) feeding `Ingestor`.
+Transport: plain HSMS is accepted only on loopback. For anything else pass a `TlsConfig` (mutual TLS, see fab_ingest.tls) 
+or explicitly set `allow_insecure=True`.
+
+`HsmsEquipment` is a simulator that speaks these messages over a real socket; `HsmsCollector` is the host side (active 
+connect, one session per tool) feeding `Ingestor`.
 """
 
+import queue
 import socket
 import threading
 import time
@@ -58,8 +64,8 @@ def _free_loopback_port() -> int:
 
 # ---- equipment side (simulator) -------------------------------------------------------------
 class HsmsEquipment:
-    """Simulated tool. With `strict_reports=True` it behaves like a real tool: an event is sent only
-    if the host defined its report (S2F33), linked it (S2F35) and enabled it (S2F37)."""
+    """Simulated tool. With `strict_reports=True` it behaves like a real tool: an event is sent only if the host defined 
+    its report (S2F33), linked it (S2F35) and enabled it (S2F37)."""
 
     def __init__(
         self,
@@ -97,10 +103,10 @@ class HsmsEquipment:
         return self._h.waitfor_communicating(timeout)
 
     def stop(self, timeout: float = 5.0) -> None:
-        """Stop the simulated tool BEFORE its host. secsgem 0.3.0's passive-side disable() hangs
-        forever if the peer already disconnected *or never connected* (its listener thread dies
-        without clearing a flag), so it runs in a daemon thread and is abandoned after `timeout`.
-        Real tools are passive on their own side, so production code never calls this."""
+        """Stop the simulated tool BEFORE its host. secsgem 0.3.0's passive-side disable() hangs forever if the peer 
+        already disconnected *or never connected* (its listener thread dies without clearing a flag), so it runs in a 
+        daemon thread and is abandoned after `timeout`. Real tools are passive on their own side, so production code never 
+        calls this."""
         t = threading.Thread(target=self._h.disable, daemon=True)
         t.start()
         t.join(timeout)
@@ -225,6 +231,9 @@ class HsmsCollector:
         setup_reports: bool = False,
         u4_ids: bool = False,
         request_online: bool = False,
+        reconnect: bool = True,
+        reconnect_delay: float = 1.0,
+        reconnect_max_delay: float = 30.0,
     ):
         if tls is None and not allow_insecure:
             remote = [n for n, (host, _) in endpoints.items() if not is_loopback(host)]
@@ -242,6 +251,14 @@ class HsmsCollector:
         self._endpoints, self._tls = dict(endpoints), tls      
         self._handlers: dict[str, secsgem.gem.GemHandler] = {}
         self._tunnels: dict[str, TlsEgress] = {}
+        self._dial: dict[str, tuple[str, int]] = {}
+        self._reconnect = reconnect
+        self._delay, self._max_delay = reconnect_delay, reconnect_max_delay
+        self._stopping = threading.Event()
+        self._lost: queue.Queue = queue.Queue()
+        self._supervisor: threading.Thread | None = None
+        self.reconnects: dict[str, int] = {n: 0 for n in endpoints}
+        self.last_error: dict[str, str] = {}
         self._count = 0
         self._count_lock = threading.Lock()
     
@@ -252,32 +269,83 @@ class HsmsCollector:
     def received(self) -> int:
         return self._count
 
-    def start(self, timeout: float = 15.0) -> None:
+    def _open(self, name: str) -> "secsgem.gem.GemHandler":
+        host, port = self._dial[name]
+        h = secsgem.gem.GemHandler(_settings(host, port, True, secsgem.common.DeviceType.HOST))
+        h.register_stream_function(6, 11, self._cb(name, self._on_s6f11))
+        h.register_stream_function(6, 1, self._cb(name, self._on_s6f1))
+        h.protocol.events.disconnected += lambda _d, n=name, hh=h: self._on_lost(n, hh)
+        self._handlers[name] = h
+        return h
+
+    def _on_lost(self, name: str, h) -> None:
+        if not self._stopping.is_set() and self._handlers.get(name) is h:
+            self._lost.put((name, h))
+
+    def _bring_up(self, name: str, h, timeout: float) -> None:
+        if not h.waitfor_communicating(timeout):
+            why = self._tunnels[name].last_error if name in self._tunnels else None
+            raise ConnectionError(
+                f"HSMS session to {name} did not reach COMMUNICATING" + (f" ({why})" if why else "")
+            )
+        if self._request_online:
+            self._go_online(name, h)
+        if self._setup_reports:
+            self._configure_reports(name, h)
+
+  def start(self, timeout: float = 15.0) -> None:
         for name, (host, port) in self._endpoints.items():
             if self._tls is not None:  # secsgem dials a loopback tunnel; the tunnel dials the tool
                 tun = self._tunnels[name] = TlsEgress((host, port), self._tls)
                 host, port = LOOPBACK, tun.start()
-            h = secsgem.gem.GemHandler(_settings(host, port, True, secsgem.common.DeviceType.HOST))
-            h.register_stream_function(6, 11, self._cb(name, self._on_s6f11))
-            h.register_stream_function(6, 1, self._cb(name, self._on_s6f1))
-            self._handlers[name] = h
+            self._dial[name] = (host, port)
+            self._open(name)
         for h in self._handlers.values():
             h.enable()
         for name, h in self._handlers.items():
-            if not h.waitfor_communicating(timeout):
-                why = self._tunnels[name].last_error if name in self._tunnels else None
-                raise ConnectionError(
-                    f"HSMS session to {name} did not reach COMMUNICATING"
-                    + (f" ({why})" if why else "")
-                )
-            if self._request_online:
-                self._go_online(name, h)
-            if self._setup_reports:
-                self._configure_reports(name, h)
+            self._bring_up(name, h, timeout)
+        if self._reconnect and self._supervisor is None:
+            self._supervisor = threading.Thread(target=self._supervise, daemon=True)
+            self._supervisor.start()
+
+    @staticmethod
+    def _disable(h, timeout: float = 2.0) -> None:
+        """secsgem's disable() can hang on a dead peer; give it `timeout` and move on."""
+        t = threading.Thread(target=h.disable, daemon=True)
+        t.start()
+        t.join(timeout)
+
+    def _supervise(self) -> None:
+        """Replace a dropped session with a fresh one and redo online request and report setup."""
+        while not self._stopping.is_set():
+            try:
+                name, old = self._lost.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            if self._handlers.get(name) is not old:
+                continue
+            delay = self._delay
+            while not self._stopping.is_set():
+                self._disable(old)
+                h = self._open(name)
+                try:
+                    h.enable()
+                    self._bring_up(name, h, 10.0)
+                except (ConnectionError, OSError) as e:
+                    self.last_error[name] = str(e)[:200]
+                    old = h
+                    if self._stopping.wait(delay):
+                        return
+                    delay = min(delay * 2, self._max_delay)
+                    continue
+                self.last_error.pop(name, None)
+                self.reconnects[name] += 1
+                break
 
     def stop(self) -> None:
+        self._stopping.set()
         for h in self._handlers.values():
-            h.disable()
+            self._disable(h)
         for t in self._tunnels.values():
             t.stop()
 
