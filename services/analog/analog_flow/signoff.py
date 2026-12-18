@@ -9,6 +9,8 @@ reports `exit_criterion_met` only when all of these hold, and lists every reason
   simulated (its sha256 is taken before the gate and again at the end; a change fails the run);
 * an LVS negative control (reference with one device width doubled) is rejected, so a vacuous LVS
   cannot pass;
+* the gate ran all 45 corners, and ngspice under `ll` is `/usr/bin/ngspice` at the pinned major
+  (`NGSPICE_APT_VERSION`): the corners must have run on the pinned image, not a stand-in with the right Magic;
 * Magic (and Netgen, when `NETGEN_VERSION` is set) report the versions pinned in
   `images/tools.lock.env`. An unreadable version is a mismatch;
 * the baked sky130A PDK is the pinned open_pdks revision (`SKY130_PDK_HASH`, recorded by the image build in
@@ -42,6 +44,8 @@ LOCK = ROOT / "images" / "tools.lock.env"
 LayoutFn = Callable[[Path, Runner], Path]
 _VERSION = re.compile(r"\b(\d+\.\d+\.\d+)\b")
 _NETGEN = re.compile(r"Netgen\s+(\d+\.\d+\.\d+)")
+_NGSPICE = re.compile(r"ngspice-(\d+)")
+EXPECTED_CORNERS = 45  # 5 process x 3 temp x 3 supply
 _REV40 = re.compile(r"\b([0-9a-f]{40})\b")
 PDK_REV_FILE = "/opt/pdk/wl-pdk-rev.txt"
 _MOS_W = re.compile(r"^(X\S+\s.*sky130_fd_pr__[np]fet\S*\s.*?\bw=)([0-9.]+)", re.M)
@@ -147,6 +151,9 @@ def run_signoff(
             },
         )
         require_gate_pass(gate)
+        if gate.corners_total != EXPECTED_CORNERS or gate.corners_run != gate.corners_total:
+            n = EXPECTED_CORNERS
+            why.append(f"corners run {gate.corners_run}/{gate.corners_total}, expected {n}/{n}")
     except GateError as e:
         why.append(f"gate: {e}")
         if "gate" not in v.stages:
@@ -206,7 +213,20 @@ def run_signoff(
         m = _NETGEN.search(ng_log.read_text(errors="replace"))
         ng = m[1] if m else None
     pdk = _pdk_revs(runner, root / "probe_pdk")
-    v.environment |= {"magic": magic, "netgen": ng, "pdk_revs": pdk}
+    ng_path = _probe(
+        runner, root / "p_ngpath", ["ll", "sh", "-c", "command -v ngspice"], "ngspice.path",
+        re.compile(r"(/\S+/ngspice)\s*$", re.M),
+    )  # fmt: skip
+    ng_ver = _probe(runner, root / "p_ngver", ["ll", "ngspice", "-v"], "ngspice.ver", _NGSPICE)
+    v.environment |= {
+        "magic": magic, "netgen": ng, "pdk_revs": pdk,
+        "ngspice_path": ng_path, "ngspice_major": ng_ver,
+    }  # fmt: skip
+    if ng_path != "/usr/bin/ngspice":
+        why.append(f"ngspice resolves to {ng_path!r}, not /usr/bin/ngspice")
+    want = pins.get("NGSPICE_APT_VERSION", "").split("+", 1)[0]
+    if not want or ng_ver != want:
+        why.append(f"ngspice major {ng_ver!r} != pinned {want!r}")
     if not pins.get("MAGIC_VERSION") or magic != pins["MAGIC_VERSION"]:
         why.append(f"magic {magic!r} != pinned {pins.get('MAGIC_VERSION')!r}")
     if pins.get("NETGEN_VERSION") and ng != pins["NETGEN_VERSION"]:
