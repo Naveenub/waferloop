@@ -1,8 +1,8 @@
 suite: p2_verify_signoff
 pdk: sky130
 # P2 exit criteria (blueprint section 2):
-#   coverage and formal agents beat the no-agent baseline on this set;
-#   the signoff fixer closes >= 50% of DRC/LVS violations unaided.
+#   coverage and formal agents beat the no-agent baseline on this set; the signoff fixer closes >= 50% of DRC/LVS 
+#   violations unaided.
 # Gates are checked by `python -m eval.p2 --suite ...` (non-zero exit on failure).
 thresholds:
   fixer_closure_rate: 0.50     # violation-weighted: sum(closed) / sum(initial), over cases that start dirty
@@ -10,12 +10,19 @@ thresholds:
   false_proofs: 0              # hard gate: a proof on a design that must fail
   coverage_beats_baseline: true
   formal_beats_baseline: true
-# Stressed P&R settings meant to produce DRC/LVS violations. Sources are the pinned blocks from
-# rtl_to_gds_smoke.yaml, fetched by `make flow-<block>` into tools/flows/work/<block>/src.
+# Stressed P&R settings meant to produce DRC/LVS violations. Sources are the pinned blocks from rtl_to_gds_smoke.yaml (the 
+# three small ones) and p2_signoff_blocks.yaml (the larger ones), fetched by `make flow-<block>` into 
+# tools/flows/work/<block>/src.
 signoff_cases:
   - {name: uart_tx_dense, block: uart_tx, core_util: 80, target_density_pct: 85}
   - {name: sfifo_dense, block: fifo_sync, core_util: 80, target_density_pct: 85}
   - {name: alu32_dense, block: alu32, core_util: 85, target_density_pct: 90}
+  # Larger blocks (picorv32 is a 3000-line CPU). Settings are a first guess and have NOT been run on the image: push too 
+  # hard and routing fails (a tool_error, which fails the gate), too soft and the case starts clean and counts for nothing. 
+  # Retune core_util / target_density_pct after the first `make eval-p2-fixer`.
+  - {name: picorv32_dense, block: picorv32, core_util: 65, target_density_pct: 70, clock_period_ns: 12.0}
+  - {name: axis_switch_dense, block: axis_switch, core_util: 75, target_density_pct: 80}
+  - {name: axis_crosspoint_dense, block: axis_crosspoint, core_util: 75, target_density_pct: 80}
 coverage_cases:
   - name: alu_small
     rtl: [eval/p2_cases/coverage/alu_small.v]
@@ -23,8 +30,8 @@ coverage_cases:
     tb: eval/p2_cases/coverage/alu_small_tb.sv
     tb_top: tb
     target_pct: 95
-  # Seeds pass but leave holes, so the writer has real work to do. Measured with Verilator 5.020 on the
-  # real tool (line coverage only; 5.020's lcov has no BRDA records): alu 57%, fifo4 64%, arb4 43%, crc8 75%.
+  # Seeds pass but leave holes, so the writer has real work to do. Measured with Verilator 5.020 on the real tool (line 
+  # coverage only; 5.020's lcov has no BRDA records): alu 57%, fifo4 64%, arb4 43%, crc8 75%.
   - name: fifo4
     rtl: [eval/p2_cases/coverage/fifo4.v]
     top: fifo4
@@ -47,9 +54,9 @@ coverage_cases:
   - {name: gray4, rtl: [eval/p2_cases/coverage/gray4.v], top: gray4, tb: eval/p2_cases/coverage/gray4_tb.sv, tb_top: tb, target_pct: 90}
   - {name: lfsr8, rtl: [eval/p2_cases/coverage/lfsr8.v], top: lfsr8, tb: eval/p2_cases/coverage/lfsr8_tb.sv, tb_top: tb, target_pct: 90}
   - {name: pwm8, rtl: [eval/p2_cases/coverage/pwm8.v], top: pwm8, tb: eval/p2_cases/coverage/pwm8_tb.sv, tb_top: tb, target_pct: 90}
-  # Larger blocks (100-180 lines of RTL each, hierarchical or multi-register). Seeds exercise one happy path;
-  # line coverage measured with Verilator 5.020: uart_core 86%, fifo16 71%, spi_master 91%, axil_regs 71%.
-  # uart_core has no formal case: z3 needs minutes on its hierarchy, so it is a coverage block only.
+  # Larger blocks (100-180 lines of RTL each, hierarchical or multi-register). Seeds exercise one happy path; line coverage 
+  # measured with Verilator 5.020: uart_core 86%, fifo16 71%, spi_master 91%, axil_regs 71%. uart_core has no formal case: 
+  # z3 needs minutes on its hierarchy, so it is a coverage block only.
   - {name: uart_core, rtl: [eval/p2_cases/coverage/uart_core.v], top: uart_core, tb: eval/p2_cases/coverage/uart_core_tb.sv, tb_top: tb, target_pct: 95}
   - {name: fifo16, rtl: [eval/p2_cases/coverage/fifo16.v], top: fifo16, tb: eval/p2_cases/coverage/fifo16_tb.sv, tb_top: tb, target_pct: 95}
   - {name: spi_master, rtl: [eval/p2_cases/coverage/spi_master.v], top: spi_master, tb: eval/p2_cases/coverage/spi_master_tb.sv, tb_top: tb, target_pct: 98}
@@ -59,19 +66,19 @@ formal_cases:
   - {name: counter_bug, rtl: [eval/p2_cases/formal/counter_bug.v], props: eval/p2_cases/formal/props_le9.v, top: counter_formal, expect: counterexample}
   # not 2-inductive: the one-shot baseline at depth 2 answers "unknown"; the agent escalates the engine
   - {name: counter_ne12_shallow, rtl: [eval/p2_cases/formal/counter_good.v], props: eval/p2_cases/formal/props_ne12.v, top: counter_formal, depth: 2, expect: proved}
-  # FIFO and arbiter blocks (verdicts checked with SymbiYosys + z3). A counterexample case must ship
-  # its RTL as `*_bug.v`: the dry-run fake in eval/p2.py keys on that suffix.
+  # FIFO and arbiter blocks (verdicts checked with SymbiYosys + z3). A counterexample case must ship its RTL as `*_bug.v`: 
+  # the dry-run fake in eval/p2.py keys on that suffix.
   - {name: fifo4_count, rtl: [eval/p2_cases/coverage/fifo4.v], props: eval/p2_cases/formal/props_fifo4.v, top: fifo4_formal, expect: proved}
   - {name: fifo4_overflow_bug, rtl: [eval/p2_cases/formal/fifo4_bug.v], props: eval/p2_cases/formal/props_fifo4.v, top: fifo4_formal, expect: counterexample}
   - {name: arb4_grant_safety, rtl: [eval/p2_cases/coverage/arb4.v], props: eval/p2_cases/formal/props_arb4.v, top: arb4_formal, expect: proved}
   - {name: arb4_double_grant_bug, rtl: [eval/p2_cases/formal/arb4_bug.v], props: eval/p2_cases/formal/props_arb4.v, top: arb4_formal, expect: counterexample}
-  # Verified with real sby 0.33 + yosys 0.33 + z3 (both smtbmc z3 and abc pdr): gray4 proves, gray4_bug fails
-  # at step 3, lfsr8 proves.
+  # Verified with real sby 0.33 + yosys 0.33 + z3 (both smtbmc z3 and abc pdr): gray4 proves, gray4_bug fails at step 3, 
+  # lfsr8 proves.
   - {name: gray4_one_bit, rtl: [eval/p2_cases/coverage/gray4.v], props: eval/p2_cases/formal/props_gray4.v, top: gray4_formal, expect: proved}
   - {name: gray4_binary_bug, rtl: [eval/p2_cases/formal/gray4_bug.v], props: eval/p2_cases/formal/props_gray4.v, top: gray4_formal, expect: counterexample}
   - {name: lfsr8_nonzero, rtl: [eval/p2_cases/coverage/lfsr8.v], props: eval/p2_cases/formal/props_lfsr8.v, top: lfsr8_formal, expect: proved}
-  # Larger blocks, verified with real sby 0.33 + yosys 0.33 + z3 under both smtbmc z3 and abc pdr. The formal
-  # wrappers instantiate shallow configurations (short frames, narrow buses) so every verdict fits depth 20.
+  # Larger blocks, verified with real sby 0.33 + yosys 0.33 + z3 under both smtbmc z3 and abc pdr. The formal wrappers instantiate 
+  # shallow configurations (short frames, narrow buses) so every verdict fits depth 20.
   - {name: fifo16_pointers, rtl: [eval/p2_cases/coverage/fifo16.v], props: eval/p2_cases/formal/props_fifo16.v, top: fifo16_formal, expect: proved}
   - {name: fifo16_level_drift_bug, rtl: [eval/p2_cases/formal/fifo16_bug.v], props: eval/p2_cases/formal/props_fifo16.v, top: fifo16_formal, expect: counterexample}
   - {name: spi_frame_clock, rtl: [eval/p2_cases/coverage/spi_master.v], props: eval/p2_cases/formal/props_spi.v, top: spi_formal, expect: proved}
