@@ -1,12 +1,11 @@
-"""P3 fab-plane eval gates (blueprint section 11): wafer-map classification, synthetic excursion
-injection, optional SECOM FDC. Regression below threshold exits non-zero so CI blocks the merge.
+"""P3 fab-plane eval gates (blueprint section 11): wafer-map classification, synthetic excursion injection, optional SECOM
+FDC. Regression below threshold exits non-zero so CI blocks the merge.
 
-Real-data runs (SECOM, WM-811K) happen only when their files are passed (not bundled, and not
-downloadable from the CI sandbox). They are gated only against floors in eval/real_gates.json,
-which exist only after `--calibrate` was run on a host with the datasets; until then they are
-reported, never gated. The easy synthetic set is solved perfectly by every classifier, so it
-cannot rank them; the hard synthetic benchmark (`--hard-models rf,cnn`) can, with a paired
-bootstrap CI on the accuracy gap. It is still synthetic. Convert LSWMD.pkl once with:
+Real-data runs (SECOM, WM-811K) happen only when their files are passed (not bundled, and not downloadable from the CI 
+sandbox). They are gated only against floors in eval/real_gates.json, which exist only after `--calibrate` was run on a 
+host with the datasets; until then they are reported, never gated. The easy synthetic set is solved perfectly by every 
+classifier, so it cannot rank them; the hard synthetic benchmark (`--hard-models rf,cnn`) can, with a paired bootstrap CI 
+on the accuracy gap. It is still synthetic. Convert LSWMD.pkl once with:
     python -m fab_ingest.loaders_cli LSWMD.pkl wm811k.npz --trusted
 Then, on that host:
     make fab-eval ARGS="--secom-data secom.data --secom-labels secom_labels.data
@@ -34,7 +33,7 @@ GATES = {
 HARD = 1.0  # synth_wafer_map difficulty for the discriminating benchmark
 REAL_GATES_PATH = Path(__file__).with_name("real_gates.json")
 REAL_MARGIN = 0.05  # floor = measured - margin; absorbs split/seed noise, still catches regressions
-SECOM_GATED = ("secom_auc_q", "secom_auc_t2")
+SECOM_GATED = ("secom_auc_q", "secom_auc_t2", "secom_auc_exceed")
 WM811K_GATED = ("wm811k_acc", "wm811k_macro_f1")
 ETCH_TOOLS = [("ETCH-01", "A"), ("ETCH-01", "B"), ("ETCH-02", "A"), ("ETCH-02", "B")]
 FAULT_START, BASELINE_N = 60, 50
@@ -62,12 +61,11 @@ def wafermap_hard(
 ) -> dict[str, float]:
     """Same hard synthetic split for every model, so models can actually be ranked.
 
-    The easy synthetic set is solved perfectly by both the RF and the CNN, which says nothing about
-    which is better. Here every model trains on identical weakened-signal, distractor-laden,
-    rotated maps; accuracy and macro-F1 are reported per model, and for every non-rf model the
-    paired bootstrap 95% CI of (acc_model - acc_rf) over the shared test maps. `distinguishable`
-    is 1.0 only when that CI excludes zero. This is still synthetic: real WM-811K stays the
-    deciding number.
+    The easy synthetic set is solved perfectly by both the RF and the CNN, which says nothing about which is better. Here 
+    every model trains on identical weakened-signal, distractor-laden, rotated maps; accuracy and macro-F1 are reported per 
+    model, and for every non-rf model the paired bootstrap 95% CI of (acc_model - acc_rf) over the shared test maps. 
+    `distinguishable` is 1.0 only when that CI excludes zero. This is still synthetic: real WM-811K stays the deciding 
+    number.
     """
     from sklearn.metrics import f1_score
 
@@ -145,6 +143,7 @@ def secom_auc(data: Path, labels: Path) -> dict[str, float]:
     return {
         "secom_auc_q": float(roc_auc_score(test_y, s.q)),
         "secom_auc_t2": float(roc_auc_score(test_y, s.t2)),
+        "secom_auc_exceed": float(roc_auc_score(test_y, s.exceed)),
     }
 
 
@@ -192,8 +191,8 @@ def calibrate(m: dict[str, float], wm811k_model: str, path: Path = REAL_GATES_PA
     """Set floors from measured real-data metrics; merges into the existing file."""
     g = load_real_gates(path)
     floor = lambda v: round(max(0.0, v - REAL_MARGIN), 2)  # noqa: E731
-    if all(k in m for k in SECOM_GATED):
-        g["secom"] = {k: floor(m[k]) for k in SECOM_GATED}
+    if all(k in m for k in SECOM_GATED[:2]):  # the exceedance floor is added when it was measured
+        g["secom"] = {k: floor(m[k]) for k in SECOM_GATED if k in m}
     if all(k in m for k in WM811K_GATED):
         g.setdefault("wm811k", {})[wm811k_model] = {k: floor(m[k]) for k in WM811K_GATED}
     path.write_text(json.dumps(g, indent=2, sort_keys=True) + "\n")
