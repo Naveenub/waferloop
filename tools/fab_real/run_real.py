@@ -3,12 +3,12 @@
     python -m tools.fab_real.run_real --secom-zip secom.zip --wm811k-pkl LSWMD.pkl --calibrate
     python -m tools.fab_real.run_real --download-secom            # fetches UCI dataset 179
 
-Neither dataset is bundled and neither is reachable from the CI sandbox, so run this on a host
-that can reach them. Output is eval/real_results.json plus a block of lines to paste into
-docs/phase-3-checklist.md. WM-811K needs the Kaggle file by hand (Kaggle requires a login).
+Neither dataset is bundled and neither is reachable from the CI sandbox, so run this on a host that can reach them. Output 
+is eval/real_results.json plus a block of lines to paste into docs/phase-3-checklist.md. WM-811K needs the Kaggle file by 
+hand (Kaggle requires a login).
 
-The pickle is converted in a child process (`fab_ingest.loaders_cli`), so only that process ever
-unpickles; this process reads the pickle-free .npz.
+The pickle is converted in a child process (`fab_ingest.loaders_cli`), so only that process ever unpickles; this process 
+reads the pickle-free .npz.
 """
 
 import argparse
@@ -71,7 +71,10 @@ def convert_pkl(pkl: Path, npz: Path) -> None:
 def checklist_lines(m: dict, model: str) -> list[str]:
     out = []
     if "secom_auc_q" in m:
-        out.append(f"SECOM: AUC Q={m['secom_auc_q']:.3f} T2={m['secom_auc_t2']:.3f}")
+        line = f"SECOM: AUC Q={m['secom_auc_q']:.3f} T2={m['secom_auc_t2']:.3f}"
+        if "secom_auc_exceed" in m:
+            line += f" exceed={m['secom_auc_exceed']:.3f}"
+        out.append(line)
     if "wm811k_acc" in m:
         rec = ", ".join(
             f"{k[len('wm811k_recall_'):]}={v:.2f}" for k, v in sorted(m.items()) if "recall_" in k
