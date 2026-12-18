@@ -1,0 +1,29 @@
+# Larger signoff blocks for eval/suites/p2_verify_signoff.yaml. Same block schema as rtl_to_gds_smoke.yaml
+# (eval/p2.py looks a signoff case's block up here first, then in that file, whose own `picorv32` entry is a stub with no files), kept apart so the P0/P1 smoke
+# suite (`make eval`, 5 blocks) is unchanged. Each rev is a full upstream commit SHA; each flow config under
+# tools/flows/<name>/ is checked against this file by tools/flows/test_flows.py. All use a `clk` port, which
+# eval/p2.py's signoff arm assumes. Yosys 0.33 `synth -flatten` cell counts with default parameters
+# (generic gates, not sky130 cells): picorv32 ~8100, axis_switch ~780, axis_crosspoint ~230, against
+# uart_tx / sfifo / riscv_alu, the three small smoke blocks.
+blocks:
+  - name: picorv32
+    top: picorv32
+    flow_config: tools/flows/picorv32/config.yaml
+    source: "git:YosysHQ/picorv32"
+    rev: ef203c2b0a3fb793280f5114941416c425c5b461   # same pin as PICORV32_SHA in images/tools.lock.env
+    files: [picorv32.v]
+    license: ISC
+  - name: axis_switch
+    top: axis_switch
+    flow_config: tools/flows/axis_switch/config.yaml
+    source: "git:alexforencich/verilog-axis"
+    rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+    files: [rtl/axis_switch.v, rtl/axis_register.v, rtl/arbiter.v, rtl/priority_encoder.v]
+    license: MIT
+  - name: axis_crosspoint
+    top: axis_crosspoint
+    flow_config: tools/flows/axis_crosspoint/config.yaml
+    source: "git:alexforencich/verilog-axis"
+    rev: 48ff7a7e2ef782cf778d47910cf85835c64b1bce
+    files: [rtl/axis_crosspoint.v]
+    license: MIT
