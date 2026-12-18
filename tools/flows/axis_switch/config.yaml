@@ -1,0 +1,15 @@
+# axis_switch (axis_switch) on SKY130 (sky130_fd_sc_hd), LibreLane Classic flow, default Yosys frontend. Sources are fetched at 
+# the pinned rev into src/ by tools/flows/run_block.sh; the file list must equal this block in 
+# eval/suites/p2_signoff_blocks.yaml (enforced by tools/flows/test_flows.py). RUN_LINTER is off until a real run shows the 
+# pinned sources lint clean (as in the other blocks).
+DESIGN_NAME: axis_switch
+CLOCK_PORT: clk
+CLOCK_PERIOD: 10.0
+FP_CORE_UTIL: 40
+PL_TARGET_DENSITY_PCT: 50
+RUN_LINTER: false
+VERILOG_FILES:
+  - dir::src/rtl/axis_switch.v
+  - dir::src/rtl/axis_register.v
+  - dir::src/rtl/arbiter.v
+  - dir::src/rtl/priority_encoder.v
