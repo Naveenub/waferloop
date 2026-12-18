@@ -6,17 +6,17 @@
 
 Gates (blueprint section 2, P2 exit):
   fixer_closure_rate     sum(closed) / sum(initial) DRC+LVS violations over cases that start dirty
-  coverage_beats_baseline mean coverage of the agent > the seed testbench, and no case got worse
-                         (`--mutants N` also reports mutation means; reported, not gated)
+  coverage_beats_baseline mean coverage of the agent > the seed testbench, and no case got worse (`--mutants N` also reports
+                          mutation means; reported, not gated)
   formal_beats_baseline  agent decides more cases than one default run, with zero wrong verdicts
   false_proofs           a "proved" verdict on a case expected to fail (hard zero)
-  no_tool_errors         no stage ended as tool_error (a missing sby/Verilator is an infrastructure
-                         failure, not a verdict: it must not read as "formal undecided")
-A real run first checks (preflight) that the image carries sby, the solvers, g++, make and Verilator,
-that the signoff blocks were fetched (`make flow-<block>`), and that the suite can start enough dirty
-cases; it exits 2 without running anything otherwise.
-The baselines are measured in the same run (the seed testbench; one default-settings sby run), so
-the comparison needs no stored numbers. Verdicts and counts always come from the tools.
+  no_tool_errors         no stage ended as tool_error (a missing sby/Verilator is an infrastructure failure, not a verdict: 
+                         it must not read as "formal undecided")
+A real run first checks (preflight) that the image carries sby, the solvers, g++, make and Verilator, that the signoff blocks
+were fetched (`make flow-<block>`), and that the suite can start enough dirty cases; it exits 2 without running anything 
+otherwise.
+The baselines are measured in the same run (the seed testbench; one default-settings sby run), so the comparison needs no 
+stored numbers. Verdicts and counts always come from the tools.
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ for _sub in ("mcp/eda", "services/verify", "services/design"):
         sys.path.insert(0, str(ROOT / _sub))
 BLOCK_SRC = "tools/flows/work/{block}/src"
 SMOKE = "eval/suites/rtl_to_gds_smoke.yaml"
+LARGER = "eval/suites/p2_signoff_blocks.yaml"  # same schema as SMOKE; searched first
 
 
 def _read(p: str) -> str:
@@ -56,8 +57,9 @@ def load_suite(path: Path) -> dict[str, Any]:
 
 # ---- per-area runners -------------------------------------------------------------------------
 def _block_rtl(block: str) -> tuple[list[str], str]:
-    smoke = yaml.safe_load(_read(SMOKE))
-    blk = next(b for b in smoke["blocks"] if b["name"] == block)
+    # LARGER first: the smoke suite's `picorv32` entry is a stub with no files.
+    blocks = yaml.safe_load(_read(LARGER))["blocks"] + yaml.safe_load(_read(SMOKE))["blocks"]
+    blk = next(b for b in blocks if b["name"] == block)
     src = ROOT / BLOCK_SRC.format(block=block)
     return [str(src / f) for f in blk["files"]], blk["top"]
 
@@ -148,7 +150,7 @@ def preflight(suite: dict[str, Any], backend: Any, arms: tuple[str, ...] = ARMS)
         try:
             rtl, _ = _block_rtl(block)
         except StopIteration:
-            problems.append(f"signoff block {block!r} is not in {SMOKE}")
+            problems.append(f"signoff block {block!r} is in neither {SMOKE} nor {LARGER}")
             continue
         if missing := [f for f in rtl if not Path(f).is_file()]:
             problems.append(f"{block}: sources missing ({missing[0]}); run `make flow-{block}`")
