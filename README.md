@@ -54,7 +54,7 @@ What has run against something real, as far as the checklists record:
 - the P2 stages once on real SymbiYosys, Verilator and Netgen outside the image
 - Postgres 16 tests (row-level security, audit shipping, pilot persistence, excursion routes), a ClickHouse 25.8 row-policy
   test, token verification against real Keycloak 26.0.7 and OpenFGA 1.8.4 binaries (outside the cluster), OPA 1.4.2 policy
-  tests, and a SECOM run (AUC near chance, see the P3 checklist)
+  tests, and a SECOM run (PCA T2/Q near chance; the robust exceedance score reaches AUC 0.63, see the P3 checklist)
 - real tool containers on plain `runc` in the sandbox smoke; two internal code-level penetration-test passes
 
 What has **not** run: the pinned image, the 20-block x 3-PDK suite, the spec-to-RTL benchmark with a model, the gVisor/Kata
@@ -66,7 +66,7 @@ air-gap bundle build, an external penetration test, the web UI in a browser, and
 | P0 Foundation | In progress: pinned image build, PicoRV32 baseline, a real k3s cluster run and the gVisor/Kata sandbox sign-off are pending | `docs/phase-0-checklist.md`, `docs/baseline.md`, `docs/runtime-escape-review.md` |
 | P1 Design MVP | Code and tests in, plus the 20-block x 3-PDK suite and a 6-case spec-to-RTL benchmark; neither has run (they need the image, and the gateway for the LLM pass). Temporal wrapper, standards RAG and the optional Postgres step log and checkpointer are built, not exercised on the image | `docs/phase-1-checklist.md` |
 | P2 Verify and signoff | Code, tests and eval gates in (6 signoff, 11 coverage and 16 formal cases); stages run once on real sby/Verilator/Netgen outside the image; exit criteria not met, nothing run on the real image | `docs/phase-2-checklist.md` |
-| P3 Fab plane | Implemented against simulated data, including HSMS ingest and forced row-level security; SECOM run (AUC near chance, see checklist); WM-811K run, SOP threshold calibration and a real-tool run are still open; live ClickHouse test passed | `docs/phase-3-checklist.md` |
+| P3 Fab plane | Implemented against simulated data, including HSMS ingest and forced row-level security; SECOM run (T2/Q near chance, exceedance score AUC 0.63, see checklist); WM-811K run, SOP threshold calibration and a real-tool run are still open; live ClickHouse test passed | `docs/phase-3-checklist.md` |
 | P4 Analog | Block: LDO (chosen); bandgap not started. LDO passes the 45-corner gate on real SKY130 models, on the host and through the sandboxed `DockerRunner` (on a stand-in image, not the pinned one); the LDO has a scripted layout that is DRC/LVS-clean on dev tools, and `make analog-signoff` chains gate, layout, DRC and LVS, but it has not run on the pinned image, so exit not met | `docs/phase-4-checklist.md` |
 | P5 Hardening and GA | Building blocks in and tested against stubs (OPA on the EDA and fab MCP servers, audit log, RBAC, Avro/Apicurio, air-gap bundle, SLO rules, DR drill tool and DR manifests, tenant provisioning); production OpenBao overlay, supply-chain workflow and GA docs written but never run; two internal pen-test passes (15 findings, all fixed), no external test; nothing deployed, no drill, exit not met | `docs/phase-5-checklist.md`, `docs/threat-model.md`, `docs/sandbox-policy.md`, `docs/pentest-findings.md` |
 | P6 Fab pilot | Path built and tested on simulator-generated partner-shaped CSVs; no real partner, exit not met | `docs/phase-6-checklist.md` |
