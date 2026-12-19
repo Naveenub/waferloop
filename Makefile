@@ -203,23 +203,42 @@ dr-drill:
 	  --rto-min $$(python -c "import json; print(json.load(open('infra/dr/targets.json'))['rto_min'])") \
 	  --report dr/$$(date +%F).json
 infra-apply: require-dev-context
+	@# the base manifest resets s3-credentials to the admin identity: keep the tenant identities across the apply
+	python -m tools.tenancy.live s3-save build/s3-identities.json
 	@# a Job's pod template cannot be changed in place; the bootstrap is idempotent, so recreate it
 	kubectl -n wl-identity delete job/openfga-bootstrap --ignore-not-found
 	kubectl apply -k infra/k3s
+	python -m tools.tenancy.live s3-restore build/s3-identities.json
 	kubectl -n wl-data rollout status statefulset/postgres statefulset/seaweedfs statefulset/qdrant --timeout=300s
 	kubectl -n wl-workflow rollout status deploy/temporal deploy/temporal-ui deploy/litellm --timeout=300s
-	kubectl -n wl-obs rollout status deploy/langfuse deploy/prometheus deploy/alertmanager deploy/grafana --timeout=300s
+	kubectl -n wl-obs rollout status deploy/langfuse deploy/prometheus deploy/alertmanager deploy/grafana deploy/kube-state-metrics --timeout=300s
 	kubectl -n wl-data wait --for=condition=complete job/s3-make-buckets --timeout=300s
 	kubectl -n wl-identity rollout status deploy/keycloak deploy/openfga deploy/opa deploy/apicurio --timeout=600s
 	kubectl -n wl-identity wait --for=condition=complete job/openfga-bootstrap --timeout=300s
 infra-status: require-dev-context
-	kubectl get pods -A -l 'app in (postgres,seaweedfs,qdrant,temporal,temporal-ui,litellm,langfuse,prometheus,alertmanager,grafana,keycloak,openfga,opa,apicurio)'
+	kubectl get pods -A -l 'app in (postgres,seaweedfs,qdrant,temporal,temporal-ui,litellm,langfuse,prometheus,alertmanager,kube-state-metrics,grafana,keycloak,openfga,opa,apicurio)'
 infra-smoke: require-dev-context
 	bash infra/k3s/smoke.sh
 # Real token for the dev user, verified by data.authz.verify_token against the live JWKS (needs the `auth` extra).
 infra-verify-token: require-dev-context
 	@kubectl -n wl-identity port-forward svc/keycloak 18080:8080 >/dev/null 2>&1 & pf=$$!; trap 'kill $$pf' EXIT; sleep 3; \
 	KC_URL=http://localhost:18080 python infra/auth/verify_live.py
+# P5 exit evidence, in this order on the dev cluster: identity, audit and SLO components deployed, then tenant isolation.
+#   make p5-deploy     cluster, audit image, infra-apply, infra-smoke (identity + SLO probes + one record through the audit
+#                      chain), real Keycloak token through authz.verify_token. Log: build/p5/deploy-<date>.log
+#   make p5-prove      tenant-apply A and B, then tenant-prove A B (defaults acme, globex). Log: build/p5/isolation-<date>.log
+# Each log starts with the kubectl context, node and image list and ends with PASSED or FAILED; paste them into
+# docs/phase-5-checklist.md. A failing step stops the target (pipefail), so a log without PASSED is not evidence.
+.PHONY: p5-deploy p5-prove p5-evidence-header
+.NOTPARALLEL: p5-deploy p5-prove
+p5-evidence-header: require-dev-context
+	@mkdir -p build/p5
+	@{ echo "# $$(date -u +%FT%TZ) context=$$(kubectl config current-context)"; kubectl get nodes -o wide; \
+	   kubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name} {range .spec.containers[*]}{.image} {end}{"\n"}{end}' | sort; } > build/p5/header.txt
+p5-deploy: cluster-up audit-image p5-evidence-header
+	@bash -o pipefail -c '{ cat build/p5/header.txt; $(MAKE) infra-apply infra-smoke infra-verify-token && echo PASSED || { echo FAILED; exit 1; }; } 2>&1 | tee build/p5/deploy-$$(date -u +%F).log; exit $${PIPESTATUS[0]}'
+p5-prove: p5-evidence-header
+	@bash -o pipefail -c '{ cat build/p5/header.txt; for t in $(or $(A),acme) $(or $(B),globex); do python -m tools.tenancy.live apply $$t || exit 1; done; python -m tools.tenancy.live prove $(or $(A),acme) $(or $(B),globex); } 2>&1 | tee build/p5/isolation-$$(date -u +%F).log; exit $${PIPESTATUS[0]}'
 db-migrate: require-dev-context
 	bash infra/k3s/migrate.sh
 # The audit-ship CronJobs (infra/k3s/audit.yaml) run this image; k3d does not pull it from anywhere.
