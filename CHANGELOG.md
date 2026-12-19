@@ -17,8 +17,7 @@ All notable changes to waferloop are recorded here. The format follows
 - Monorepo, CI, pre-commit hooks and ADR 001 (2026-11-26). LiteLLM gateway manifest, config and client. Eval harness           skeleton. Schema v0 for Postgres and ClickHouse, and the Kafka topic list.
 - `FlowBackend` and `StageResult` contract (`adapters/contract.py`); `OpenBackend` with `synthesize` and `place_route` and a   flow driver that chains them (`make flow-run`, `make flow-repro` for a run-twice reproducibility check).
 - Five pinned eval blocks and flow configs for `ibex`, `uart_tx`, `fifo_sync` and `alu32` (`make flow-<block>`).
-- Multi-PDK tool image definition (SKY130, GF180MCU, IHP SG13G2; pins in `images/tools.lock.env`), `make image`,
-  `make image-digest`, `make baseline`.
+- Multi-PDK tool image definition (SKY130, GF180MCU, IHP SG13G2; pins in `images/tools.lock.env`), `make image`,               `make image-digest`, `make baseline`.
 - Sandbox policy v1, enforced in `adapters/open/runner.py`, with real-container smoke (`make sandbox-smoke`) and a recorder    for gVisor and Kata runs (`make sandbox-record`, `make sandbox-signoff-check`); runtime escape desk review.
 
 #### P1 Design MVP
@@ -43,6 +42,7 @@ All notable changes to waferloop are recorded here. The format follows
 - Real SKY130 gate on ngspice 42: 45 of 45 corners pass, on the host and through the sandboxed `DockerRunner` on a stand-in    image (2026-12-01). Phase-margin gate (re-run 2026-12-08).
 
 #### P5 Hardening and GA
+- Cluster-run preparation for the P5 exit (nothing here has run on a cluster): `make p5-deploy` and `make p5-prove` with       evidence logs; end-to-end audit probe (write, ship, anchor, verify) in `infra/k3s/smoke.sh`; kube-state-metrics and audit    alerts (`AuditShipStale`, `AuditAnchorStale`, `AuditVerifyStale`, `AuditJobMetricsMissing`) with `promtool` unit tests;      `infra-apply` keeps tenant S3 identities.
 - OPA policies for the EDA and fab MCP servers; hash-chained audit log with shipping to Postgres and an Object Lock bucket,    hourly anchors and verification (migration 0005); approval and data-access audit events; Keycloak and OpenFGA                authorization (`data/authz.py`); Avro schemas and Apicurio registry client.
 - Air-gap bundle tooling and manifest; SLO definitions, Prometheus rules and metrics; DR targets, CloudNativePG and off-site   copy manifests, and a restore-drill tool; per-tenant provisioning and an isolation proof (`tools/tenancy`); production       OpenBao overlay; supply-chain workflow (Trivy, Syft, cosign); GA documentation in `docs/ga/`; pen test scope and register.
 - Migration 0006: row-level security on `design`, `design_version`, `flow_run` and `approval` (16 forced tables in total).
@@ -62,6 +62,7 @@ All notable changes to waferloop are recorded here. The format follows
 - `pyproject.toml`: description no longer says "open-source" (the project is proprietary); added license, authors and readme   metadata.
 
 ### Fixed
+- P5: `tools/tenancy/live.py` ran nothing (no `__main__` guard) and exited 0 on a failed proof, so `make tenant-apply` and     `make tenant-prove` could not have proved anything; its test fake polled forever (the test process was killed);              `infra/openbao/test_openbao.py` was committed under `policies/` and broke collection in `make supply-check`;                 `make infra-apply` dropped tenant S3 identities.
 - Defects found only by running real tools for the first time: `sby` verdict parsing and `abc pdr` trace conversion,           Verilator coverage output, Netgen mismatch classes (P2); `pm_deg` never produced under ngspice 42, `parse_mag` returning     after one line, SKY130 `m=` and `w` handling, LVS property errors counted as a match (P4); an `mcp_fab` policy module        committed under the wrong path, and syntax errors that stopped three modules and the PPA sweep from importing (P5, PT-09,    PT-13).
 
 ### Security
