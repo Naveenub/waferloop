@@ -1,5 +1,6 @@
 import hashlib
 import json
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -281,7 +282,7 @@ def test_repo_manifest_tool_image_matches_the_lock_file_and_models_are_licensed(
         if "=" in ln and not ln.startswith("#")
     )
     local = [a for a in arts if a.get("local")]
-    assert [a["ref"] for a in local] == [lock["IMAGE_TAG"]]
+    assert [a["ref"] for a in local if a.get("target") != "k3s"] == [lock["IMAGE_TAG"]]
     refs = {a["ref"] for a in arts if a["kind"] == "model"}
     assert refs >= {"Qwen/Qwen3-Coder-30B-A3B-Instruct", "BAAI/bge-m3", "BAAI/bge-reranker-v2-m3"}
     assert {a["kind"] for a in arts} >= {"source", "wheels"}
@@ -308,3 +309,17 @@ def test_check_command_passes_dev_and_fails_the_release_gate_until_pinned():
     assert main(["check"]) == 0
     # the repo manifest is deliberately unpinned until `make airgap-pin` has run
     assert main(["check", "--release"]) == 1
+
+
+def test_licence_text_stands_in_when_the_snapshot_has_no_licence(tmp_path):
+    man = tmp_path / "m.yaml"
+    man.write_text(yaml.safe_dump({"artifacts": _model(file="m.tar", licence_text="MIT.txt")}))
+    (tmp_path / "MIT.txt").write_text("MIT License")
+
+    def fetch(repo, rev, dest):
+        dest.mkdir(parents=True)
+
+    B.save(man, tmp_path / "src", lambda c: "", fetch_model=fetch, repo_root=tmp_path)
+    assert (tmp_path / "src/m.LICENSE").read_text() == "MIT License"
+    with tarfile.open(tmp_path / "src/m.tar") as t:
+        assert "m/LICENSE" in t.getnames()
