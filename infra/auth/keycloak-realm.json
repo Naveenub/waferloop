@@ -54,7 +54,6 @@
     },
     {
       "clientId": "waferloop-web",
-      "_comment": "The browser UI (apps/web): public client, authorization code + PKCE only. Its tokens carry aud waferloop-api.",
       "enabled": true,
       "publicClient": true,
       "standardFlowEnabled": true,
