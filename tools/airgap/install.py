@@ -11,8 +11,11 @@ Runs on the air-gapped k3s host with no network. Every step is timed and the tot
   source     extract waferloop-src.tgz (the manifests applied are the hashed ones) and the wheels
   secrets    replace secrets-dev.yaml with the operator's file; refuse a missing secret or dev value
   apply      kubectl apply -k, wait for the rollouts and jobs
+  serve      bind --models-dir to the vLLM volume, start vLLM, one completion (--no-serve skips)
   migrate    alembic from the bundled wheels, wl_app login
   smoke      infra/k3s/smoke.sh
+
+Serving needs an NVIDIA GPU node, its device plugin and `nvidia` as the default container runtime.
 
 Needs: Python 3.12 (stdlib; PyYAML for the secrets check), k3s, kubectl, bash, and Docker if the bundle holds a local
 image. Multi-node k3s: import the images on every node (--ctr).
@@ -38,6 +41,16 @@ from tools.airgap import bundle as B
 
 BUDGET_S = 24 * 3600
 DEV_SECRETS, PROD_SECRETS = "secrets-dev.yaml", "secrets-prod.yaml"
+VLLM_URL = "http://vllm.wl-workflow.svc:8000/v1"
+# runs inside the vLLM pod, so it needs no extra image and no port-forward
+PROBE = (
+    "import json,os,urllib.request as u;"
+    "r=u.Request('http://127.0.0.1:8000/v1/chat/completions',"
+    "json.dumps({'model':'Qwen/Qwen3-Coder-30B-A3B-Instruct','max_tokens':8,"
+    "'messages':[{'role':'user','content':'hi'}]}).encode(),"
+    "{'Content-Type':'application/json','Authorization':'Bearer '+os.environ['VLLM_API_KEY']});"
+    "assert json.load(u.urlopen(r,timeout=300))['choices']"
+)
 Run = Callable[..., str]  # run(cmd, cwd=None, env=None) -> stdout; raises InstallError
 
 
@@ -67,6 +80,7 @@ class Ctx:
     ctr: tuple[str, ...] = ("k3s", "ctr", "-n", "k8s.io")
     docker: str = "docker"
     kubectl: str = "kubectl"
+    serve: bool = False
     entries: list[dict] = field(default_factory=list)
 
     @property
@@ -115,7 +129,7 @@ def extract(tar: Path, dest: Path) -> None:
 
 def step_preflight(c: Ctx) -> None:
     need = [c.ctr[0], c.kubectl, "bash"]
-    if any(e.get("local") for e in _entries_unverified(c)):
+    if any(_docker_image(e) for e in _entries_unverified(c)):
         need.append(c.docker)
     miss = [t for t in need if not c.which(t)]
     if miss:
@@ -125,6 +139,16 @@ def step_preflight(c: Ctx) -> None:
     for d in (c.work, c.models_dir):
         if d.exists() and any(d.iterdir()):
             raise InstallError(f"{d} is not empty: a clean install needs a fresh directory")
+    if c.serve:  # fail now, not after an hour of imports
+        jp = r"jsonpath={.items[*].status.allocatable.nvidia\.com/gpu}"
+        if not any(n != "0" for n in c.run([c.kubectl, "get", "nodes", "-o", jp]).split()):
+            raise InstallError(
+                "no node offers nvidia.com/gpu (install the device plugin, or --no-serve)"
+            )
+
+
+def _docker_image(e: dict) -> bool:
+    return bool(e.get("local")) and e.get("target") != "k3s"          
 
 
 def _entries_unverified(c: Ctx) -> list[dict]:
@@ -159,7 +183,7 @@ def step_verify(c: Ctx) -> None:
 def step_images(c: Ctx) -> None:
     for e in c.of_kind("image"):
         f = c.bundle / e["file"]
-        if e.get("local"):
+        if _docker_image(e):
             c.run([c.docker, "load", "-i", str(f)])
             have = c.run([c.docker, "image", "inspect", "--format", "{{.Id}}", e["ref"]]).strip()
             if have != e["digest"]:
@@ -252,6 +276,54 @@ def step_apply(c: Ctx) -> None:
         c.run([k, "-n", ns, verb, *rest, "--timeout=600s"])
 
 
+def step_serve(c: Ctx) -> None:
+    if not c.serve:
+        return
+    prod = secret_index(c.secrets.read_text())
+    url = prod.get(("wl-workflow", "litellm-secrets"), {}).get("VLLM_BASE_URL")
+    if url != VLLM_URL:
+        raise InstallError(f"litellm-secrets VLLM_BASE_URL must be {VLLM_URL}, is {url!r}")
+    overlay = c.work / "serving"
+    overlay.mkdir(parents=True, exist_ok=True)
+    meta = {"name": "vllm-models", "namespace": "wl-workflow"}
+    pv = {
+        "apiVersion": "v1",
+        "kind": "PersistentVolume",
+        "metadata": {"name": "vllm-models"},
+        "spec": {
+            "capacity": {"storage": "100Gi"},
+            "accessModes": ["ReadWriteOnce"],
+            "persistentVolumeReclaimPolicy": "Retain",
+            "storageClassName": "",
+            "claimRef": meta,
+            "hostPath": {"path": str(c.models_dir.resolve()), "type": "Directory"},
+        },
+    }
+    claim = {
+        "apiVersion": "v1",
+        "kind": "PersistentVolumeClaim",
+        "metadata": meta,
+        "spec": {"storageClassName": "", "volumeName": "vllm-models"},
+    }
+    # JSON is valid YAML, so kustomize reads these and the host needs no YAML writer
+    (overlay / "pv.yaml").write_text(json.dumps(pv))
+    (overlay / "kustomization.yaml").write_text(
+        json.dumps(
+            {
+                "apiVersion": "kustomize.config.k8s.io/v1beta1",
+                "kind": "Kustomization",
+                "resources": ["../waferloop/models/serving", "pv.yaml"],
+                "patches": [{"patch": json.dumps(claim)}],
+            }
+        )
+    )
+    k = [c.kubectl]
+    c.run([*k, "apply", "-k", str(overlay)])
+    k += ["-n", "wl-workflow"]
+    c.run([*k, "rollout", "status", "deploy/vllm", "--timeout=1200s"])
+    c.run([*k, "exec", "deploy/vllm", "--", "python3", "-c", PROBE])
+
+
 def step_migrate(c: Ctx) -> None:
     import os
 
@@ -271,6 +343,7 @@ STEPS: list[tuple[str, Callable[[Ctx], None]]] = [
     ("source", step_source),
     ("secrets", step_secrets),
     ("apply", step_apply),
+    ("serve", step_serve),
     ("migrate", step_migrate),
     ("smoke", step_smoke),
 ]
@@ -299,6 +372,7 @@ def install(
         "ok": error is None,
         "error": error,
         "bundle_root": c.root,
+        "served": c.serve and error is None,
         "started": started,
         "finished": datetime.now(UTC).isoformat(),
         "total_seconds": round(total, 1),
@@ -318,8 +392,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ctr", default="k3s ctr -n k8s.io")
     ap.add_argument("--report", type=Path, default=Path("install-report.json"))
     ap.add_argument("--budget-hours", type=float, default=24)
+    ap.add_argument("--no-serve", action="store_true", help="host without a GPU: do not start vLLM")
     a = ap.parse_args(argv)
     ctx = Ctx(a.bundle, a.root, a.secrets, a.work, a.models_dir, ctr=tuple(shlex.split(a.ctr)))
+    ctx.serve = not a.no_serve
     report = install(ctx, budget_s=a.budget_hours * 3600)
     with a.report.open("x") as f:  # never overwrite an earlier report
         json.dump(report, f, indent=2)
