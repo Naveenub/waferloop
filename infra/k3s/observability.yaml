@@ -14,6 +14,9 @@ data:
       - job_name: qdrant
         metrics_path: /metrics
         static_configs: [{targets: ["qdrant.wl-data.svc.cluster.local:6333"]}]
+      # Job and CronJob state of the audit-* jobs (infra/k3s/kube-state-metrics.yaml); the wl-audit-alerts rules use it.
+      - job_name: kube-state-metrics
+        static_configs: [{targets: ["kube-state-metrics.wl-obs.svc.cluster.local:8080"]}]
       # Nothing deploys these two yet (no image, no manifest), so `up` is 0 until they land. The job name
       # is the one infra/slo/prometheus-rules.yaml uses in up{job="wl-api"}.
       - job_name: wl-api
