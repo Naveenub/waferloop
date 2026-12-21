@@ -1,4 +1,5 @@
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
@@ -13,6 +14,7 @@ from eval.harness import BlockResult  # noqa: E402
 class FakeRunner:
     def __init__(self, tmp, exc=None):
         self.work_root, self.exc, self.seen = tmp, exc, None
+        self.backend = SimpleNamespace(work_root=tmp)
 
     def run(self, block, pdk):
         self.seen = (block["name"], pdk)
@@ -39,6 +41,7 @@ def test_activity_returns_result_dict_and_keys_workdir_by_run_key(tmp_path, monk
     out = out["result"]
     assert out["name"] == "alu" and out["flow_ok"] and out["pdk"] == "sky130"
     assert (tmp_path / "design-abc-alu-sky130").is_dir()
+    assert r.backend.work_root == (tmp_path / "design-abc-alu-sky130").resolve()
 
 
 def test_bad_run_key_and_bad_block_are_not_retried(tmp_path, monkeypatch):
