@@ -6,6 +6,8 @@ kind: Cluster
 metadata: {name: pg, namespace: wl-data}
 spec:
   instances: 3
+  # The restore drill needs a superuser: tables force RLS. CNPG creates the secret `pg-superuser`.
+  enableSuperuserAccess: true
   imageName: ghcr.io/cloudnative-pg/postgresql:16.4
   # One synchronous standby: losing the primary loses no committed transaction (RPO 0 for a node failure).
   minSyncReplicas: 1
@@ -45,5 +47,6 @@ kind: ScheduledBackup
 metadata: {name: pg-daily, namespace: wl-data}
 spec:
   schedule: "0 0 2 * * *"  # six fields (seconds first): 02:00:00 daily
+  immediate: true  # first base backup on apply; PITR has nothing to restore from until one exists
   backupOwnerReference: self
   cluster: {name: pg}
