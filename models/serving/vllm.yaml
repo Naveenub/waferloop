@@ -31,9 +31,9 @@ spec:
       enableServiceLinks: false
       containers:
         - name: vllm
-          image: vllm/vllm-openai:v0.10.2  # ponytail: tag pin – pin by digest (and mirror it in infra/airgap/manifest.yaml) before GA
+          image: vllm/vllm-openai:v0.10.2  # digest is pinned in infra/airgap/manifest.yaml; nodes import by tag
           args:
-            - --model=/models/Qwen3-Coder-30B-A3B-Instruct
+            - --model=/models/qwen3-coder-30b-a3b-instruct  # directory the air-gap installer extracts
             - --served-model-name=Qwen/Qwen3-Coder-30B-A3B-Instruct  # must match litellm_params.model after "openai/"
             - --max-model-len=65536
             - --enable-auto-tool-choice
