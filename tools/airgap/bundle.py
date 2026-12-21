@@ -213,8 +213,8 @@ def pin(manifest: Path, run: Run = _sh) -> list[str]:
             run(["docker", "pull", "-q", a["ref"]])
             digest = _repo_digest(run, a["ref"])
         text = set_pin(text, a["ref"], digest)
+        manifest.write_text(text)  # keep earlier pins if a later pull fails
         done.append(a["ref"])
-    manifest.write_text(text)
     return done
 
 
@@ -261,6 +261,10 @@ def save(
                 snap = Path(tmp) / "m"
                 fetch_model(a["ref"], a["revision"], snap)
                 lic = sorted(p for p in snap.glob("LICENSE*") if p.is_file())
+                if not lic and a.get("licence_text"):
+                    # some repos declare the licence only in the model card
+                    lic = [repo_root / a["licence_text"]]
+                    shutil.copy2(lic[0], snap / "LICENSE")
                 if not lic:
                     raise ValueError(
                         f"{a['ref']}: snapshot has no LICENSE file; read the model card first"
