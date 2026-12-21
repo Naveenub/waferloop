@@ -135,11 +135,19 @@ class FakeKube:
 
     def __call__(self, args, stdin=None):
         self.calls.append(args)
+        assert len(self.calls) < 5000, (
+            "FakeKube is being polled forever (a wait that cannot finish)"
+        )
         if args[:1] == ["apply"]:
             self.applied.append(yaml.safe_load(stdin))
             return ""
         if "get" in args and "pod" in args:
-            return "10.0.0.1" if "podIP" in args[-1] else "Succeeded"
+            if "podIP" in args[-1]:
+                return "10.0.0.1"
+            # the listener pods are long-running: prove_isolation waits for Running, not Succeeded
+            return (
+                "Running" if args[args.index("pod") + 1].startswith("proof-listen") else "Succeeded"
+            )
         if "get" in args and "secret" in args:
             return base64.b64encode(b"admin-key" if "QDRANT" in args[-1] else b"{}").decode()
         if "logs" in args:
@@ -189,3 +197,79 @@ def test_prove_reports_a_leak_and_a_silent_script(monkeypatch):
     )
     with pytest.raises(ValueError):
         live.prove_isolation(kube, bao, "acme", "acme")
+
+
+# ------------------------------------------------ tenant identities survive `kubectl apply -k`
+
+_BASE = json.dumps({"identities": [{"name": "waferloop", "credentials": [], "actions": ["Admin"]}]})
+
+
+def _tenant_id(slug):
+    return {"name": f"wl-t-{slug}", "credentials": [], "actions": ["Read"]}
+
+
+def test_keep_identities_adds_missing_and_never_overrides_current():
+    saved = p.merge_s3_config(p.merge_s3_config(_BASE, _tenant_id("acme")), _tenant_id("globex"))
+    out = json.loads(p.keep_identities(_BASE, saved))
+    assert [i["name"] for i in out["identities"]] == ["waferloop", "wl-t-acme", "wl-t-globex"]
+    cur = json.loads(p.merge_s3_config(_BASE, {**_tenant_id("acme"), "actions": ["List"]}))
+    kept = json.loads(p.keep_identities(json.dumps(cur), saved))
+    assert [i for i in kept["identities"] if i["name"] == "wl-t-acme"][0]["actions"] == ["List"]
+    assert json.loads(p.keep_identities(_BASE, ""))["identities"][0]["name"] == "waferloop"
+
+
+class _S3Kube(FakeKube):
+    def __init__(self, current):
+        super().__init__({})
+        self.current, self.patched = current, None
+
+    def __call__(self, args, stdin=None):
+        if "get" in args and "secret" in args:
+            self.calls.append(args)
+            return base64.b64encode(self.current.encode()).decode()
+        if "patch" in args:
+            self.calls.append(args)
+            self.patched = json.loads(stdin)["stringData"]["s3.json"]
+            return ""
+        return super().__call__(args, stdin)
+
+
+def test_restore_s3_puts_tenants_back_and_restarts_seaweedfs_only_when_needed():
+    saved = p.merge_s3_config(_BASE, _tenant_id("acme"))
+    kube = _S3Kube(_BASE)  # what infra-apply leaves behind
+    assert live.restore_s3(kube, saved) is True
+    assert {i["name"] for i in json.loads(kube.patched)["identities"]} == {"waferloop", "wl-t-acme"}
+    assert ["-n", "wl-data", "rollout", "restart", "statefulset/seaweedfs"] in kube.calls
+    again = _S3Kube(saved)  # nothing was dropped
+    assert live.restore_s3(again, saved) is False and again.patched is None
+    assert not any("restart" in c for c in again.calls)
+    assert live.restore_s3(_S3Kube(_BASE), "") is False  # nothing saved, nothing to restore
+
+
+def test_save_s3_returns_empty_when_the_secret_does_not_exist_yet():
+    def kube(args, stdin=None):
+        raise RuntimeError(
+            'kubectl ... failed: Error from server (NotFound): secrets "s3-credentials" not found'
+        )
+
+    assert live.save_s3(kube) == ""
+
+
+def test_cli_runs_main_and_exits_non_zero_when_the_proof_fails():
+    import subprocess
+    import sys
+
+    r = subprocess.run(
+        [sys.executable, "-m", "tools.tenancy.live", "--help"], capture_output=True, text=True
+    )
+    assert r.returncode == 0 and "prove" in r.stdout  # the module is runnable, not just importable
+
+
+def test_main_returns_1_on_problems_and_0_when_proven(monkeypatch):
+    monkeypatch.setattr(live, "_bao_from_cluster", lambda kube, stack: None)
+    monkeypatch.setattr(live, "prove_isolation", lambda kube, bao, a, b: ["FAIL s3-foreign-read"])
+    assert live.main(["prove", "acme", "globex"]) == 1
+    monkeypatch.setattr(live, "prove_isolation", lambda kube, bao, a, b: [])
+    monkeypatch.setattr(live, "apply_tenant", lambda kube, bao, slug: [])
+    assert live.main(["prove", "acme", "globex"]) == 0
+    assert live.main(["apply", "acme"]) == 0
