@@ -5,7 +5,7 @@ FLOW_BLOCKS := ibex uart_tx fifo_sync alu32 picorv32 axis_switch axis_crosspoint
 P2_BLOCKS := uart_tx fifo_sync alu32 picorv32 axis_switch axis_crosspoint
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: image-signoff-smoke image-verify airgap-check airgap-release-check airgap-pin airgap-save airgap-build airgap-verify airgap-install sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api web-install web-build web-test surfer-fetch api-p95
+.PHONY: image-signoff-smoke image-verify airgap-check airgap-release-check airgap-pin airgap-save airgap-build airgap-verify airgap-install sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api worker web-install web-build web-test surfer-fetch api-p95
 install:
 	pip install -e ".[all]"
 lint:
@@ -266,7 +266,10 @@ audit-image: audit-build
 # pytest's pythonpath does). Set WL_OIDC_ISSUER (and the WL_OPENFGA_* ids, WL_AUDIT_PATH) first: without WL_OIDC_ISSUER every
 # tenant endpoint answers 503. The fab routes also need WL_APP_PG_URL (excursions, charts) and WL_SOP_EMBEDDER (SOP copilot).
 api:
-	PYTHONPATH=.:data:services/fab-analytics uvicorn apps.api.main:app --port 8000
+	PYTHONPATH=.:data:services/fab-analytics:services/design uvicorn apps.api.main:app --port 8000
+# Design worker behind the /designs endpoints. Same WL_TEMPORAL_ADDR and WAFERLOOP_WORK_ROOT as `make api`.
+worker:
+	PYTHONPATH=.:services/design:mcp/eda python -m design_wf.workflow worker
 
 # Web UI (Next.js static export in apps/web/out, served by `make api`). Needs Node 22+.
 web-install:
