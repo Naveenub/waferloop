@@ -79,3 +79,28 @@ def test_image_pins_and_installs_only_what_the_shipper_needs():
     assert re.search(r"^FROM python:3\.\d+\.\d+-slim$", df, re.M)
     assert "boto3==" in df and "psycopg[binary]==" in df
     assert "USER 10001" in df and "audit_log.py data/audit_ship.py" in df
+
+
+def test_smoke_sends_one_record_through_every_audit_job():
+    smoke = (Path(__file__).parent / "smoke.sh").read_text()
+    for needle in (
+        'cronjob/"$1"',
+        "audit-ship",
+        "audit-anchor",
+        "audit-verify",
+        "smoke-audit-write",
+    ):
+        assert needle in smoke
+    # the writer mounts the claim read-write as the same UID the CronJobs expect
+    assert "runAsUser: 10001" in smoke and "claimName: audit-log}" in smoke
+    writer = smoke.split("<<'EOF'", 1)[1].split("\nEOF", 1)[0]  # the writer Job's manifest
+    assert "readOnly:" not in writer and "audit-credentials" in writer
+
+
+def test_infra_apply_keeps_tenant_s3_identities_and_waits_for_kube_state_metrics():
+    mk = (Path(__file__).parents[2] / "Makefile").read_text()
+    body = mk.split("infra-apply: require-dev-context", 1)[1].split("\ninfra-status", 1)[0]
+    assert (
+        body.index("s3-save") < body.index("kubectl apply -k infra/k3s") < body.index("s3-restore")
+    )
+    assert "deploy/kube-state-metrics" in body
