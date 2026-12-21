@@ -165,7 +165,7 @@ ci: lint test licence-check airgap-check
 KUSTOMIZE ?= kubectl kustomize
 # Applies throwaway dev secrets and deletes Jobs: refuse to run against any cluster but the k3d dev one.
 DEV_CONTEXT := k3d-waferloop-dev
-.PHONY: require-dev-context infra-verify-token audit-image pentest-retest pentest-check pentest-ga
+.PHONY: require-dev-context infra-verify-token audit-build audit-image pentest-retest pentest-check pentest-ga
 require-dev-context:
 	@test "$$(kubectl config current-context 2>/dev/null)" = "$(DEV_CONTEXT)" || { echo "kubectl context is not $(DEV_CONTEXT); run make cluster-up (refusing to touch another cluster)" >&2; exit 2; }
 # Re-runnable: starts the cluster if it already exists instead of failing on create.
@@ -258,8 +258,9 @@ p5-prove: p5-evidence-header
 db-migrate: require-dev-context
 	bash infra/k3s/migrate.sh
 # The audit-ship CronJobs (infra/k3s/audit.yaml) run this image; k3d does not pull it from anywhere.
-audit-image:
+audit-build:
 	docker build -f images/audit-ship.Dockerfile -t waferloop/audit-ship:0.0.1 .
+audit-image: audit-build
 	k3d image import waferloop/audit-ship:0.0.1 -c waferloop-dev
 # apps/api imports data/authz.py, data/audit_events.py and (fab routes) services/fab-analytics by bare module name (as
 # pytest's pythonpath does). Set WL_OIDC_ISSUER (and the WL_OPENFGA_* ids, WL_AUDIT_PATH) first: without WL_OIDC_ISSUER every
@@ -292,8 +293,8 @@ airgap-check:
 # Fails while any image or model is unpinned or any model licence review is not recorded: the release gate.
 airgap-release-check:
 	python -m tools.airgap.bundle check --release
-# Pins every `digest: null` image in the manifest (make image first: the tool image is pinned by image ID)
-airgap-pin:
+# Pins every `digest: null` image in the manifest. Builds our own two first: they are pinned by image ID.
+airgap-pin: image audit-build
 	python -m tools.airgap.bundle pin
 airgap-save: airgap-release-check
 	python -m tools.airgap.bundle save --src $(AIRGAP_SRC)
@@ -304,7 +305,7 @@ airgap-verify:
 	python -m tools.airgap.bundle verify $(AIRGAP_OUT) --root $(ROOT)
 airgap-install:
 	@test -n "$(ROOT)" -a -n "$(SECRETS)" || { echo "usage: make airgap-install ROOT=<sha256> SECRETS=<prod secrets.yaml>" >&2; exit 2; }
-	python -m tools.airgap.install --bundle $(AIRGAP_OUT) --root $(ROOT) --secrets $(SECRETS)
+	python -m tools.airgap.install --bundle $(AIRGAP_OUT) --root $(ROOT) --secrets $(SECRETS) $(if $(filter 0,$(SERVE)),--no-serve)
 
 # Pen test: re-run every regression test of docs/pentest-register.json, then check the register itself.
 # `pentest-ga` is the exit gate and fails until an external engagement is recorded there.
