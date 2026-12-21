@@ -12,6 +12,7 @@ resources:
   - litellm.yaml
   - langfuse.yaml
   - observability.yaml
+  - kube-state-metrics.yaml
   - identity.yaml
   - openbao.yaml
   - ../auth
