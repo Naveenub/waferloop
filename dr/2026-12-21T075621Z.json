@@ -1,0 +1,9 @@
+{
+  "at": "2026-12-21T07:56:22.513372+00:00",
+  "elapsed_min": 0.0,
+  "rto_target_min": 60.0,
+  "tables": 26,
+  "rows": 1042,
+  "problems": [],
+  "passed": true
+}
