@@ -557,7 +557,7 @@ waferloop is configured through environment variables only. Unset security setti
 | `WL_AUDIT_PATH`, `WL_AUDIT_HMAC_KEY`, `WL_AUDIT_REQUIRED` | API, MCP servers | audit log file, chain key, and whether an unauditable action is refused |
 | `WL_AUDIT_PG_URL`, `WL_AUDIT_S3_BUCKET`, `WL_AUDIT_S3_ENDPOINT`, `WL_AUDIT_S3_PREFIX`, `WL_AUDIT_RETENTION_DAYS`, `WL_AUDIT_ALLOW_UNKEYED` | audit shipper | sinks and retention (no default), and an explicit opt-out of the chain key |
 | `WL_METRICS_TOKEN`, `WL_METRICS_PORT` | API, design worker | bearer token for `/metrics`; port for a process with no HTTP server |
-| `WL_TEMPORAL_ADDR` | design worker | Temporal frontend (default `localhost:7233`) |
+| `WL_TEMPORAL_ADDR`, `WL_TEMPORAL_NAMESPACE` | API, design worker | Temporal frontend and namespace (default `localhost:7233`, `waferloop`) |
 | `WL_KLAYOUT_BIN`, `WL_SURFER_DIR`, `WL_VIEWER_MAX_GDS_MB` | API viewers | KLayout binary (default `klayout`; routes answer 503 without it), unpacked Surfer build, GDS size limit |
 | `WL_SOP_EMBEDDER`, `WL_SOP_EMBEDDER_MODEL`, `WL_SOP_CALIBRATION_FILE`, `WL_QDRANT_URL` | SOP copilot | `bge-m3` or `hash` (a lexical smoke baseline); unset means the route answers 503. The model (default `BAAI/bge-m3`) must match the one that ingested the SOPs; without a calibration file the refusal threshold is uncalibrated (`make sop-calibrate`); Qdrant address |
 | `WL_PG_URL`, `WL_CH_LIVE_URL`, `WL_SMOKE_IMAGE`, `WL_BGEM3_MODEL`, `WL_HSMS_LIVE_ENDPOINT` | tests | opt-in live tests; see `CONTRIBUTING.md` |
