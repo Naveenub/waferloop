@@ -36,8 +36,12 @@ spec:
               args:
                 - |
                   set -eu
-                  for b in waferloop-artifacts waferloop-logs waferloop-pg-wal; do
-                    rclone copy "src:$b" "dst:$b" --checksum --transfers 8 --fast-list
+                  # Listed at run time so the audit and tenant buckets are copied too. Assigned first:
+                  # a failed listing inside `for ... in $(...)` would not stop the script.
+                  buckets=$(rclone lsf --dirs-only src:)
+                  [ -n "$buckets" ] || { echo "no source buckets listed" >&2; exit 1; }
+                  for b in $buckets; do
+                    rclone copy "src:${b%/}" "dst:${b%/}" --checksum --transfers 8 --fast-list
                   done
               resources:
                 requests: {cpu: 50m, memory: 128Mi}
