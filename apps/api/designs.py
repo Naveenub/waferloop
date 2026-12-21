@@ -12,15 +12,15 @@ Artifacts are read from `$WAFERLOOP_WORK_ROOT/<run_id>/` (the workflow's work di
 never followed through symlinks.
 
 Human gates (`spec`, `release`): `POST .../{run_id}/approvals/{gate}` records one named human's decision and
-`GET .../{run_id}/approvals` lists them. Deciding needs `release:approve` + OpenFGA `can_approve` (the `approver` role; an 
-engineer cannot approve their own run). The decision is an `approval.<gate>` event in the hash-chained audit log, which is 
-the record: it is written first and, if it cannot be written, nothing is decided (503). Then the decision is sent to the 
-run as an `approval` signal: a `spec` rejection stops the run before its next stage, and a run submitted here waits for its 
-`release` decision after the flow finishes (the status shows the result meanwhile). A signal that cannot be delivered is 
-503 with the decision kept; repeating the request re-sends it (409). A gate is decided once. A `release` approval also 
-needs the finished flow (COMPLETED, or the result is ready and the run waits for this decision) with green tool results 
-(`flow_ok`); a rejection never does. The `approval` table is not used yet: it has no RLS policy and is not granted to 
-`wl_app`.
+`GET .../{run_id}/approvals` lists them. Deciding needs `release:approve` + OpenFGA `can_approve` (the `approver` role; 
+an engineer cannot approve their own run). The decision is an `approval.<gate>` event in the hash-chained audit log, 
+which is the record: it is written first and, if it cannot be written, nothing is decided (503). Then the decision is sent
+to the run as an `approval` signal: a `spec` rejection stops the run before its next stage, and a run submitted here waits 
+for its `release` decision after the flow finishes (the status shows the result meanwhile). A signal that cannot be 
+delivered is 503 with the decision kept; repeating the request re-sends it (409). A gate is decided once. A `release` 
+approval also needs the finished flow (COMPLETED, or the result is ready and the run waits for this decision) with green 
+tool results (`flow_ok`); a rejection never does. The `approval` table is not used yet: it has no RLS policy and is not 
+granted to `wl_app`.
 """
 
 from __future__ import annotations
