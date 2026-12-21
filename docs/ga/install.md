@@ -8,8 +8,8 @@ and (production) cert-manager and the CloudNativePG operator. The dev path uses 
 2. Dev only: `make cluster-up && make audit-image && make infra-apply`, then `make infra-smoke` and `make db-migrate`.
 3. Production: replace `infra/k3s/secrets-dev.yaml` with real secrets (see [secrets.md](secrets.md)); the dev overlay must not
    reach a production cluster (`make` targets refuse any context except `k3d-waferloop-dev`).
-4. Apply `infra/openbao` and initialise it ([secrets.md](secrets.md)), then `kubectl apply -k infra/dr` for the HA database.
-5. Per tenant: `make tenant-render TENANT=<slug>` renders the manifests into `build/tenants/<slug>`; load the policy from `make openbao-policy TENANT=<slug>`.
+4. Set up the unsealer, apply `infra/openbao`, initialise, `make openbao-bootstrap`, seed `secret/wl/platform/*`, install          External Secrets and apply `infra/openbao/external-secrets` ([secrets.md](secrets.md)), then `kubectl apply -k infra/dr` for    the HA database.
+5. Per tenant: `make tenant-render TENANT=<slug>` renders the manifests into `build/tenants/<slug>`; then                          `make openbao-tenant TENANT=<slug>` for its policy, role and S3 identity, and the namespaced SecretStore from                   `python -m tools.openbao.policy <slug> --manifests --ca-file ca.crt` ([secrets.md](secrets.md), "Per tenant").
 
 ## Air-gapped
 1. On a connected host pin every digest in `infra/airgap/manifest.yaml` (`docker pull <ref> && docker inspect --format '{{index .RepoDigests 0}}' <ref>`); `build` refuses `digest: null`.
