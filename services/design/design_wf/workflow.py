@@ -7,6 +7,11 @@ stage instead of rerunning the flow. The LangGraph loops keep their own attempt 
 only cover infrastructure failures (worker crash, sandbox or gateway outage), so a rejected design is a result, never
 a retry. A later stage that finds no checkpoint (memory mode, worker restarted) restarts the workflow from stage one.
 
+Human gates: the API sends an `approval` signal after it has written the decision to the audit log (the record). The
+workflow keeps the first decision per gate (`spec`, `release`). A `spec` rejection stops the run before its next stage.
+With `release` in `BlockRequest.gates` the workflow stays open after the flow finishes, serves the result through the
+`flow_state` query, and waits up to RELEASE_WAIT for the release decision; the decisions are returned under `approvals`.
+
 Idempotency: the workflow id is the run key. Submitting the same key twice attaches to the existing run instead of 
 starting a second  one, and the work directory is keyed by it, so a retry rewrites its own files only.
 
@@ -20,7 +25,7 @@ import asyncio
 import os
 import re
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import timedelta
 from typing import Any
 
@@ -31,6 +36,9 @@ from temporalio.exceptions import ApplicationError
 from temporalio.worker import Worker
 
 TASK_QUEUE = "wl-design"
+GATES = ("spec", "release")
+DECISIONS = ("approved", "rejected")
+RELEASE_WAIT = timedelta(days=7)  # an undecided release gate ends the run without a decision
 NAMESPACE = "waferloop"  # DEFAULT_NAMESPACE in infra/k3s/temporal.yaml
 _KEY = re.compile(r"^[A-Za-z0-9_.\-]{1,120}$")
 
@@ -41,6 +49,15 @@ class BlockRequest:
     pdk: str
     run_key: str  # idempotency key; also the work-dir name
     tenant_id: str | None = None  # with WL_APP_PG_URL: log agent_step rows and checkpoint graph state
+    gates: list[str] = field(default_factory=list)  # gates the run waits for; only "release" blocks
+
+
+@dataclass
+class ApprovalSignal:
+    gate: str  # spec | release
+    decision: str  # approved | rejected
+    by: str
+    reason: str | None = None  
 
 
 def run_key(suite_sha256: str, block: str, pdk: str) -> str:
@@ -111,10 +128,36 @@ async def run_stage(req: BlockRequest, first: bool) -> dict:
 
 @workflow.defn
 class DesignBlockWorkflow:
+    def __init__(self) -> None:
+        self._decisions: dict[str, ApprovalSignal] = {}
+        self._flow: dict | None = None  # the finished flow's result, while a release decision is awaited
+
+    @workflow.signal
+    def approval(self, sig: ApprovalSignal) -> None:
+        """A human decision, already in the audit log. The first one per gate stands; unknown values are ignored."""
+        if sig.gate in GATES and sig.decision in DECISIONS:
+            self._decisions.setdefault(sig.gate, sig)
+
+    @workflow.query
+    def flow_state(self) -> dict:
+        return {"finished": self._flow is not None, "flow_ok": (self._flow or {}).get("flow_ok"), "result": self._flow}
+
+    def _result(self, base: dict, cost: float) -> dict:
+        out = {**base, "cost_usd": cost}
+        if self._decisions:
+            out["approvals"] = {
+                g: {"decision": d.decision, "by": d.by, **({"reason": d.reason} if d.reason else {})}
+                for g, d in self._decisions.items()
+            }
+        return out
+
     @workflow.run
     async def run(self, req: BlockRequest) -> dict:
         first, cost = True, 0.0
         while True:  # one activity per graph node; each call runs the next node
+            spec = self._decisions.get("spec")
+            if spec is not None and spec.decision == "rejected":  # a human stopped the run
+                return self._result({"name": req.block.get("name"), "flow_ok": False, "rejected": "spec"}, cost)
             out = await workflow.execute_activity(
                 run_stage,
                 args=[req, first],
@@ -132,7 +175,13 @@ class DesignBlockWorkflow:
                 continue
             first, cost = False, cost + out["cost_usd"]
             if out["done"]:
-                return {**out["result"], "cost_usd": cost}
+                if "release" in req.gates:
+                    self._flow = self._result(out["result"], cost)
+                    try:
+                        await workflow.wait_condition(lambda: "release" in self._decisions, timeout=RELEASE_WAIT)
+                    except asyncio.TimeoutError:
+                        pass
+                return self._result(out["result"], cost)
 
 
 async def connect() -> Client:
