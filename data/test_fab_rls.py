@@ -312,3 +312,9 @@ def test_owner_is_subject_to_rls_once_forced_and_guard_flags_unforced_owner(pg):
             pg(f"alter table {t} owner to postgres")
         pg("revoke usage on schema public from mig")
         pg("drop role mig")
+
+
+def test_0004_runs_as_a_non_superuser_owner():
+    """CloudNativePG migrates as a CREATEROLE owner, which may not name SUPERUSER in ALTER ROLE."""
+    alters = [s for s in M4.upgrade_sql() if "alter role" in s]
+    assert alters and all(s.startswith("do $$ begin if exists") for s in alters)
