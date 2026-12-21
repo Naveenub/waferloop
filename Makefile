@@ -195,13 +195,29 @@ infra-validate:
 # Production DR overlay (CloudNativePG + off-site S3 copy). kubeconform has no CNPG schemas, so those CRs are skipped.
 dr-validate:
 	$(KUSTOMIZE) infra/dr | kubeconform -strict -ignore-missing-schemas -summary -kubernetes-version 1.30.0
+# Applies the DR overlay to the cluster named in DR_CONTEXT (no default) and waits for a first completed backup.
+# Needs wl-data with SeaweedFS and `s3-credentials`, plus the `pg-ha-owner` and `s3-dr-credentials` secrets.
+CNPG_VERSION := 1.24.1
+CNPG_SHA256 := d50e9d79396212670f6e9bef49998f28ec14a58e3cb9d2729e49c1b83da15677
+.PHONY: dr-apply
+dr-apply: dr-validate
+	@test -n "$(DR_CONTEXT)" -a "$$(kubectl config current-context)" = "$(DR_CONTEXT)" || { echo "usage: make dr-apply DR_CONTEXT=<current kubectl context>" >&2; exit 2; }
+	@for s in s3-credentials pg-ha-owner s3-dr-credentials; do kubectl -n wl-data get secret $$s -o name || exit 2; done
+	@mkdir -p build/dr
+	curl -fsSL -o build/dr/cnpg.yaml https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.24/releases/cnpg-$(CNPG_VERSION).yaml
+	echo "$(CNPG_SHA256)  build/dr/cnpg.yaml" | sha256sum -c -
+	kubectl apply --server-side -f build/dr/cnpg.yaml
+	kubectl -n cnpg-system rollout status deploy/cnpg-controller-manager --timeout=300s
+	kubectl apply -k infra/dr
+	kubectl -n wl-data wait --for=condition=Ready cluster.postgresql.cnpg.io/pg --timeout=900s
+	@for i in $$(seq 60); do kubectl -n wl-data get backups.postgresql.cnpg.io -o jsonpath='{.items[*].status.phase}' | grep -qw completed && exit 0; sleep 10; done; echo "no completed backup after 10 min" >&2; exit 1
 # Logical restore drill against the decided RTO (infra/dr/targets.json). Report is never overwritten.
 dr-drill:
 	@test -n "$(SRC_DSN)" -a -n "$(ADMIN_DSN)" || { echo "usage: make dr-drill SRC_DSN=... ADMIN_DSN=postgresql://user@host/postgres" >&2; exit 2; }
 	@mkdir -p dr
 	python -m tools.dr.restore_drill --source-dsn "$(SRC_DSN)" --admin-dsn "$(ADMIN_DSN)" \
 	  --rto-min $$(python -c "import json; print(json.load(open('infra/dr/targets.json'))['rto_min'])") \
-	  --report dr/$$(date +%F).json
+	  --report dr/$$(date -u +%FT%H%M%SZ).json
 infra-apply: require-dev-context
 	@# the base manifest resets s3-credentials to the admin identity: keep the tenant identities across the apply
 	python -m tools.tenancy.live s3-save build/s3-identities.json
