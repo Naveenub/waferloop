@@ -518,6 +518,47 @@ def apply_tenant(kube: Kube, bao: Bao, slug: str, quota: p.Quota | None = None) 
         secret="s3-credentials",
     )
     return verdict(log, expected_apply_checks(slug)) + ([] if ok else ["bucket job failed"])
+  
+
+def save_s3(kube: Kube) -> str:
+    """The live `s3.json` ("" when the secret does not exist yet), taken before `infra-apply`."""
+    try:
+        out = kube(
+            [
+                "-n",
+                DATA_NS,
+                "get",
+                "secret",
+                "s3-credentials",
+                "-o",
+                "jsonpath={.data['s3\\.json']}",
+            ],
+            None,
+        )
+    except RuntimeError as e:
+        if "NotFound" in str(e) or "not found" in str(e):
+            return ""
+        raise
+    return base64.b64decode(out).decode() if out else ""
+
+
+def restore_s3(kube: Kube, saved: str) -> bool:
+    """Put identities that `infra-apply` dropped back. True when SeaweedFS was restarted to load them."""
+    cur = save_s3(kube)
+    merged = p.keep_identities(cur, saved)
+
+    def names(cfg: str) -> set[str]:
+        return (
+            {i.get("name") for i in json.loads(cfg).get("identities", [])} if cfg.strip() else set()
+        )
+
+    if names(merged) == names(cur):
+        return False
+    patch = ["-n", DATA_NS, "patch", "secret", "s3-credentials", "--type", "merge"]
+    kube([*patch, "--patch-file", "/dev/stdin"], json.dumps({"stringData": {"s3.json": merged}}))
+    kube(["-n", DATA_NS, "rollout", "restart", "statefulset/seaweedfs"], None)
+    kube(["-n", DATA_NS, "rollout", "status", "statefulset/seaweedfs", "--timeout=180s"], None)
+    return True
 
 
 def prove_isolation(kube: Kube, bao: Bao, a: str, b: str) -> list[str]:
@@ -679,7 +720,22 @@ def main(argv: list[str] | None = None) -> int:
     pr = sub.add_parser("prove")
     pr.add_argument("tenant_a")
     pr.add_argument("tenant_b")
+    sub.add_parser("s3-save").add_argument("file")
+    sub.add_parser("s3-restore").add_argument("file")
     a = ap.parse_args(argv)
+    if a.cmd in ("s3-save", "s3-restore"):  # no OpenBao needed; runs around `kubectl apply -k`
+        import pathlib
+
+        f = pathlib.Path(a.file)
+        if a.cmd == "s3-save":
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(save_s3(kubectl))
+        else:
+            saved = f.read_text() if f.exists() else ""
+            print(
+                "restored tenant identities" if restore_s3(kubectl, saved) else "nothing to restore"
+            )
+        return 0
     with contextlib.ExitStack() as stack:
         bao = _bao_from_cluster(kubectl, stack)
         if a.cmd == "apply":
@@ -689,3 +745,10 @@ def main(argv: list[str] | None = None) -> int:
     for x in probs:
         print(x)
     print("FAILED" if probs else "PASSED")
+    return 1 if probs else 0  # make (and the p5 logs) must see a failed proof as a failure
+
+
+if (
+    __name__ == "__main__"
+):  # without this, `python -m tools.tenancy.live prove ...` ran nothing and exited 0
+    raise SystemExit(main())
