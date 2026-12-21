@@ -1,13 +1,15 @@
 # Air-gap bundle contents. Three kinds of pin, all enforced by `tools.airgap.bundle build`:
-#   image  digest   `digest: null` blocks `build` and `save`. Fill with `make airgap-pin` on the connected
-#                   build host (docker pull <ref>, RepoDigests), review the diff, commit. `save` then pulls
-#                   <repo>@<digest>, so the registry cannot serve anything else.
-#   image  local    `local: true` is our own tool image: never in a registry, pinned by image ID
-#                   (docker inspect .Id) after `make image`; `save` refuses a different local build.
-#   model  revision 40-hex commit of the model repo, plus `licence` (SPDX, must be in LICENCE_ALLOW in
-#                   bundle.py), `licence_file` (a `kind: licence` artifact copied out of the snapshot) and
-#                   `review: <name> on <date>` once someone has read the licence AND the acceptable-use
-#                   terms of that revision (README "License hygiene"). Null review blocks a release build.
+#   image  digest   `digest: null` blocks `build` and `save`. Fill with `make airgap-pin` on the connected build host (docker 
+#                   pull <ref>, RepoDigests), review the diff, commit. `save` then pulls <repo>@<digest>, so the registry 
+#                   cannot serve anything else.
+#   image  local    `local: true` is an image we build (`target: k3s` goes to containerd, else to Docker): never in a
+#                   registry, pinned by image ID(docker inspect .Id) after `make image`; `save` refuses a different local
+#                   build.
+#   model  revision 40-hex commit of the model repo, plus `licence` (SPDX, must be in LICENCE_ALLOW in bundle.py),
+#                   `licence_file` (a `kind: licence` artifact copied out of the snapshot) and `review: <name> on <date>`
+#                   once someone has read the licence AND the acceptable-use `licence_text` (repo file) is used only when 
+#                   the snapshot ships no LICENSE file terms of that revision (README "License hygiene"). Null review 
+#                   blocks a release build.
 # The licence ids below are what each model card states; they are not trusted until `review` is filled in.
 artifacts:
   - {kind: image, ref: "postgres:16.4", file: postgres.tar, digest: null}
@@ -27,16 +29,18 @@ artifacts:
   - {kind: image, ref: "openpolicyagent/opa:1.4.2", file: opa.tar, digest: null}
   - {kind: image, ref: "python:3.12.7-slim", file: python.tar, digest: null}
   - {kind: image, ref: "quay.io/apicurio/apicurio-registry:3.0.6", file: apicurio.tar, digest: null}
-  - {kind: image, ref: "waferloop/audit-ship:0.0.1", file: audit-ship.tar, digest: null}
+  - {kind: image, ref: "waferloop/audit-ship:0.0.1", file: audit-ship.tar, digest: null, local: true, target: k3s}
   - {kind: image, ref: "openbao/openbao:2.1.0", file: openbao.tar, digest: null}
   - {kind: image, ref: "quay.io/keycloak/keycloak:26.0.7", file: keycloak.tar, digest: null}
   # infra/k3s/smoke.sh probe pods; without it `make infra-smoke` cannot pull inside the air gap
   - {kind: image, ref: "curlimages/curl:8.10.1", file: curl.tar, digest: null}
+  # Model server (models/serving/vllm.yaml). The installer starts it unless --no-serve.
+  - {kind: image, ref: "vllm/vllm-openai:v0.10.2", file: vllm.tar, digest: null}
   # The pinned tool image (images/tools.lock.env IMAGE_TAG). Loaded into Docker on the flow-runner host, not k3s.
   - {kind: image, ref: "waferloop/tools-multipdk:p1", file: tools.tar, digest: null, local: true}
-  - {kind: model, ref: "Qwen/Qwen3-Coder-30B-A3B-Instruct", file: qwen3-coder-30b-a3b-instruct.tar, revision: null, licence: Apache-2.0, licence_file: qwen3-coder-30b-a3b-instruct.LICENSE, review: null}
-  - {kind: model, ref: "BAAI/bge-m3", file: bge-m3.tar, revision: null, licence: MIT, licence_file: bge-m3.LICENSE, review: null}
-  - {kind: model, ref: "BAAI/bge-reranker-v2-m3", file: bge-reranker-v2-m3.tar, revision: null, licence: Apache-2.0, licence_file: bge-reranker-v2-m3.LICENSE, review: null}
+  - {kind: model, ref: "Qwen/Qwen3-Coder-30B-A3B-Instruct", file: qwen3-coder-30b-a3b-instruct.tar, revision: "b2cff646eb4bb1d68355c01b18ae02e7cf42d120", licence: Apache-2.0, licence_file: qwen3-coder-30b-a3b-instruct.LICENSE, review: null}
+  - {kind: model, ref: "BAAI/bge-m3", file: bge-m3.tar, revision: "5617a9f61b028005a4858fdac845db406aefb181", licence: MIT, licence_text: infra/airgap/licences/MIT.txt, licence_file: bge-m3.LICENSE, review: null}
+  - {kind: model, ref: "BAAI/bge-reranker-v2-m3", file: bge-reranker-v2-m3.tar, revision: "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e", licence: Apache-2.0, licence_text: infra/airgap/licences/Apache-2.0.txt, licence_file: bge-reranker-v2-m3.LICENSE, review: null}
   - {kind: licence, ref: "Qwen/Qwen3-Coder-30B-A3B-Instruct", file: qwen3-coder-30b-a3b-instruct.LICENSE}
   - {kind: licence, ref: "BAAI/bge-m3", file: bge-m3.LICENSE}
   - {kind: licence, ref: "BAAI/bge-reranker-v2-m3", file: bge-reranker-v2-m3.LICENSE}
