@@ -31,7 +31,7 @@ from temporalio.exceptions import ApplicationError
 from temporalio.worker import Worker
 
 TASK_QUEUE = "wl-design"
-NAMESPACE = "default"
+NAMESPACE = "waferloop"  # DEFAULT_NAMESPACE in infra/k3s/temporal.yaml
 _KEY = re.compile(r"^[A-Za-z0-9_.\-]{1,120}$")
 
 
@@ -72,6 +72,8 @@ def _run_stage(req: BlockRequest, first: bool) -> dict:
     runner = default_runner()
     runner.work_root = Path(runner.work_root) / req.run_key
     runner.work_root.mkdir(parents=True, exist_ok=True)
+    # Tool jobs go under the backend root: align it, or the API lists no artifacts.
+    runner.backend.work_root = runner.work_root.resolve()
     close = None
     runner.persist = _memory_persist
     if req.tenant_id and os.environ.get("WL_APP_PG_URL"):
@@ -135,7 +137,8 @@ class DesignBlockWorkflow:
 
 async def connect() -> Client:
     return await Client.connect(
-        os.environ.get("WL_TEMPORAL_ADDR", "localhost:7233"), namespace=NAMESPACE
+        os.environ.get("WL_TEMPORAL_ADDR", "localhost:7233"),
+        namespace=os.environ.get("WL_TEMPORAL_NAMESPACE") or NAMESPACE,
     )
 
 
