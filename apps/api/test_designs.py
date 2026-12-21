@@ -53,6 +53,16 @@ class FakeHandle:
 
     result_ok = True
 
+    async def signal(self, fn, arg=None):
+        if self.store.signal_err is not None:
+            raise self.store.signal_err
+        self.store.signals.append((self.rid, arg))
+
+    async def query(self, fn):
+        if self.store.flow is None:
+            raise RPCError("no handler", RPCStatusCode.INVALID_ARGUMENT, b"")
+        return self.store.flow
+    
     async def result(self):
         return {"name": "alu", "flow_ok": FakeHandle.result_ok, "pdk": "sky130"}
 
@@ -60,6 +70,7 @@ class FakeHandle:
 class FakeTemporal:
     def __init__(self):
         self.runs, self.started = {}, []
+        self.signals, self.signal_err, self.flow = [], None, None  # approval signals; a failure to raise; flow_state
 
     async def start_workflow(self, fn, req, *, id, memo, **kw):
         self.started.append((req, id, kw))
@@ -313,3 +324,75 @@ def test_approvals_do_not_leak_across_tenants(tc, tmp_path):
     approval(AuditLog(tmp_path / "audit.jsonl").append, actor="user:x", kind="release",
              resource=f"design:{rid}", outcome="approved", tenant_id="evil")  # fmt: skip
     assert [a["gate"] for a in client.get(f"{BASE}/{rid}/approvals", headers=hdr()).json()] == ["spec"]
+
+
+# ---- the decision reaches the workflow
+
+def _sigs(tc):
+    return [(a.gate, a.decision, a.by, a.reason) for _, a in tc.signals]
+
+
+def test_submit_makes_the_run_wait_for_its_release_decision(tc):
+    client.post(BASE, json=SPEC, headers=hdr())
+    assert tc.started[0][0].gates == ["release"]
+
+
+def test_decision_is_signalled_to_the_workflow_after_it_is_recorded(tc):
+    rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
+    _done(tc, rid)
+    url = f"{BASE}/{rid}/approvals"
+    assert client.post(f"{url}/release", json={"decision": "approved", "reason": "ok"}, headers=_approver()).status_code == 201
+    assert client.post(f"{url}/spec", json={"decision": "rejected", "reason": "wrong"}, headers=_approver("amy")).status_code == 201
+    assert _sigs(tc) == [("release", "approved", "boss", "ok"), ("spec", "rejected", "amy", "wrong")]
+    assert {r for r, _ in tc.signals} == {rid}
+
+
+def test_refused_decisions_send_no_signal(tc, monkeypatch):
+    rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
+    url = f"{BASE}/{rid}/approvals/release"
+    client.post(url, json={"decision": "approved"}, headers=_approver())  # 409: still running
+    client.post(url, json={"decision": "approved"}, headers=hdr())  # 403
+    monkeypatch.setattr(designs, "approval", lambda *a, **k: (_ for _ in ()).throw(OSError("x")))
+    client.post(f"{BASE}/{rid}/approvals/spec", json={"decision": "approved"}, headers=_approver())  # 503
+    assert tc.signals == []
+
+
+def test_release_may_be_approved_while_the_run_waits_for_it(tc):
+    rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]  # RUNNING
+    url = f"{BASE}/{rid}/approvals/release"
+    tc.flow = {"finished": False, "flow_ok": None, "result": None}
+    assert client.post(url, json={"decision": "approved"}, headers=_approver()).status_code == 409
+    tc.flow = {"finished": True, "flow_ok": False, "result": {"flow_ok": False}}
+    assert client.post(url, json={"decision": "approved"}, headers=_approver()).status_code == 409
+    tc.flow = {"finished": True, "flow_ok": True, "result": {"name": "alu", "flow_ok": True}}
+    assert client.post(url, json={"decision": "approved"}, headers=_approver()).status_code == 201
+    assert _sigs(tc) == [("release", "approved", "boss", None)]
+
+
+def test_status_shows_the_result_while_the_release_decision_is_pending(tc):
+    rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
+    assert client.get(f"{BASE}/{rid}", headers=hdr()).json()["result"] is None
+    tc.flow = {"finished": True, "flow_ok": True, "result": {"name": "alu", "flow_ok": True}}
+    j = client.get(f"{BASE}/{rid}", headers=hdr()).json()
+    assert j["status"] == "RUNNING" and j["result"]["name"] == "alu"
+
+
+def test_a_closed_run_has_nothing_to_signal_and_the_record_stands(tc):
+    rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
+    _done(tc, rid)
+    tc.signal_err = RPCError("workflow execution already completed", RPCStatusCode.NOT_FOUND, b"")
+    r = client.post(f"{BASE}/{rid}/approvals/release", json={"decision": "approved"}, headers=_approver())
+    assert r.status_code == 201
+    assert [a["gate"] for a in client.get(f"{BASE}/{rid}/approvals", headers=hdr()).json()] == ["release"]
+
+
+def test_lost_signal_is_503_keeps_the_record_and_is_re_sent_by_a_repeat(tc):
+    rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
+    url = f"{BASE}/{rid}/approvals/spec"
+    tc.signal_err = OSError("10.0.0.5 unreachable")
+    r = client.post(url, json={"decision": "rejected", "reason": "no"}, headers=_approver())
+    assert r.status_code == 503 and "10.0.0.5" not in r.text
+    assert [a["decision"] for a in client.get(f"{BASE}/{rid}/approvals", headers=hdr()).json()] == ["rejected"]
+    tc.signal_err = None
+    assert client.post(url, json={"decision": "approved"}, headers=_approver()).status_code == 409
+    assert _sigs(tc) == [("spec", "rejected", "boss", "no")]  # the recorded decision, not the repeat's
