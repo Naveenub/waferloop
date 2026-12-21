@@ -50,12 +50,15 @@ def _wal_bucket(c: dict) -> str:
 def test_wal_bucket_exists_and_is_replicated():
     bucket = _wal_bucket(_kind("postgres-ha.yaml", "Cluster"))
     assert bucket in (K3S / "seaweedfs.yaml").read_text()  # s3-make-buckets creates it
-    assert (
-        bucket
-        in _kind("s3-replication.yaml", "CronJob")["spec"]["jobTemplate"]["spec"]["template"][
-            "spec"
-        ]["containers"][0]["args"][0]
-    )
+    script = _kind("s3-replication.yaml", "CronJob")["spec"]["jobTemplate"]["spec"]["template"][
+        "spec"
+    ]["containers"][0]["args"][0]
+    assert "rclone lsf --dirs-only src:" in script  # every bucket, not a fixed list
+
+
+def test_drill_prerequisites():
+    assert _kind("postgres-ha.yaml", "Cluster")["spec"]["enableSuperuserAccess"] is True
+    assert _kind("postgres-ha.yaml", "ScheduledBackup")["spec"]["immediate"] is True
 
 
 def test_s3_replication_period_within_rpo_and_never_deletes():
