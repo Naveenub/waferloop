@@ -12,11 +12,15 @@ Artifacts are read from `$WAFERLOOP_WORK_ROOT/<run_id>/` (the workflow's work di
 never followed through symlinks.
 
 Human gates (`spec`, `release`): `POST .../{run_id}/approvals/{gate}` records one named human's decision and
-`GET .../{run_id}/approvals` lists them. Deciding needs `release:approve` + OpenFGA `can_approve` (the `approver` role;
-an engineer cannot approve their own run). The decision is an `approval.<gate>` event in the hash-chained audit log, which
-is the record: it is written first and, if it cannot be written, nothing is decided (503). A gate is decided once
-(409 after that). A `release` approval also needs the run COMPLETED with green tool results (`flow_ok`); a rejection
-never does. The `approval` table is not used yet: it has no RLS policy and is not granted to `wl_app`.
+`GET .../{run_id}/approvals` lists them. Deciding needs `release:approve` + OpenFGA `can_approve` (the `approver` role; an 
+engineer cannot approve their own run). The decision is an `approval.<gate>` event in the hash-chained audit log, which is 
+the record: it is written first and, if it cannot be written, nothing is decided (503). Then the decision is sent to the 
+run as an `approval` signal: a `spec` rejection stops the run before its next stage, and a run submitted here waits for its 
+`release` decision after the flow finishes (the status shows the result meanwhile). A signal that cannot be delivered is 
+503 with the decision kept; repeating the request re-sends it (409). A gate is decided once. A `release` approval also 
+needs the finished flow (COMPLETED, or the result is ready and the run waits for this decision) with green tool results 
+(`flow_ok`); a rejection never does. The `approval` table is not used yet: it has no RLS policy and is not granted to 
+`wl_app`.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ import hashlib
 import json
 import os
 import threading
+from contextlib import suppress
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -167,6 +172,33 @@ async def _owned_handle(client: Any, tenant_id: str, project_id: str, run_id: st
     return handle, desc
 
 
+async def _flow_state(handle: Any) -> dict[str, Any] | None:
+    """The workflow's `flow_state` query, or None if it cannot answer (older run, worker down)."""
+    from design_wf.workflow import DesignBlockWorkflow
+
+    try:
+        state = await handle.query(DesignBlockWorkflow.flow_state)
+    except Exception:  # noqa: BLE001
+        return None
+    return state if isinstance(state, dict) else None
+
+
+async def _signal(handle: Any, a: Approval) -> None:
+    """Tell the run about a recorded decision. A run that is already closed has nothing waiting: not an error."""
+    from design_wf.workflow import ApprovalSignal, DesignBlockWorkflow
+    from temporalio.service import RPCError, RPCStatusCode
+
+    try:
+        await handle.signal(
+            DesignBlockWorkflow.approval, ApprovalSignal(gate=a.gate, decision=a.decision, by=a.decided_by, reason=a.reason)
+        )
+    except RPCError as e:
+        if e.status != RPCStatusCode.NOT_FOUND:
+            raise HTTPException(status_code=503, detail="decision recorded; workflow not signalled") from None
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=503, detail="decision recorded; workflow not signalled") from None
+
+
 _BASE = "/v1/tenants/{tenant_id}/projects/{project_id}/designs"
 
 
@@ -189,7 +221,7 @@ async def submit_design(
     )
 
     rid = run_id_for(tenant_id, project_id, spec)
-    req = BlockRequest(spec.block.model_dump(exclude_none=True), spec.pdk, rid)
+    req = BlockRequest(spec.block.model_dump(exclude_none=True), spec.pdk, rid, gates=["release"])
     try:
         await client.start_workflow(
             DesignBlockWorkflow.run,
@@ -222,6 +254,10 @@ async def design_status(
             result = await handle.result()
         except Exception:  # noqa: BLE001
             raise HTTPException(status_code=503, detail="workflow engine unavailable") from None
+    elif status == "RUNNING":
+        state = await _flow_state(handle)  # a finished flow waiting for its release decision
+        if state is not None and state.get("finished"):
+            result = state.get("result")            
     return DesignRun(run_id=run_id, status=status, result=result)
 
 
@@ -230,7 +266,8 @@ def _root(run_id: str) -> Path:
 
 
 def resolve_artifact(run_id: str, artifact_path: str, suffixes: frozenset[str] = ARTIFACT_SUFFIXES) -> Path:
-    """The file of `artifact_path` under the run's work directory, or 404. Allow-listed by suffix, never through a symlink."""
+    """The file of `artifact_path` under the run's work directory, or 404. Allow-listed by suffix, never through a 
+    symlink."""
     p = _root(run_id) / artifact_path
     try:
         inside = p.resolve() == p  # root is already resolved: a symlink anywhere in the path breaks equality
@@ -350,12 +387,18 @@ async def decide_gate(
     if gate == "release" and body.decision == "approved":
         # The reviewer gate: tools verify, the human approves. No release without a finished, green run.
         status = desc.status.name if desc.status is not None else "RUNNING"
-        if status != "COMPLETED":
+        result: Any = None
+        if status == "COMPLETED":
+            try:
+                result = await handle.result()
+            except Exception:  # noqa: BLE001
+                raise HTTPException(status_code=503, detail="workflow engine unavailable") from None
+        elif status == "RUNNING":  # the run waits for this decision once its flow has finished
+            state = await _flow_state(handle)
+            if state is not None and state.get("finished"):
+                result = state.get("result")
+        if result is None:
             raise HTTPException(status_code=409, detail="run has not completed")
-        try:
-            result = await handle.result()
-        except Exception:  # noqa: BLE001
-            raise HTTPException(status_code=503, detail="workflow engine unavailable") from None
         if not isinstance(result, dict) or result.get("flow_ok") is not True:
             raise HTTPException(status_code=409, detail="tool results are not green")
     try:
@@ -365,27 +408,33 @@ async def decide_gate(
     if audit is None:
         raise HTTPException(status_code=503, detail="audit log is not configured")
     with _decide_lock:
-        if any(a.gate == gate for a in _decisions(tenant_id, run_id)):
-            raise HTTPException(status_code=409, detail="gate already decided")
-        detail: dict[str, Any] = {"project": project_id}
-        if body.reason and body.reason.strip():
-            detail["reason"] = body.reason.strip()
-        try:
-            rec = approval(
-                audit,
-                actor=f"user:{p.sub}",
-                kind=gate,
-                resource=f"design:{run_id}",
-                outcome=body.decision,
-                tenant_id=tenant_id,
-                detail=detail,
-            )
-        except Exception:  # noqa: BLE001 - no audit record, no decision
-            raise HTTPException(status_code=503, detail="audit log is not available") from None
-    return Approval(
+        prior = next((a for a in _decisions(tenant_id, run_id) if a.gate == gate), None)
+        if prior is None:
+            detail: dict[str, Any] = {"project": project_id}
+            if body.reason and body.reason.strip():
+                detail["reason"] = body.reason.strip()
+            try:
+                rec = approval(
+                    audit,
+                    actor=f"user:{p.sub}",
+                    kind=gate,
+                    resource=f"design:{run_id}",
+                    outcome=body.decision,
+                    tenant_id=tenant_id,
+                    detail=detail,
+                )
+            except Exception:  # noqa: BLE001 - no audit record, no decision
+                raise HTTPException(status_code=503, detail="audit log is not available") from None
+    if prior is not None:
+        with suppress(HTTPException):  # a signal lost after the record was written is re-sent by a repeat request
+            await _signal(handle, prior)
+        raise HTTPException(status_code=409, detail="gate already decided")
+    decided = Approval(
         gate=gate,
         decision=body.decision,
         decided_by=p.sub,
         decided_at=rec["ts"],
         reason=detail.get("reason"),
     )
+    await _signal(handle, decided)
+    return decided
