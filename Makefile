@@ -319,6 +319,12 @@ pentest-retest:
 pentest-check:
 	python -m tools.pentest.check_register
 
+# Pre-engagement readiness of the rendered staging manifests: make pentest-ready RENDERED=staging.yaml (docs/pentest-engagement.md).
+.PHONY: pentest-ready
+pentest-ready:
+	@test -n "$(RENDERED)" || { echo "usage: make pentest-ready RENDERED=<rendered staging yaml>" >&2; exit 2; }
+	python -m tools.pentest.readiness $(RENDERED)
+
 pentest-ga:
 	python -m tools.pentest.check_register --ga
 
@@ -334,6 +340,13 @@ sbom:
 image-scan:
 	@test -n "$(IMAGE)" || { echo "usage: make image-scan IMAGE=<ref>" >&2; exit 2; }
 	trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$(IMAGE)"
+# Production OpenBao, after `operator init` (docs/ga/secrets.md). Needs BAO_ADDR (https), BAO_CACERT, BAO_TOKEN in the environment.
+.PHONY: openbao-bootstrap openbao-tenant
+openbao-bootstrap:
+	python -m tools.openbao.bootstrap platform --revoke-token
+openbao-tenant:
+	@test -n "$(TENANT)" || { echo "usage: make openbao-tenant TENANT=<slug>" >&2; exit 2; }
+	python -m tools.openbao.bootstrap tenant $(TENANT)
 # Renders the per-tenant OpenBao policy to stdout: make openbao-policy TENANT=<slug>
 openbao-policy:
 	@test -n "$(TENANT)" || { echo "usage: make openbao-policy TENANT=<slug>" >&2; exit 2; }
