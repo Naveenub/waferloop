@@ -210,3 +210,41 @@ def test_smoke_probe_image_is_in_the_manifest():
     }
     smoke = (REPO / "infra/k3s/smoke.sh").read_text()
     assert [r for r in refs if r.startswith("curlimages/curl")][0] in smoke
+
+
+def test_serving_binds_the_models_dir_and_gets_a_completion(tmp_path, made):
+    _, _, out, root, secrets = made
+    secrets.write_text(
+        PROD + "---\nkind: Secret\nmetadata: {name: litellm-secrets, namespace: wl-workflow}\n"
+        f"stringData: {{VLLM_BASE_URL: '{I.VLLM_URL}'}}\n"
+    )
+    calls = []
+
+    def run(cmd, cwd=None, env=None):
+        calls.append(list(cmd))
+        return LOCAL + "\n" if "{{.Id}}" in cmd else "1" if "nodes" in cmd else ""
+
+    rep = I.install(_ctx(tmp_path, out, root, secrets, run, serve=True))
+    assert rep["ok"] and rep["served"], rep
+    pv = yaml.safe_load((tmp_path / "work/serving/pv.yaml").read_text())
+    assert pv["spec"]["hostPath"]["path"] == str((tmp_path / "models").resolve())
+    assert any("exec" in c and I.PROBE in c for c in calls)
+
+
+def test_serving_without_a_gpu_stops_at_preflight(tmp_path, made):
+    _, _, out, root, secrets = made
+    rep = I.install(_ctx(tmp_path, out, root, secrets, Fake(image_id=""), serve=True))
+    assert rep["error"].startswith("preflight:") and "nvidia.com/gpu" in rep["error"]
+
+
+def test_k3s_local_image_goes_to_containerd():
+    assert not I._docker_image({"local": True, "target": "k3s"})
+    assert I._docker_image({"local": True})
+
+
+def test_serving_image_and_model_path_match_the_manifest():
+    arts = yaml.safe_load((REPO / "infra/airgap/manifest.yaml").read_text())["artifacts"]
+    vllm = (REPO / "models/serving/vllm.yaml").read_text()
+    assert [a["ref"] for a in arts if a["ref"].startswith("vllm/")][0] in vllm
+    model = next(a for a in arts if a["kind"] == "model" and "Coder" in a["ref"])
+    assert f"--model=/models/{Path(model['file']).stem} " in vllm
