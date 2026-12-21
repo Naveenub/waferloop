@@ -163,6 +163,47 @@ def test_artifacts_listed_and_served_allowlisted_only(tc, tmp_path):
         assert client.get(f"{BASE}/{rid}/artifacts/{bad}", headers=hdr()).status_code in (404, 422), bad
 
 
+def test_api_root_matches_where_openbackend_writes_gds(tc, tmp_path, monkeypatch):
+    """The worker's real OpenBackend (fake tool runner) writes its GDS where the API looks for artifacts."""
+    import design_wf.workflow as wf
+    from adapters.open.backend import OpenBackend
+    from adapters.open.runner import RunOutcome
+    from eval.cli_runner import default_runner
+    from eval.harness import BlockResult
+
+    class FakeTools:
+        def run(self, argv, workdir, timeout_s, log_name):
+            gds = workdir / "runs" / "pnr" / "final" / "gds"
+            gds.mkdir(parents=True)
+            (gds / "alu.gds").write_bytes(b"GDS")
+            (workdir / log_name).write_text("")
+            return RunOutcome(exit_code=0)
+
+    def fresh_runner():  # the worker builds its runner per activity from the same env as the API
+        r = default_runner()
+        r.backend = OpenBackend(FakeTools())
+
+        def step(block, pdk, first):
+            r.backend.place_route(str(nl), {"design_name": "alu", "clock_period_ns": 10.0})
+            return {"done": True, "lost": False, "cost_usd": 0.0, "result": BlockResult(name="alu", pdk=pdk)}
+
+        r.step = step
+        return r
+
+    rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
+    nl = tmp_path / "alu.nl.v"
+    nl.write_text("module alu; endmodule")
+    monkeypatch.chdir(tmp_path)  # worker and API share the env var, not necessarily a cwd
+    import eval.cli_runner as cli
+
+    monkeypatch.setattr(cli, "default_runner", fresh_runner)
+    wf._run_stage(wf.BlockRequest(SPEC["block"], "sky130", rid), True)
+    listed = client.get(f"{BASE}/{rid}/artifacts", headers=hdr()).json()
+    gds = [a for a in listed if a["path"].endswith("/runs/pnr/final/gds/alu.gds")]
+    assert gds, listed
+    assert client.get(f"{BASE}/{rid}/artifacts/{gds[0]['path']}", headers=hdr()).content == b"GDS"
+
+
 def test_engine_down_is_503(tc, monkeypatch):
     async def boom(*a, **k):
         raise OSError("connection refused: 10.0.0.5")
