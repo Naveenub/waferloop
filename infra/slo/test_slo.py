@@ -152,3 +152,36 @@ def test_alertmanager_config_passes_amtool(tmp_path):
         ["amtool", "check-config", str(tmp_path / "am.yml")], capture_output=True, text=True
     )
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+@pytest.mark.skipif(shutil.which("promtool") is None, reason="promtool not installed")
+def test_rule_unit_tests_pass_promtool():
+    r = subprocess.run(["promtool", "test", "rules", "rules_test.yaml"], cwd=HERE,
+                       capture_output=True, text=True)  # fmt: skip
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_audit_alerts_cover_every_audit_cronjob_and_their_inputs_are_deployed():
+    rules = yaml.safe_load((HERE / "prometheus-rules.yaml").read_text())
+    audit = next(g for g in rules["groups"] if g["name"] == "wl-audit-alerts")["rules"]
+    text = "\n".join(r["expr"] for r in audit)
+    crons = {
+        d["metadata"]["name"]
+        for d in yaml.safe_load_all((K3S / "audit.yaml").read_text())
+        if d and d["kind"] == "CronJob"
+    }
+    for c in crons:
+        assert f'cronjob="{c}"' in text, f"no audit alert watches {c}"
+    # anchor and verify are the tamper-evidence controls: stale means page, never just a ticket
+    sev = {r["alert"]: r["labels"]["severity"] for r in audit}
+    assert sev["AuditAnchorStale"] == sev["AuditVerifyStale"] == "page"
+    # the series come from kube-state-metrics: it is deployed for wl-data jobs/cronjobs and scraped
+    ksm = [d for d in yaml.safe_load_all((K3S / "kube-state-metrics.yaml").read_text()) if d]
+    dep = next(d for d in ksm if d["kind"] == "Deployment")
+    args = dep["spec"]["template"]["spec"]["containers"][0]["args"]
+    assert "--resources=jobs,cronjobs" in args and "--namespaces=wl-data" in args
+    assert not any(d["kind"] in ("ClusterRole", "ClusterRoleBinding") for d in ksm)
+    scrape = yaml.safe_load(_obs()[("ConfigMap", "prometheus-config")]["data"]["prometheus.yml"])
+    jobs = {j["job_name"] for j in scrape["scrape_configs"]}
+    assert "kube-state-metrics" in jobs
+    assert "kube-state-metrics.yaml" in (K3S / "kustomization.yaml").read_text()
