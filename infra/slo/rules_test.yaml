@@ -1,0 +1,66 @@
+# promtool test rules infra/slo/rules_test.yaml  (also run by test_slo.py when promtool is installed)
+rule_files: [prometheus-rules.yaml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    name: audit-ship stops succeeding after 10 minutes -> ticket, nothing for the other two jobs
+    input_series:
+      - series: 'kube_cronjob_created{namespace="wl-data",cronjob="audit-ship"}'
+        values: "0+0x120"
+      - series: 'kube_cronjob_status_last_successful_time{namespace="wl-data",cronjob="audit-ship"}'
+        values: "0+0x10 _x110"
+      - series: 'kube_cronjob_created{namespace="wl-data",cronjob="audit-anchor"}'
+        values: "0+0x120"
+      - series: 'kube_cronjob_status_last_successful_time{namespace="wl-data",cronjob="audit-anchor"}'
+        values: "6000+60x120"
+      - series: 'kube_cronjob_created{namespace="wl-data",cronjob="audit-verify"}'
+        values: "0+0x120"
+      - series: 'kube_cronjob_status_last_successful_time{namespace="wl-data",cronjob="audit-verify"}'
+        values: "6000+60x120"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AuditShipStale
+        exp_alerts: []
+      - eval_time: 100m
+        alertname: AuditShipStale
+        exp_alerts:
+          - exp_labels: {severity: ticket, namespace: wl-data, cronjob: audit-ship}
+            exp_annotations:
+              summary: "audit-ship has not succeeded for 30 minutes (off-box audit copy is falling behind)"
+      - eval_time: 100m
+        alertname: AuditAnchorStale
+        exp_alerts: []
+      - eval_time: 100m
+        alertname: AuditVerifyStale
+        exp_alerts: []
+  - interval: 1m
+    name: a job that never succeeded goes stale from its creation time and anchor/verify page
+    input_series:
+      - series: 'kube_cronjob_created{namespace="wl-data",cronjob="audit-ship"}'
+        values: "0+0x300"
+      - series: 'kube_cronjob_created{namespace="wl-data",cronjob="audit-anchor"}'
+        values: "0+0x300"
+      - series: 'kube_cronjob_created{namespace="wl-data",cronjob="audit-verify"}'
+        values: "0+0x300"
+    alert_rule_test:
+      - eval_time: 200m
+        alertname: AuditAnchorStale
+        exp_alerts:
+          - exp_labels: {severity: page, namespace: wl-data, cronjob: audit-anchor}
+            exp_annotations:
+              summary: "audit-anchor has not succeeded for 3 hours (log tail truncation would go unnoticed)"
+      - eval_time: 200m
+        alertname: AuditVerifyStale
+        exp_alerts: []
+  - interval: 1m
+    name: no kube-state-metrics series at all -> the audit alerts say they are blind
+    input_series:
+      - series: 'up{job="prometheus"}'
+        values: "1x60"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: AuditJobMetricsMissing
+        exp_alerts:
+          - exp_labels: {severity: ticket, namespace: wl-data, cronjob: audit-ship}
+            exp_annotations:
+              summary: "kube-state-metrics shows no audit CronJobs; the audit alerts are blind"
