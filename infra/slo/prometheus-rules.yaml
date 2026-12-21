@@ -45,3 +45,34 @@ groups:
         for: 15m
         labels: {severity: ticket}
         annotations: {summary: "SLO metrics are not being emitted; the SLO rules are blind"}
+  # The audit CronJobs (infra/k3s/audit.yaml), seen through kube-state-metrics. A run that has never succeeded falls
+  # back to the CronJob's creation time, so a job that fails from the first run still goes stale instead of being
+  # invisible. Ship lag is a ticket; a missing anchor or verify is the tamper-evidence control failing, so it pages.
+  - name: wl-audit-alerts
+    rules:
+      - alert: AuditShipStale
+        expr: |
+          time() - (kube_cronjob_status_last_successful_time{namespace="wl-data",cronjob="audit-ship"}
+            or kube_cronjob_created{namespace="wl-data",cronjob="audit-ship"}) > 1800
+        for: 5m
+        labels: {severity: ticket}
+        annotations: {summary: "audit-ship has not succeeded for 30 minutes (off-box audit copy is falling behind)"}
+      - alert: AuditAnchorStale
+        expr: |
+          time() - (kube_cronjob_status_last_successful_time{namespace="wl-data",cronjob="audit-anchor"}
+            or kube_cronjob_created{namespace="wl-data",cronjob="audit-anchor"}) > 10800
+        for: 5m
+        labels: {severity: page}
+        annotations: {summary: "audit-anchor has not succeeded for 3 hours (log tail truncation would go unnoticed)"}
+      - alert: AuditVerifyStale
+        expr: |
+          time() - (kube_cronjob_status_last_successful_time{namespace="wl-data",cronjob="audit-verify"}
+            or kube_cronjob_created{namespace="wl-data",cronjob="audit-verify"}) > 129600
+        for: 5m
+        labels: {severity: page}
+        annotations: {summary: "audit-verify has not succeeded for 36 hours (a failed run is also a possible tamper finding)"}
+      - alert: AuditJobMetricsMissing
+        expr: absent(kube_cronjob_created{namespace="wl-data",cronjob="audit-ship"})
+        for: 15m
+        labels: {severity: ticket}
+        annotations: {summary: "kube-state-metrics shows no audit CronJobs; the audit alerts are blind"}
