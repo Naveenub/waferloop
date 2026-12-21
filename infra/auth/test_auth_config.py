@@ -70,3 +70,9 @@ def test_openfga_model_references_resolve():
             if d == {"this": {}}:  # directly assignable: needs its type restriction
                 assert r in t["metadata"]["relations"]
     assert {"can_view", "can_edit", "can_approve"} <= set(types["project"]["relations"])
+
+
+def test_realm_clients_have_no_comment_keys():
+    # Keycloak rejects unknown fields on import and then does not start.
+    realm = json.loads((Path(__file__).parent / "keycloak-realm.json").read_text())
+    assert not [k for c in realm["clients"] for k in c if k.startswith("_")]
