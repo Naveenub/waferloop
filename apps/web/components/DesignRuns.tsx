@@ -45,11 +45,12 @@ export default function DesignRuns({ tenant }: { tenant: string }) {
       for (;;) {
         const j = await api<DesignRun>(`${base}/${r.run_id}`);
         if (mine !== token.current) return;
-        setStatus(`${r.run_id}: ${j.status}`);
-        if (j.status !== "RUNNING") {
+        const waiting = j.status === "RUNNING" && j.result !== null; // flow finished, release decision pending
+        setStatus(`${r.run_id}: ${waiting ? "awaiting release approval" : j.status}`);
+        if (j.status !== "RUNNING" || waiting) {
           setResult(j.result);
           setFiles(await api<Artifact[]>(`${base}/${r.run_id}/artifacts`));
-          setDone(j.status === "COMPLETED");
+          setDone(j.status === "COMPLETED" || waiting);
           return;
         }
         await new Promise((res) => setTimeout(res, 3000));
