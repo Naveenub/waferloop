@@ -1,6 +1,11 @@
-# PRODUCTION OpenBao: 3-node Raft, TLS required, Shamir seal (or swap the seal stanza for a KMS/transit auto-unseal).
+# PRODUCTION OpenBao: 3-node Raft, TLS required, transit auto-unseal against a SEPARATE unsealer OpenBao (docs/ga/secrets.md).
 # Not part of infra/k3s (that overlay keeps the dev-mode pod). Not yet applied to any cluster; see docs/ga/secrets.md.
-# TLS secret `openbao-tls` (tls.crt, tls.key, ca.crt) comes from cert-manager; it is never rendered here.
+# Two Secrets come from outside this tree and are never rendered here:
+#   openbao-tls     tls.crt, tls.key, ca.crt                  (cert-manager)
+#   openbao-unseal  address, token, ca.crt                    (operator: the unsealer's URL, a token limited to
+#                   policies/autounseal.hcl, and the unsealer's CA). Cloud KMS instead: replace the `seal` stanza
+#                   (awskms / gcpckms / azurekeyvault) and drop the openbao-unseal Secret, its mount and its two sed lines.
+# The config below holds placeholders; the container command substitutes them into /tmp/config.hcl (tmpfs) at start.
 apiVersion: v1
 kind: ConfigMap
 metadata: {name: openbao-config, namespace: wl-identity}
@@ -17,6 +22,17 @@ data:
       tls_client_ca_file = "/tls/ca.crt"
       tls_min_version = "tls12"
     }
+    # Auto-unseal: the unsealer holds only the key that wraps this cluster's root key. Every pod unseals itself after a
+    # restart; `operator init` then hands out RECOVERY keys (not unseal keys): they authorize root-token generation
+    # and seal migration, they cannot decrypt anything.
+    seal "transit" {
+      address         = "__UNSEAL_ADDR__"
+      token           = "__UNSEAL_TOKEN__"
+      mount_path      = "transit"
+      key_name        = "waferloop-unseal"
+      tls_ca_cert     = "/unseal/ca.crt"
+      tls_server_name = "openbao-unseal"
+    }
     storage "raft" {
       path = "/openbao/data"
       retry_join {
@@ -32,8 +48,8 @@ data:
         leader_ca_cert_file     = "/tls/ca.crt"
       }
     }
-    api_addr     = "https://$(HOSTNAME).openbao-internal:8200"
-    cluster_addr = "https://$(HOSTNAME).openbao-internal:8201"
+    api_addr     = "https://__HOSTNAME__.openbao-internal:8200"
+    cluster_addr = "https://__HOSTNAME__.openbao-internal:8201"
 ---
 apiVersion: v1
 kind: Service
@@ -50,6 +66,20 @@ metadata: {name: openbao, namespace: wl-identity}
 spec:
   selector: {app: openbao}
   ports: [{name: https, port: 8200}]
+---
+# Kubernetes auth: OpenBao validates workload tokens with TokenReview, using its own pod's token (projected below, so the
+# default token mount stays off). The only right this ServiceAccount has is system:auth-delegator.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: openbao, namespace: wl-identity}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: openbao-tokenreview}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "system:auth-delegator"}
+subjects:
+  - {kind: ServiceAccount, name: openbao, namespace: wl-identity}
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
@@ -89,6 +119,7 @@ spec:
       labels: {app: openbao}
     spec:
       enableServiceLinks: false
+      serviceAccountName: openbao
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30
       securityContext: {runAsNonRoot: true, runAsUser: 100, runAsGroup: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
@@ -100,7 +131,14 @@ spec:
       containers:
         - name: openbao
           image: openbao/openbao:2.1.0
-          args: [server, -config=/openbao/config/config.hcl]
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              read -r tok < /unseal/token
+              read -r addr < /unseal/address
+              sed -e "s|__HOSTNAME__|${HOSTNAME}|g" -e "s|__UNSEAL_ADDR__|${addr}|" -e "s|__UNSEAL_TOKEN__|${tok}|" \
+                /openbao/config/config.hcl > /tmp/config.hcl
+              exec bao server -config=/tmp/config.hcl
           env:
             - name: HOSTNAME
               valueFrom: {fieldRef: {fieldPath: metadata.name}}
@@ -119,6 +157,8 @@ spec:
             - {name: data, mountPath: /openbao/data}
             - {name: config, mountPath: /openbao/config, readOnly: true}
             - {name: tls, mountPath: /tls, readOnly: true}
+            - {name: unseal, mountPath: /unseal, readOnly: true}
+            - {name: sa-token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true}
             - {name: tmp, mountPath: /tmp}
           resources:
             requests: {cpu: 100m, memory: 256Mi}
@@ -128,6 +168,14 @@ spec:
           configMap: {name: openbao-config}
         - name: tls
           secret: {secretName: openbao-tls}
+        - name: unseal
+          secret: {secretName: openbao-unseal, defaultMode: 0440}
+        - name: sa-token
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 3600}
+              - configMap: {name: kube-root-ca.crt, items: [{key: ca.crt, path: ca.crt}]}
         - name: tmp
           emptyDir: {medium: Memory, sizeLimit: 16Mi}
   volumeClaimTemplates:
