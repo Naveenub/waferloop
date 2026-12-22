@@ -1,0 +1,103 @@
+# Raft snapshots of the production OpenBao, every 6 hours, copied off-site (RPO 6 h for secret *changes*; secrets rarely change).
+#   init container `snapshot`  logs in with Kubernetes auth (role wl-snapshot, policy wl-snapshot), saves a snapshot to an
+#                              emptyDir, checks it is non-empty and that `snapshot inspect` can read it
+#   container `upload`         copies it to bucket waferloop-openbao-snapshots on the DR S3 endpoint (secret `s3-dr-credentials`,
+#                              the same one infra/dr uses). Create that bucket with Object Lock and a lifecycle rule (docs/ga/secrets.md);
+#                              this job never deletes, `rclone copyto` only writes a new key.
+# A snapshot is only restorable by a cluster that can unseal it: it holds the barrier-encrypted data, not the root key.
+# Keep the unsealer and its key (or the recovery path for them) in the DR plan. Alert: OpenBaoSnapshotStale (infra/slo).
+# Not run on a cluster; the openbao image tag was not pulled.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: openbao-snapshot, namespace: wl-identity}
+automountServiceAccountToken: false
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: openbao-snapshot, namespace: wl-identity}
+spec:
+  schedule: "17 */6 * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 900
+      template:
+        spec:
+          enableServiceLinks: false
+          restartPolicy: Never
+          serviceAccountName: openbao-snapshot
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: {type: RuntimeDefault}
+          initContainers:
+            - name: snapshot
+              image: openbao/openbao:2.1.0
+              command: [/bin/sh, -ec]
+              args:
+                - |
+                  export BAO_ADDR=https://openbao.wl-identity:8200 BAO_CACERT=/tls/ca.crt
+                  BAO_TOKEN=$(bao write -field=token auth/kubernetes/login role=wl-snapshot jwt=@/var/run/secrets/tokens/openbao)
+                  export BAO_TOKEN
+                  bao operator raft snapshot save /snap/openbao.snap
+                  [ -s /snap/openbao.snap ] || { echo "empty snapshot" >&2; exit 1; }
+                  bao operator raft snapshot inspect /snap/openbao.snap > /dev/null
+                  bao token revoke -self > /dev/null
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              volumeMounts:
+                - {name: snap, mountPath: /snap}
+                - {name: tls, mountPath: /tls, readOnly: true}
+                - {name: sa-token, mountPath: /var/run/secrets/tokens, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {memory: 256Mi}
+          containers:
+            - name: upload
+              image: rclone/rclone:1.67.0
+              env:
+                - {name: RCLONE_CONFIG_DST_TYPE, value: s3}
+                - {name: RCLONE_CONFIG_DST_PROVIDER, value: Other}
+                - {name: RCLONE_CONFIG_DST_ENDPOINT, valueFrom: {secretKeyRef: {name: s3-dr-credentials, key: DR_S3_ENDPOINT}}}
+                - {name: RCLONE_CONFIG_DST_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: s3-dr-credentials, key: DR_ACCESS_KEY_ID}}}
+                - {name: RCLONE_CONFIG_DST_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: s3-dr-credentials, key: DR_SECRET_ACCESS_KEY}}}
+              command: [/bin/sh, -ec]
+              args:
+                - |
+                  key="openbao/raft/$(date -u +%Y%m%dT%H%M%SZ).snap"
+                  rclone copyto /snap/openbao.snap "dst:waferloop-openbao-snapshots/$key" --checksum
+                  # read it back: the stored object must hash to what was written
+                  want=$(sha256sum /snap/openbao.snap | cut -d" " -f1)
+                  got=$(rclone cat "dst:waferloop-openbao-snapshots/$key" | sha256sum | cut -d" " -f1)
+                  [ "$want" = "$got" ] || { echo "uploaded object does not match the snapshot" >&2; exit 1; }
+                  echo "uploaded $key"
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              volumeMounts:
+                - {name: snap, mountPath: /snap, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {memory: 256Mi}
+          volumes:
+            - name: snap
+              emptyDir: {sizeLimit: 2Gi}
+            - name: tmp
+              emptyDir: {medium: Memory, sizeLimit: 16Mi}
+            - name: tls
+              secret: {secretName: openbao-tls, items: [{key: ca.crt, path: ca.crt}]}
+            - name: sa-token
+              projected:
+                sources:
+                  - serviceAccountToken: {path: openbao, audience: openbao, expirationSeconds: 600}
