@@ -76,3 +76,15 @@ groups:
         for: 15m
         labels: {severity: ticket}
         annotations: {summary: "kube-state-metrics shows no audit CronJobs; the audit alerts are blind"}
+  # The OpenBao Raft snapshot CronJob (infra/openbao/snapshot.yaml, production overlay only: in the dev cluster there is no such
+  # CronJob, so the rule stays silent). Every 6 h; 13 h means two runs in a row failed. The secrets store cannot be rebuilt
+  # without it, so this pages.
+  - name: wl-openbao-alerts
+    rules:
+      - alert: OpenBaoSnapshotStale
+        expr: |
+          time() - (kube_cronjob_status_last_successful_time{namespace="wl-identity",cronjob="openbao-snapshot"}
+            or kube_cronjob_created{namespace="wl-identity",cronjob="openbao-snapshot"}) > 46800
+        for: 5m
+        labels: {severity: page}
+        annotations: {summary: "openbao-snapshot has not succeeded for 13 hours (no recent off-site copy of the secrets store)"}
