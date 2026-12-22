@@ -185,6 +185,16 @@ def test_no_klayout_is_503_with_a_fixed_text(run, monkeypatch):
     assert client.get("/v1/viewers").json()["layout"] is False
 
 
+def test_pip_module_mode_needs_no_klayout_executable(monkeypatch):
+    monkeypatch.setenv(viewers.KLAYOUT_ENV, "/nonexistent/klayout")
+    monkeypatch.setenv(viewers.PYTHON_ENV, "1")
+    present = importlib.util.find_spec("klayout") is not None
+    assert (viewers.klayout_bin() == sys.executable) is present
+    assert client.get("/v1/viewers").json()["layout"] is present
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
+    assert viewers.klayout_bin() is None  # no module: 503 like a missing application
+
+
 def test_waveforms_are_listed_and_downloadable(run):
     rid, _ = run
     names = {a["path"] for a in client.get(f"{BASE}/{rid}/artifacts", headers=hdr()).json()}
@@ -206,8 +216,8 @@ def test_viewers_availability_is_public(monkeypatch, tmp_path):
 def test_real_batch_script_reads_and_renders_a_gds(run, monkeypatch):
     """The unmocked path: the same script KLayout runs, here under Python with the pip module."""
     rid, _ = run
-    monkeypatch.setenv(viewers.KLAYOUT_ENV, sys.executable)
-    monkeypatch.setenv("WL_KLAYOUT_PYTHON", "1")
+    monkeypatch.setenv(viewers.KLAYOUT_ENV, "/nonexistent/klayout")  # the module alone is enough
+    monkeypatch.setenv(viewers.PYTHON_ENV, "1")
     r = client.get(f"{BASE}/{rid}/layout/info", params={"path": "out/top.gds"}, headers=hdr())
     assert r.status_code == 200, r.text
     j = r.json()
