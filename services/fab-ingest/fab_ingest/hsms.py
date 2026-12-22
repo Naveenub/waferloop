@@ -293,7 +293,7 @@ class HsmsCollector:
         if self._setup_reports:
             self._configure_reports(name, h)
 
-  def start(self, timeout: float = 15.0) -> None:
+    def start(self, timeout: float = 15.0) -> None:
         for name, (host, port) in self._endpoints.items():
             if self._tls is not None:  # secsgem dials a loopback tunnel; the tunnel dials the tool
                 tun = self._tunnels[name] = TlsEgress((host, port), self._tls)
