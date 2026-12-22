@@ -31,6 +31,11 @@ artifacts:
   - {kind: image, ref: "quay.io/apicurio/apicurio-registry:3.0.6", file: apicurio.tar, digest: null}
   - {kind: image, ref: "waferloop/audit-ship:0.0.1", file: audit-ship.tar, digest: null, local: true, target: k3s}
   - {kind: image, ref: "openbao/openbao:2.1.0", file: openbao.tar, digest: null}
+  # openbao-snapshot CronJob upload step (infra/openbao/snapshot.yaml); also infra/dr/s3-replication.yaml
+  - {kind: image, ref: "rclone/rclone:1.67.0", file: rclone.tar, digest: null}
+  # External Secrets Operator (Helm chart external-secrets 0.10.7; infra/openbao/external-secrets). The chart and its CRDs are
+  # installed from a chart archive carried with the bundle, not rendered in this tree.
+  - {kind: image, ref: "ghcr.io/external-secrets/external-secrets:v0.10.7", file: external-secrets.tar, digest: null}
   - {kind: image, ref: "quay.io/keycloak/keycloak:26.0.7", file: keycloak.tar, digest: null}
   # infra/k3s/smoke.sh probe pods; without it `make infra-smoke` cannot pull inside the air gap
   - {kind: image, ref: "curlimages/curl:8.10.1", file: curl.tar, digest: null}
