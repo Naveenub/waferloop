@@ -1,0 +1,10 @@
+# Production secrets: External Secrets Operator reads OpenBao `secret/wl/*` and materialises the Secrets the workloads
+# already reference. Apply this INSTEAD of infra/k3s/secrets-dev.yaml (docs/ga/secrets.md, "Production secrets").
+# The operator itself (Helm chart external-secrets 0.10.7, image ghcr.io/external-secrets/external-secrets:v0.10.7) and its
+# CRDs are installed first; kubeconform has no schemas for these kinds, so they are skipped there and covered by
+# infra/openbao/test_openbao.py instead.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - cluster-secret-store.yaml
+  - platform.yaml
