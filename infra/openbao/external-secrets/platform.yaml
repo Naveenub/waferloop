@@ -1,0 +1,167 @@
+# One ExternalSecret per Secret the platform workloads reference, same names and keys as infra/k3s/secrets-dev.yaml (a test
+# compares them). Values live in OpenBao at secret/<remoteRef.key> under the property named in each line.
+# creationPolicy Owner, 1h refresh: a rotated value reaches a pod on its next restart (env) or the kubelet's next sync (volume).
+# Seed every path before applying (docs/ga/secrets.md, "Production secrets"): an ExternalSecret whose path is empty stays
+# SecretSyncedError and the pod that needs it does not start.
+# s3-credentials/s3.json is the SeaweedFS identity list INCLUDING tenant identities. In production it is owned by OpenBao
+# (secret/wl/platform/s3, field s3_json) and `python -m tools.openbao.bootstrap tenant <slug>` merges a tenant into it;
+# `make tenant-apply` (dev cluster only) still merges into the Secret directly and must not be used against this overlay.
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata: {name: pg-credentials, namespace: wl-data}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: openbao}
+  target: {name: pg-credentials, creationPolicy: Owner}
+  data:
+    - {secretKey: "POSTGRES_USER", remoteRef: {key: wl/platform/postgres, property: user}}
+    - {secretKey: "POSTGRES_PASSWORD", remoteRef: {key: wl/platform/postgres, property: password}}
+    - {secretKey: "APP_PASSWORD", remoteRef: {key: wl/platform/postgres, property: app_password}}
+    - {secretKey: "AUDIT_PASSWORD", remoteRef: {key: wl/platform/postgres, property: audit_password}}
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata: {name: pg-credentials, namespace: wl-workflow}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: openbao}
+  target: {name: pg-credentials, creationPolicy: Owner}
+  data:
+    - {secretKey: "POSTGRES_USER", remoteRef: {key: wl/platform/postgres, property: user}}
+    - {secretKey: "POSTGRES_PASSWORD", remoteRef: {key: wl/platform/postgres, property: password}}
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata: {name: pg-credentials, namespace: wl-obs}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: openbao}
+  target: {name: pg-credentials, creationPolicy: Owner}
+  data:
+    - {secretKey: "POSTGRES_USER", remoteRef: {key: wl/platform/postgres, property: user}}
+    - {secretKey: "POSTGRES_PASSWORD", remoteRef: {key: wl/platform/postgres, property: password}}
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata: {name: pg-credentials, namespace: wl-identity}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: openbao}
+  target: {name: pg-credentials, creationPolicy: Owner}
+  data:
+    - {secretKey: "POSTGRES_USER", remoteRef: {key: wl/platform/postgres, property: user}}
+    - {secretKey: "POSTGRES_PASSWORD", remoteRef: {key: wl/platform/postgres, property: password}}
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata: {name: s3-credentials, namespace: wl-data}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: openbao}
+  target: {name: s3-credentials, creationPolicy: Owner}
+  data:
+    - {secretKey: "AWS_ACCESS_KEY_ID", remoteRef: {key: wl/platform/s3, property: access_key}}
+    - {secretKey: "AWS_SECRET_ACCESS_KEY", remoteRef: {key: wl/platform/s3, property: secret_key}}
+    - {secretKey: "s3.json", remoteRef: {key: wl/platform/s3, property: s3_json}}
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata: {name: s3-credentials, namespace: wl-obs}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: openbao}
+  target: {name: s3-credentials, creationPolicy: Owner}
+  data:
+    - {secretKey: "AWS_ACCESS_KEY_ID", remoteRef: {key: wl/platform/s3, property: access_key}}
+    - {secretKey: "AWS_SECRET_ACCESS_KEY", remoteRef: {key: wl/platform/s3, property: secret_key}}
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata: {name: qdrant-credentials, namespace: wl-data}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: openbao}
+  target: {name: qdrant-credentials, creationPolicy: Owner}
+  data:
+    - {secretKey: "QDRANT__SERVICE__API_KEY", remoteRef: {key: wl/platform/qdrant, property: api_key}}
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata: {name: audit-credentials, namespace: wl-data}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: openbao}
+  target: {name: audit-credentials, creationPolicy: Owner}
+  data:
+    - {secretKey: "WL_AUDIT_HMAC_KEY", remoteRef: {key: wl/platform/audit, property: wl_audit_hmac_key}}
+    - {secretKey: "WL_AUDIT_PG_URL", remoteRef: {key: wl/platform/audit, property: wl_audit_pg_url}}
+    - {secretKey: "WL_AUDIT_S3_BUCKET", remoteRef: {key: wl/platform/audit, property: wl_audit_s3_bucket}}
+    - {secretKey: "WL_AUDIT_S3_ENDPOINT", remoteRef: {key: wl/platform/audit, property: wl_audit_s3_endpoint}}
+    - {secretKey: "WL_AUDIT_RETENTION_DAYS", remoteRef: {key: wl/platform/audit, property: wl_audit_retention_days}}
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata: {name: langfuse-secrets, namespace: wl-obs}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: openbao}
+  target: {name: langfuse-secrets, creationPolicy: Owner}
+  data:
+    - {secretKey: "NEXTAUTH_SECRET", remoteRef: {key: wl/platform/langfuse, property: nextauth_secret}}
+    - {secretKey: "SALT", remoteRef: {key: wl/platform/langfuse, property: salt}}
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata: {name: grafana-admin, namespace: wl-obs}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: openbao}
+  target: {name: grafana-admin, creationPolicy: Owner}
+  data:
+    - {secretKey: "GF_SECURITY_ADMIN_USER", remoteRef: {key: wl/platform/grafana, property: user}}
+    - {secretKey: "GF_SECURITY_ADMIN_PASSWORD", remoteRef: {key: wl/platform/grafana, property: password}}
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata: {name: alertmanager-receivers, namespace: wl-obs}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: openbao}
+  target: {name: alertmanager-receivers, creationPolicy: Owner}
+  data:
+    - {secretKey: "page-url", remoteRef: {key: wl/platform/alertmanager, property: page_url}}
+    - {secretKey: "ticket-url", remoteRef: {key: wl/platform/alertmanager, property: ticket_url}}
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata: {name: litellm-secrets, namespace: wl-workflow}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: openbao}
+  target: {name: litellm-secrets, creationPolicy: Owner}
+  data:
+    - {secretKey: "LITELLM_MASTER_KEY", remoteRef: {key: wl/platform/litellm, property: master_key}}
+    - {secretKey: "VLLM_BASE_URL", remoteRef: {key: wl/platform/litellm, property: vllm_base_url}}
+    - {secretKey: "VLLM_API_KEY", remoteRef: {key: wl/platform/litellm, property: vllm_api_key}}
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata: {name: keycloak-admin, namespace: wl-identity}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: openbao}
+  target: {name: keycloak-admin, creationPolicy: Owner}
+  data:
+    - {secretKey: "KC_BOOTSTRAP_ADMIN_USERNAME", remoteRef: {key: wl/platform/keycloak, property: user}}
+    - {secretKey: "KC_BOOTSTRAP_ADMIN_PASSWORD", remoteRef: {key: wl/platform/keycloak, property: password}}
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata: {name: openfga-secrets, namespace: wl-identity}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: openbao}
+  target: {name: openfga-secrets, creationPolicy: Owner}
+  data:
+    - {secretKey: "OPENFGA_DATASTORE_URI", remoteRef: {key: wl/platform/openfga, property: datastore_uri}}
