@@ -64,3 +64,29 @@ tests:
           - exp_labels: {severity: ticket, namespace: wl-data, cronjob: audit-ship}
             exp_annotations:
               summary: "kube-state-metrics shows no audit CronJobs; the audit alerts are blind"
+  - interval: 1m
+    name: openbao snapshot stops succeeding -> pages after 13 hours, silent before; not installed -> silent
+    input_series:
+      - series: 'kube_cronjob_created{namespace="wl-identity",cronjob="openbao-snapshot"}'
+        values: "0+0x1000"
+      - series: 'kube_cronjob_status_last_successful_time{namespace="wl-identity",cronjob="openbao-snapshot"}'
+        values: "0+0x60 _x940"
+    alert_rule_test:
+      - eval_time: 600m
+        alertname: OpenBaoSnapshotStale
+        exp_alerts: []
+      - eval_time: 900m
+        alertname: OpenBaoSnapshotStale
+        exp_alerts:
+          - exp_labels: {severity: page, namespace: wl-identity, cronjob: openbao-snapshot}
+            exp_annotations:
+              summary: "openbao-snapshot has not succeeded for 13 hours (no recent off-site copy of the secrets store)"
+  - interval: 1m
+    name: no openbao-snapshot CronJob at all (dev cluster) -> no alert
+    input_series:
+      - series: 'up{job="prometheus"}'
+        values: "1x600"
+    alert_rule_test:
+      - eval_time: 500m
+        alertname: OpenBaoSnapshotStale
+        exp_alerts: []
