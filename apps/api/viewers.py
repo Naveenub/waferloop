@@ -8,6 +8,12 @@ symlinks). The rendering is KLayout in a separate process (GPL: never imported h
 `MAX_PARALLEL` at a time, and fixed error texts. Only the machine that runs it needs KLayout (`WL_KLAYOUT_BIN`, default
 `klayout`); without it the routes answer 503.
 
+`WL_KLAYOUT_PYTHON=1` runs the same script under this interpreter with the `klayout` pip module
+instead and needs no KLayout application (the module is only looked up here, never imported).
+Measured: a render takes about 0.2 s that way, against 1.4 to 2 s for `klayout -b` to start
+(Ubuntu's 0.28.16), which on its own is over the 500 ms `api_latency` objective in
+infra/slo/slos.yaml.
+
 Waveforms: Surfer runs in the browser. The API only serves the `.vcd/.fst/.ghw` artifacts (see designs.py) and, when
 `WL_SURFER_DIR` points at an unpacked Surfer web build, that build under `/viewers/surfer/` (see apps/api/main.py).
 
@@ -17,6 +23,7 @@ Waveforms: Surfer runs in the browser. The API only serves the `.vcd/.fst/.ghw` 
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import json
 import math
 import os
@@ -47,6 +54,7 @@ router = APIRouter()
 
 SCRIPT = Path(__file__).resolve().parents[2] / "services" / "viewer" / "klayout_render.py"
 KLAYOUT_ENV = "WL_KLAYOUT_BIN"
+PYTHON_ENV = "WL_KLAYOUT_PYTHON"
 SURFER_ENV = "WL_SURFER_DIR"
 MAX_GDS_MB_ENV = "WL_VIEWER_MAX_GDS_MB"
 TIMEOUT_S = 30
@@ -76,6 +84,8 @@ class Viewers(BaseModel):
 
 
 def klayout_bin() -> str | None:
+    if os.environ.get(PYTHON_ENV) == "1":  # the pip module, run by this interpreter: no executable
+        return sys.executable if importlib.util.find_spec("klayout") is not None else None
     return shutil.which(os.environ.get(KLAYOUT_ENV, "").strip() or "klayout")
 
 
@@ -104,9 +114,7 @@ def run_klayout(mode: str, gds: Path, out: Path, extra: dict[str, str]) -> None:
     if exe is None:
         raise HTTPException(status_code=503, detail="layout viewer unavailable")
     cmd = [exe, "-b", "-r", str(SCRIPT)]
-    if (
-        os.environ.get("WL_KLAYOUT_PYTHON") == "1"
-    ):  # the pip module instead of the application (tests, no GUI install)
+    if os.environ.get(PYTHON_ENV) == "1":  # the pip module instead of the application
         cmd = [sys.executable, str(SCRIPT)]
     env = {
         "PATH": os.environ.get("PATH", ""),
