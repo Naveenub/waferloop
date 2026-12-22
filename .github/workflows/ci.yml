@@ -88,10 +88,11 @@ jobs:
           set -euo pipefail
           arch=$(uname -m)
           base=https://storage.googleapis.com/gvisor/releases/release/latest/${arch}
-          curl -fsSL -o runsc ${base}/runsc
-          curl -fsSL -o runsc.sha512 ${base}/runsc.sha512
-          sha512sum -c runsc.sha512
-          sudo install -m 0755 runsc /usr/local/bin/runsc
+          curl -fsSL -O "${base}/gvisor.tar.zstd" -O "${base}/gvisor.tar.zstd.sha512"
+          sha512sum -c gvisor.tar.zstd.sha512
+          # runsc needs its gvisor-bin/ sidecars next to it, so unpack the whole tarball
+          sudo tar --zstd -xf gvisor.tar.zstd -C /usr/local/bin
+          rm gvisor.tar.zstd gvisor.tar.zstd.sha512
           sudo runsc install
           sudo systemctl restart docker
       - run: docker pull -q ubuntu:24.04
