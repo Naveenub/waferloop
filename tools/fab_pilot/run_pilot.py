@@ -61,7 +61,7 @@ def analyze(
         raise ValueError(
             "the baseline window must be vetted by a named partner engineer before limits are "
             "trusted: pass --baseline-vetted-by NAME (not blank or a placeholder)"
-        )    
+        )
     sink = MemorySink()
     pi = ingest_partner_dir(data_dir, cfg, sink)
     rejected = pi.result.rejected
@@ -79,7 +79,9 @@ def analyze(
         raise ValueError("no <step>_tool columns: track.csv has no equipment/chamber")
 
     x = t[param].to_numpy()
-    findings = spc.vet_baseline(x[:baseline_n])  # recorded for the human; never a substitute for one
+    findings = spc.vet_baseline(
+        x[:baseline_n]
+    )  # recorded for the human; never a substitute for one
     lim = spc.limits_from_baseline(x[:baseline_n])
     hits = spc.evaluate(x[baseline_n:], lim)
     report: dict = {
@@ -126,7 +128,7 @@ def analyze(
 
 
 def closeout(doc: dict) -> dict:
-    """The facts P6 asks to be pasted into docs/phase-6-checklist.md: hypothesis, p-adjusted, who confirmed (or rejected), 
+    """The facts P6 asks to be pasted into docs/phase-6-checklist.md: hypothesis, p-adjusted, who confirmed (or rejected),
     who vetted the baseline, which agreement, and the input hashes."""
     e, rc = doc["excursion"], doc["excursion"].get("root_cause") or {}
     h = rc.get("confirmed") or {}
@@ -135,7 +137,9 @@ def closeout(doc: dict) -> dict:
         "status": e["status"],
         "confirmed_by": e["confirmed_by"],
         "confirmed_at": rc.get("confirmed_at"),
-        "hypothesis": {k: h.get(k) for k in ("factor", "level", "p_value", "p_adjusted", "evidence")}
+        "hypothesis": {
+            k: h.get(k) for k in ("factor", "level", "p_value", "p_adjusted", "evidence")
+        }
         if h
         else None,
         "baseline_vetted_by": doc["baseline"]["vetted_by"],
@@ -152,7 +156,7 @@ def confirm_file(
     tenant_id: UUID | None = None,
     audit=None,
     ensure_row: bool = False,
-):    
+):
     doc = json.loads(path.read_text())
     b = doc.get("baseline") or {}
     if b.get("status") != "vetted_by_human" or not valid_vetter(b.get("vetted_by")):
@@ -195,11 +199,17 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--baseline-n", type=int, default=50)
     a.add_argument("--sigma-k", type=float, default=2.5, help="flag wafers beyond k sigma")
     a.add_argument("--max-reject-rate", type=float, default=0.05)
-    a.add_argument("--baseline-vetted-by", required=True,
-                   help="name of the partner engineer who vetted the baseline window (required)")
+    a.add_argument(
+        "--baseline-vetted-by",
+        required=True,
+        help="name of the partner engineer who vetted the baseline window (required)",
+    )
     a.add_argument("--out", type=Path, default=Path("excursion.json"))
-    a.add_argument("--agreement-ref", required=True,
-                   help="id of the signed partner data agreement (required; no placeholders)")
+    a.add_argument(
+        "--agreement-ref",
+        required=True,
+        help="id of the signed partner data agreement (required; no placeholders)",
+    )
     a.add_argument("--persist", action="store_true", help="also write the excursion to Postgres")
     c = sub.add_parser("confirm")
     c.add_argument("--file", type=Path, required=True)
@@ -213,11 +223,15 @@ def main(argv: list[str] | None = None) -> int:
     audit = audit_from_env()  # WL_AUDIT_PATH / WL_AUDIT_HMAC_KEY; WL_AUDIT_REQUIRED=1 insists
 
     if args.cmd == "analyze" and not valid_agreement_ref(args.agreement_ref):
-        ap.error("--agreement-ref must be the id of the signed data agreement, not blank or a "
-                 "placeholder (no partner data is analyzed without one)")
+        ap.error(
+            "--agreement-ref must be the id of the signed data agreement, not blank or a "
+            "placeholder (no partner data is analyzed without one)"
+        )
     if args.cmd == "analyze" and not valid_vetter(args.baseline_vetted_by):
-        ap.error("--baseline-vetted-by must name the partner engineer who vetted the baseline "
-                 "window, not blank or a placeholder")
+        ap.error(
+            "--baseline-vetted-by must name the partner engineer who vetted the baseline "
+            "window, not blank or a placeholder"
+        )
     if args.persist and args.cmd == "confirm" and args.tenant_id is None:
         ap.error("--persist needs --tenant-id")
 
@@ -231,10 +245,17 @@ def main(argv: list[str] | None = None) -> int:
             wide_params=json.loads(args.wide.read_text()) if args.wide else {},
             units=json.loads(args.units.read_text()) if args.units else {},
         )
-        report = analyze(args.data, cfg, args.param, args.baseline_n,
-                         sigma_k=args.sigma_k, max_reject_rate=args.max_reject_rate,
-                         baseline_vetted_by=args.baseline_vetted_by,
-                         agreement_ref=args.agreement_ref, metro_step=args.metro_step)
+        report = analyze(
+            args.data,
+            cfg,
+            args.param,
+            args.baseline_n,
+            sigma_k=args.sigma_k,
+            max_reject_rate=args.max_reject_rate,
+            baseline_vetted_by=args.baseline_vetted_by,
+            agreement_ref=args.agreement_ref,
+            metro_step=args.metro_step,
+        )
         with args.out.open("x") as f:  # never overwrite a report that may hold a human decision
             json.dump(report, f, indent=2)
         if args.persist and report["excursion"] is not None:
@@ -247,8 +268,15 @@ def main(argv: list[str] | None = None) -> int:
     else:
         conn = persist.connect() if args.persist else None
         try:
-            report = confirm_file(args.file, args.user, None if args.reject else args.rank,
-                                  conn, args.tenant_id, audit, ensure_row=True)
+            report = confirm_file(
+                args.file,
+                args.user,
+                None if args.reject else args.rank,
+                conn,
+                args.tenant_id,
+                audit,
+                ensure_row=True,
+            )
         finally:
             if conn is not None:
                 conn.close()

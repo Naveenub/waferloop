@@ -68,7 +68,13 @@ def test_makefile_image_uses_lock_pins():
     mk = (ROOT / "Makefile").read_text()
     assert "include images/tools.lock.env" in mk and "$(IMAGE_TAG)" in mk
     assert "image-digest:" in mk
-    for arg in ("NIX_VERSION", "LIBRELANE_TAG", "LIBRELANE_SHA", "YOSYS_VERSION", "SKY130_PDK_HASH"):
+    for arg in (
+        "NIX_VERSION",
+        "LIBRELANE_TAG",
+        "LIBRELANE_SHA",
+        "YOSYS_VERSION",
+        "SKY130_PDK_HASH",
+    ):
         assert f"--build-arg {arg}=" in mk
 
 
@@ -85,7 +91,11 @@ def test_ibex_source_patch_is_wired_and_scoped():
     sh = (ROOT / "tools/flows/run_block.sh").read_text()
     assert 'git -C "$RUN/src" apply' in sh and "! -name source.patch" in sh
     # patch is applied only after the pinned-rev check and before .git is removed
-    assert sh.index("fetched rev != pinned rev") < sh.index("source.patch\"") < sh.index('rm -rf "$RUN/src/.git"')
+    assert (
+        sh.index("fetched rev != pinned rev")
+        < sh.index('source.patch"')
+        < sh.index('rm -rf "$RUN/src/.git"')
+    )
     assert not (ROOT / "tools/flows/uart_tx/source.patch").exists()
 
 
@@ -98,7 +108,9 @@ def test_larger_signoff_flow_configs_match_blocks():
         d = ROOT / f"tools/flows/{b['name']}"
         assert b["flow_config"] == f"tools/flows/{b['name']}/config.yaml"
         cfg = yaml.safe_load((d / "config.yaml").read_text())
-        assert cfg["DESIGN_NAME"] == b["top"] and cfg["CLOCK_PORT"] == "clk"  # eval/p2.py assumes clk
+        assert (
+            cfg["DESIGN_NAME"] == b["top"] and cfg["CLOCK_PORT"] == "clk"
+        )  # eval/p2.py assumes clk
         files = [f.removeprefix("dir::") for f in cfg["VERILOG_FILES"]]
         assert files == [f"src/{f}" for f in b["files"]]
         env = (d / "source.env").read_text()

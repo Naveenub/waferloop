@@ -78,7 +78,12 @@ def cell_pins(kind: str, shapes: list[tuple], u: float):
             x1, y1, x2, y2 = min(r[0] for r in row), row_y, max(r[2] for r in row), row[0][3]
             m1 = [r for r in by["metal1"]
                   if r[0] <= x2 + 12 and r[2] >= x1 - 12 and r[1] <= y2 and r[3] >= y1]  # fmt: skip
-            bus = [min(r[0] for r in m1), min(r[1] for r in m1), max(r[2] for r in m1), max(r[3] for r in m1)]
+            bus = [
+                min(r[0] for r in m1),
+                min(r[1] for r in m1),
+                max(r[2] for r in m1),
+                max(r[3] for r in m1),
+            ]
             bus[2] = max(bus[2], right + PAD / 2 / u)  # reach the gate pin on the right ring
             paint.append(("metal1", *bus))
             if row_y == max(r[1] for r in pc):
@@ -244,7 +249,7 @@ def _magic(tcl: str, d: Path, runner=None) -> None:
         )  # fmt: skip
         if out.timed_out or out.exit_code != 0:
             raise RuntimeError(f"magic exited {out.exit_code} (timed_out={out.timed_out})")
-        return    
+        return
     subprocess.run(
         ["magic", "-dnull", "-noconsole", "-rcfile", MAGICRC, str(d / "s.tcl")],
         check=True, capture_output=True, timeout=1800, cwd=d,

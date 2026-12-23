@@ -1,6 +1,6 @@
 """Air-gapped install. `python -m tools.airgap.install --bundle B --root SHA --secrets prod.yaml`
 
-Runs on the air-gapped k3s host with no network. Every step is timed and the total is checked against the P5 target 
+Runs on the air-gapped k3s host with no network. Every step is timed and the total is checked against the P5 target
 (under one day); the report is written even when a step fails and is never overwritten.
 
   preflight  tools on PATH, fresh target directories, a production secrets file
@@ -148,7 +148,7 @@ def step_preflight(c: Ctx) -> None:
 
 
 def _docker_image(e: dict) -> bool:
-    return bool(e.get("local")) and e.get("target") != "k3s"          
+    return bool(e.get("local")) and e.get("target") != "k3s"
 
 
 def _entries_unverified(c: Ctx) -> list[dict]:

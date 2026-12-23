@@ -3,10 +3,10 @@
     python tools/sandbox/record.py --runtime runsc --image ubuntu:24.04  # run smoke, write row
     python tools/sandbox/record.py --check                              # gate: PASS row + sign-off
 
-`make sandbox-record RUNTIME=runsc` / `make sandbox-signoff-check`. The row is generated from the host (kernel, Docker, 
-runtime version, image ID), never typed by hand. The sign-off line is human-only: `Sandbox sign-off: APPROVED by <name> 
-on <date>`, plus one line per open finding: `Finding 6: resolved - <how>` or `Finding 6: accepted by <name> - <why>` 
-(6 to 9). `--check` exits 1 until a strong-runtime (runsc/kata/kata-runtime) row reads PASS, was not recorded by the 
+`make sandbox-record RUNTIME=runsc` / `make sandbox-signoff-check`. The row is generated from the host (kernel, Docker,
+runtime version, image ID), never typed by hand. The sign-off line is human-only: `Sandbox sign-off: APPROVED by <name>
+on <date>`, plus one line per open finding: `Finding 6: resolved - <how>` or `Finding 6: accepted by <name> - <why>`
+(6 to 9). `--check` exits 1 until a strong-runtime (runsc/kata/kata-runtime) row reads PASS, was not recorded by the
 reviewer, is not newer than the sign-off date, and all of those lines exist.
 """
 
@@ -128,10 +128,12 @@ def check(text: str) -> list[str]:
         elif all(r[0] > signed["date"] for r in indep):
             errors.append("sign-off is dated before every PASS row it would cover")
     if not signed:
-            errors.append("missing line 'Sandbox sign-off: APPROVED by <name> on <date>'")
+        errors.append("missing line 'Sandbox sign-off: APPROVED by <name> on <date>'")
     for n in OPEN_FINDINGS:
         if not _finding_re(n).search(text):
-            errors.append(f"missing line 'Finding {n}: resolved - <how>' or 'accepted by <name> - <why>'")
+            errors.append(
+                f"missing line 'Finding {n}: resolved - <how>' or 'accepted by <name> - <why>'"
+            )
     return errors
 
 

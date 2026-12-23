@@ -1,7 +1,7 @@
 """Persist pilot excursions to the `excursion` table (RLS from migrations 0003/0004).
 
-Connects as `wl_app` (never the owner), refuses a connection that would bypass RLS, and binds the tenant per transaction. 
-Insert-only: a stored excursion is never overwritten by a re-run, and a human decision is applied once, only to a row 
+Connects as `wl_app` (never the owner), refuses a connection that would bypass RLS, and binds the tenant per transaction.
+Insert-only: a stored excursion is never overwritten by a re-run, and a human decision is applied once, only to a row
 still `hypotheses_ready`. Works with any DB-API 2.0 connection exposing `.transaction()` (psycopg 3).
 """
 
@@ -40,9 +40,9 @@ def persist_excursion(
     actor: str = "system:fab_pilot",
     exist_ok: bool = False,
 ) -> None:
-    """With `audit`, the insert is recorded inside the transaction: if the audit write fails the row is rolled back, so 
-    there is no stored excursion without its record. `exist_ok` makes an already stored row a no-op (never an overwrite, 
-    never a second audit event); `confirm --persist` uses it so a report analysed without `--persist` can still be 
+    """With `audit`, the insert is recorded inside the transaction: if the audit write fails the row is rolled back, so
+    there is no stored excursion without its record. `exist_ok` makes an already stored row a no-op (never an overwrite,
+    never a second audit event); `confirm --persist` uses it so a report analysed without `--persist` can still be
     decided."""
     with conn.transaction():
         bind_tenant(conn, tenant_id)
@@ -88,7 +88,7 @@ def persist_decision(
 ) -> None:
     """Store the outcome of `excursion.confirm` (confirmed or rejected) once.
 
-    With `audit` the approval event is written inside the transaction, so a decision that cannot be recorded is not 
+    With `audit` the approval event is written inside the transaction, so a decision that cannot be recorded is not
     stored."""
     if rec.status not in ("confirmed", "rejected") or not (rec.confirmed_by or "").strip():
         raise ValueError("only a decision made by a named human can be persisted")

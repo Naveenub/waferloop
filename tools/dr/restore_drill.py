@@ -1,10 +1,10 @@
 """DR restore drill: dump production-shaped Postgres, restore into a scratch database, compare.
 
-`python -m tools.dr.restore_drill --source-dsn ... --admin-dsn ... --report out.json [--rto-min N]` Passes only if every 
-public table has the same exact row count after restore and the elapsed dump+restore time is within the RTO target. Source 
-counts and the dump share one exported snapshot, so writes during the drill cannot cause a false failure. Both DSNs must be 
+`python -m tools.dr.restore_drill --source-dsn ... --admin-dsn ... --report out.json [--rto-min N]` Passes only if every
+public table has the same exact row count after restore and the elapsed dump+restore time is within the RTO target. Source
+counts and the dump share one exported snapshot, so writes during the drill cannot cause a false failure. Both DSNs must be
 a superuser (or BYPASSRLS): forced RLS stops pg_dump otherwise. The scratch database is dropped afterwards.
-This covers the logical backup path only: PITR (WAL archive) and S3 replication are separate drills (docs/dr-runbook.md). 
+This covers the logical backup path only: PITR (WAL archive) and S3 replication are separate drills (docs/dr-runbook.md).
 Not run against a cluster yet.
 """
 
@@ -29,7 +29,11 @@ Snapshot = Callable[[str], AbstractContextManager[tuple[str, dict[str, int]]]]
 def compare(src: dict[str, int], dst: dict[str, int]) -> list[str]:
     out = [f"{t}: missing after restore" for t in sorted(src.keys() - dst.keys())]
     out += [f"{t}: unexpected table" for t in sorted(dst.keys() - src.keys())]
-    out += [f"{t}: {src[t]} rows -> {dst[t]}" for t in sorted(src.keys() & dst.keys()) if src[t] != dst[t]]
+    out += [
+        f"{t}: {src[t]} rows -> {dst[t]}"
+        for t in sorted(src.keys() & dst.keys())
+        if src[t] != dst[t]
+    ]
     if not src:
         out.append("source has no tables: nothing was proved")
     return out
@@ -116,7 +120,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--source-dsn", required=True)
     ap.add_argument("--admin-dsn", required=True, help="superuser DSN ending in /<db>")
     ap.add_argument("--scratch-db", default="wl_dr_drill")
-    ap.add_argument("--rto-min", type=float, required=True, help="no default: the target is a decision")
+    ap.add_argument(
+        "--rto-min", type=float, required=True, help="no default: the target is a decision"
+    )
     ap.add_argument("--report", type=Path, required=True)
     a = ap.parse_args(argv)
     if a.report.exists():

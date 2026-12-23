@@ -1,14 +1,14 @@
 """Does ibex elaborate UNEDITED with the yosys-slang plugin LibreLane's closure ships (nix-eda rev 446240c)?
 
-Fetches ibex at the suite's pinned rev on the host, then runs, inside the built tool image (sandboxed like run_block.sh: 
+Fetches ibex at the suite's pinned rev on the host, then runs, inside the built tool image (sandboxed like run_block.sh:
 no network, read-only, caps dropped), the same pass the P1 checklist describes:
 
     plugin -i slang; read_slang ...; hierarchy -check; proc; flatten; check -assert
 
 with the suite's file list, include dirs, defines and shim, and WITHOUT the `source_edits` entry. Exit 0 = it elaborates
 unedited, so the `source_edits` entry in eval/suites/p1_rtl_to_gds.yaml can be dropped (and its twin in
-tools/flows/ibex/); exit 1 = it does not, keep the edit; exit 2 = it elaborated but the output never names plugin rev 
-446240c, so the pass proves nothing (a different rev does not carry over, see docs/phase-1-checklist.md) and the edit 
+tools/flows/ibex/); exit 1 = it does not, keep the edit; exit 2 = it elaborated but the output never names plugin rev
+446240c, so the pass proves nothing (a different rev does not carry over, see docs/phase-1-checklist.md) and the edit
 stays. The tool versions, the plugin's store path and `slang_version` are printed and searched for the rev.
 
     make ibex-slang-check
@@ -94,7 +94,9 @@ def main() -> int:
         "-v", f"{src}:/src:ro", "-v", f"{REPO_ROOT}:/repo:ro",
         lock["IMAGE_TAG"], "ll", "bash", "-c", sh,
     ]  # fmt: skip
-    r = subprocess.run(cmd, check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    r = subprocess.run(
+        cmd, check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+    )
     print(r.stdout, end="")
     code, msg = verdict(r.returncode, r.stdout)
     print(f"\n{msg}", file=sys.stderr if code else sys.stdout)

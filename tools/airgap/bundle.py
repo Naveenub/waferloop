@@ -1,22 +1,22 @@
 """Air-gap bundle: pin, save, build, verify. `python -m tools.airgap.bundle {pin,save,build,verify}`
 
-pin    resolve every `digest: null` image (and local image ID), write it into the manifest. Needs Docker and network: run 
+pin    resolve every `digest: null` image (and local image ID), write it into the manifest. Needs Docker and network: run
        on the connected build host, review the diff, commit it.
 save   fetch every artifact into SRC (needs Docker, network, and for models `huggingface_hub`):
-         image   registry images are pulled BY DIGEST (the registry refuses another manifest), then saved; `local: true` 
+         image   registry images are pulled BY DIGEST (the registry refuses another manifest), then saved; `local: true`
                  images (our tool image) are saved only if the image ID matches
-         model   snapshot at the pinned revision, tarred; refuses a snapshot without a LICENSE file and copies that file 
+         model   snapshot at the pinned revision, tarred; refuses a snapshot without a LICENSE file and copies that file
                  out as the model's `licence_file` artifact
          wheels  `pip download` of the `data` extra, for the offline migration step
          source  `git archive HEAD`: the manifests the installer applies are the hashed ones
-build  copy the manifest's files from SRC into OUT, write bundle.json and SHA256SUMS. Refuses images without a pinned 
-       digest, models without a pinned revision, an allowed licence and a named licence review, and any missing file. A 
+build  copy the manifest's files from SRC into OUT, write bundle.json and SHA256SUMS. Refuses images without a pinned
+       digest, models without a pinned revision, an allowed licence and a named licence review, and any missing file. A
        disallowed licence is refused even with `--allow-unpinned`.
-check  manifest gate, no Docker or network: pins well-formed, licences allowed. `--release` also fails on any unpinned 
+check  manifest gate, no Docker or network: pins well-formed, licences allowed. `--release` also fails on any unpinned
        image or model and any model licence review not yet recorded.
-verify recompute every hash in OUT (run this inside the air gap before installing). bundle.json and SHA256SUMS live inside 
-       the bundle, so an attacker who swaps a file can rewrite both: verify therefore needs `--root <sha256 of  
-       bundle.json>`, which `build` prints and the operator carries separately (signed release note, ticket). 
+verify recompute every hash in OUT (run this inside the air gap before installing). bundle.json and SHA256SUMS live inside
+       the bundle, so an attacker who swaps a file can rewrite both: verify therefore needs `--root <sha256 of
+       bundle.json>`, which `build` prints and the operator carries separately (signed release note, ticket).
        `--allow-unanchored` is for dev only.
 """
 
@@ -50,7 +50,7 @@ REVISION = re.compile(r"[0-9a-f]{40}")
 # "A. Reviewer on 2026-12-14": the same shape as the counsel sign-off line
 REVIEW = re.compile(r"\S.* on \d{4}-\d{2}-\d{2}")
 KINDS = {"image", "model", "licence", "wheels", "source", "doc"}
-# SPDX ids we redistribute without a further decision. Anything else (Llama, Gemma, OpenRAIL, CC-BY-NC, unknown) is 
+# SPDX ids we redistribute without a further decision. Anything else (Llama, Gemma, OpenRAIL, CC-BY-NC, unknown) is
 # refused until someone edits this set in a reviewed commit.
 LICENCE_ALLOW = frozenset({"Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause"})
 
@@ -319,7 +319,7 @@ def main(argv: list[str] | None = None) -> int:
             s.add_argument("--allow-unpinned", action="store_true")
     k = sub.add_parser("check")
     k.add_argument("--manifest", type=Path, default=Path("infra/airgap/manifest.yaml"))
-    k.add_argument("--release", action="store_true")    
+    k.add_argument("--release", action="store_true")
     v = sub.add_parser("verify")
     v.add_argument("bundle", type=Path)
     v.add_argument("--root", help="expected sha256 of bundle.json, carried out of band")

@@ -1,6 +1,6 @@
 """List container images in Kubernetes manifests (one per line); refuse unpinned ones.
 
-`python -m tools.supplychain.images DIR...` exits 1 if any image has no tag or uses `:latest`. Digest pinning for the 
+`python -m tools.supplychain.images DIR...` exits 1 if any image has no tag or uses `:latest`. Digest pinning for the
 air-gap bundle stays in infra/airgap/manifest.yaml.
 """
 

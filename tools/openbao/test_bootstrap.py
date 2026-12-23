@@ -14,7 +14,11 @@ class FakeBao:
 
     def __init__(self, initialized=True, sealed=False):
         self.st = {"initialized": initialized, "sealed": sealed}
-        self.mounts, self.auth, self.audit = {"sys/": {"type": "system"}}, {"token/": {"type": "token"}}, {}
+        self.mounts, self.auth, self.audit = (
+            {"sys/": {"type": "system"}},
+            {"token/": {"type": "token"}},
+            {},
+        )
         self.policies, self.roles, self.kv, self.calls, self.revoked = {}, {}, {}, [], False
         self.k8s_cfg = None
 
@@ -27,7 +31,10 @@ class FakeBao:
         if path == "sys/mounts":
             return 200, {"data": self.mounts}
         if path.startswith("sys/mounts/"):
-            self.mounts[path.split("/", 2)[2] + "/"] = {"type": body["type"], "options": body.get("options", {})}
+            self.mounts[path.split("/", 2)[2] + "/"] = {
+                "type": body["type"],
+                "options": body.get("options", {}),
+            }
             return 204, {}
         if path == "sys/auth":
             return 200, {"data": self.auth}
@@ -79,25 +86,47 @@ def test_platform_sets_everything_up_and_reads_it_back():
     f = FakeBao()
     b.platform(_bao(f))
     assert f.mounts["secret/"]["type"] == "kv" and f.mounts["secret/"]["options"]["version"] == "2"
-    assert f.mounts["transit/"]["type"] == "transit" and f.auth["kubernetes/"]["type"] == "kubernetes"
+    assert (
+        f.mounts["transit/"]["type"] == "transit" and f.auth["kubernetes/"]["type"] == "kubernetes"
+    )
     assert f.audit["stdout/"]["options"] == {"file_path": "stdout"}
     assert set(f.policies) == {"wl-external-secrets", "wl-platform-admin", "wl-snapshot"}
-    assert f.k8s_cfg == {"kubernetes_host": "https://kubernetes.default.svc:443"}  # no reviewer jwt: the pod's own token
+    assert f.k8s_cfg == {
+        "kubernetes_host": "https://kubernetes.default.svc:443"
+    }  # no reviewer jwt: the pod's own token
     eso = f.roles["external-secrets"]
-    assert eso["bound_service_account_names"] == ["external-secrets"] and eso["policies"] == ["wl-external-secrets"]
+    assert eso["bound_service_account_names"] == ["external-secrets"] and eso["policies"] == [
+        "wl-external-secrets"
+    ]
     assert f.roles["wl-snapshot"]["bound_service_account_namespaces"] == ["wl-identity"]
     for role in f.roles.values():
-        assert role["audience"] == "openbao" and "*" not in str(role)  # no wildcard service account or namespace
+        assert role["audience"] == "openbao" and "*" not in str(
+            role
+        )  # no wildcard service account or namespace
 
 
 def test_platform_is_idempotent():
     f = FakeBao()
     b.platform(_bao(f))
-    first = (dict(f.mounts), dict(f.auth), dict(f.audit), dict(f.policies), json.dumps(f.roles, sort_keys=True))
+    first = (
+        dict(f.mounts),
+        dict(f.auth),
+        dict(f.audit),
+        dict(f.policies),
+        json.dumps(f.roles, sort_keys=True),
+    )
     before = len(f.calls)
     b.platform(_bao(f))
-    assert (dict(f.mounts), dict(f.auth), dict(f.audit), dict(f.policies), json.dumps(f.roles, sort_keys=True)) == first
-    assert not [c for c in f.calls[before:] if c[0] in ("POST", "PUT") and c[1].startswith("sys/mounts/")]
+    assert (
+        dict(f.mounts),
+        dict(f.auth),
+        dict(f.audit),
+        dict(f.policies),
+        json.dumps(f.roles, sort_keys=True),
+    ) == first
+    assert not [
+        c for c in f.calls[before:] if c[0] in ("POST", "PUT") and c[1].startswith("sys/mounts/")
+    ]
 
 
 @pytest.mark.parametrize("state", [{"initialized": False}, {"sealed": True}])
@@ -122,7 +151,7 @@ def test_a_policy_that_does_not_read_back_is_a_failure():
     def tampered(method, url, token, body):
         s, d = orig(method, url, token, body)
         if method == "GET" and "sys/policies/acl/" in url:
-            d = {"data": {"policy": "path \"*\" { capabilities = [\"sudo\"] }"}}
+            d = {"data": {"policy": 'path "*" { capabilities = ["sudo"] }'}}
         return s, d
 
     with pytest.raises(RuntimeError, match="read back"):
@@ -147,16 +176,21 @@ def test_tenant_writes_policy_role_and_merges_the_s3_identity_once():
     assert ver == 4 and {i["name"] for i in ids} == {"waferloop", "tenant-acme"}
     assert data["access_key"] == "a"  # the other fields survive the rewrite
     acme = next(i for i in ids if i["name"] == "tenant-acme")
-    assert all(a.endswith(("wl-acme-artifacts", "wl-acme-logs")) for a in acme["actions"]) and "Admin" not in acme["actions"]
+    assert (
+        all(a.endswith(("wl-acme-artifacts", "wl-acme-logs")) for a in acme["actions"])
+        and "Admin" not in acme["actions"]
+    )
     b.tenant(_bao(f), "acme")  # again: still one identity
-    assert [i["name"] for i in json.loads(f.kv[b.S3_PLATFORM][1]["s3_json"])["identities"]].count("tenant-acme") == 1
+    assert [i["name"] for i in json.loads(f.kv[b.S3_PLATFORM][1]["s3_json"])["identities"]].count(
+        "tenant-acme"
+    ) == 1
 
 
 def test_tenant_refuses_a_bad_slug_missing_credentials_or_an_unseeded_platform_secret():
     f = FakeBao()
     with pytest.raises(ValueError):
         b.tenant(_bao(f), "../x")
-    with pytest.raises(Exception):
+    with pytest.raises(RuntimeError):
         b.tenant(_bao(f), "acme")  # no tenant credentials yet
     f2 = FakeBao()
     f2.kv[p.key_refs("acme")["s3_credentials"]] = (1, {"access_key": "AK", "secret_key": "SK"})
@@ -174,7 +208,10 @@ def test_a_concurrent_change_to_the_identity_list_is_not_overwritten():
         if method == "POST" and url.endswith(b.S3_PLATFORM) and state["n"] == 0:
             state["n"] = 1
             ver, data = f.kv[b.S3_PLATFORM]
-            f.kv[b.S3_PLATFORM] = (ver + 1, data)  # someone else wrote between our read and our write
+            f.kv[b.S3_PLATFORM] = (
+                ver + 1,
+                data,
+            )  # someone else wrote between our read and our write
         return orig(method, url, token, body)
 
     with pytest.raises(RuntimeError, match="check-and-set"):

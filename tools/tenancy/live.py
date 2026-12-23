@@ -3,14 +3,14 @@
 
 `provision.py` only renders. This module does the part that needs a cluster:
 
-* ``apply``: namespace/policies/quota, the tenant's S3 identity merged into SeaweedFS' ``s3.json``, the buckets with 
+* ``apply``: namespace/policies/quota, the tenant's S3 identity merged into SeaweedFS' ``s3.json``, the buckets with
   default SSE-KMS, and in OpenBao the per-tenant transit key and the credential paths named by ``provision.key_refs``.
-* ``prove``: tenant A is attacked toward tenant B on the network, in SeaweedFS and in Qdrant. Every denial is paired with 
-  a control that must succeed (same namespace, own bucket, own collection), so a broken listener or a dead server cannot 
+* ``prove``: tenant A is attacked toward tenant B on the network, in SeaweedFS and in Qdrant. Every denial is paired with
+  a control that must succeed (same namespace, own bucket, own collection), so a broken listener or a dead server cannot
   pass as "blocked". Output is ``ok <name>`` or ``FAIL <name>`` per check; a check that never printed counts as failed.
 
-Everything external goes through ``kube`` (kubectl) and ``Bao`` (HTTP), so the tests run on fakes. Only the dev cluster is 
-meant to be a target (``make`` refuses other contexts). OpenBao in ``infra/k3s/openbao.yaml`` is dev mode: in memory, keys 
+Everything external goes through ``kube`` (kubectl) and ``Bao`` (HTTP), so the tests run on fakes. Only the dev cluster is
+meant to be a target (``make`` refuses other contexts). OpenBao in ``infra/k3s/openbao.yaml`` is dev mode: in memory, keys
 are lost on restart, rerun ``apply``.
 """
 
@@ -516,7 +516,7 @@ def apply_tenant(kube: Kube, bao: Bao, slug: str, quota: p.Quota | None = None) 
         secret="s3-credentials",
     )
     return verdict(log, expected_apply_checks(slug)) + ([] if ok else ["bucket job failed"])
-  
+
 
 def save_s3(kube: Kube) -> str:
     """The live `s3.json` ("" when the secret does not exist yet), taken before `infra-apply`."""

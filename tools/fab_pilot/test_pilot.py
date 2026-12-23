@@ -22,6 +22,7 @@ def analyze(*a, **k):  # every run needs a named human to vet the baseline windo
     k.setdefault("baseline_vetted_by", VETTER)
     return run_pilot.analyze(*a, **k)
 
+
 CFG = PartnerConfig(tenant_id=TENANT_ID)
 
 
@@ -66,8 +67,19 @@ def test_partner_excursion_is_root_caused_and_waits_for_human(tmp_path):
 def test_cli_confirm_records_the_human_once(tmp_path):
     d = _partner(tmp_path)
     out = tmp_path / "exc.json"
-    base = ["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out),
-            "--agreement-ref", "DA-001", "--baseline-vetted-by", "j.doe"]
+    base = [
+        "analyze",
+        "--data",
+        str(d),
+        "--tenant-id",
+        str(TENANT_ID),
+        "--out",
+        str(out),
+        "--agreement-ref",
+        "DA-001",
+        "--baseline-vetted-by",
+        "j.doe",
+    ]
     assert main(base) == 0
     with pytest.raises(FileExistsError):
         main(base)
@@ -164,7 +176,7 @@ def test_baseline_needs_a_named_human_even_when_the_screen_passes(tmp_path):
     d = _partner(tmp_path)
     for who in (None, "", "  ", "TBD"):
         with pytest.raises(ValueError, match="vetted by a named partner engineer"):
-            run_pilot.analyze(d, CFG, baseline_vetted_by=who)    
+            run_pilot.analyze(d, CFG, baseline_vetted_by=who)
     ok = analyze(d, CFG)["baseline"]
     assert ok["status"] == "vetted_by_human" and ok["vetted_by"] == VETTER
     assert not ok["screen_findings"]
@@ -176,15 +188,26 @@ def test_baseline_needs_a_named_human_even_when_the_screen_passes(tmp_path):
 def test_cli_analyze_and_confirm_refuse_an_unvetted_baseline(tmp_path):
     d = _partner(tmp_path)
     out = tmp_path / "exc.json"
-    base = ["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out),
-            "--agreement-ref", "DA-001"]
+    base = [
+        "analyze",
+        "--data",
+        str(d),
+        "--tenant-id",
+        str(TENANT_ID),
+        "--out",
+        str(out),
+        "--agreement-ref",
+        "DA-001",
+    ]
     for extra in ([], ["--baseline-vetted-by", " "], ["--baseline-vetted-by", "TBD"]):
         with pytest.raises(SystemExit):
             main([*base, *extra])
         assert not out.exists()
     main([*base, "--baseline-vetted-by", "j.doe"])
     doc = json.loads(out.read_text())
-    doc["baseline"]["status"] = "screen_passed_pending_human_vetting"  # e.g. a report from before this rule
+    doc["baseline"]["status"] = (
+        "screen_passed_pending_human_vetting"  # e.g. a report from before this rule
+    )
     doc["baseline"]["vetted_by"] = None
     out.write_text(json.dumps(doc))
     with pytest.raises(PermissionError, match="baseline"):
@@ -306,6 +329,7 @@ def test_connect_runs_the_rls_guard(monkeypatch, superuser):
     import types
 
     from rls_guard import RlsNotEnforced
+
     from tools.fab_pilot import persist
 
     conn = _GuardConn(superuser)
@@ -377,8 +401,21 @@ def test_persist_decision_records_the_human_approval(tmp_path):
 def test_confirm_file_audits_without_a_database_and_leaves_the_file_if_audit_fails(tmp_path):
     d = _partner(tmp_path)
     out, audit = tmp_path / "exc.json", _audit()
-    main(["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out),
-          "--agreement-ref", "DA-001", "--baseline-vetted-by", "j.doe"])
+    main(
+        [
+            "analyze",
+            "--data",
+            str(d),
+            "--tenant-id",
+            str(TENANT_ID),
+            "--out",
+            str(out),
+            "--agreement-ref",
+            "DA-001",
+            "--baseline-vetted-by",
+            "j.doe",
+        ]
+    )
     before = out.read_text()
     with pytest.raises(OSError):
         confirm_file(out, "j.doe", 0, audit=_broken_audit)
@@ -445,8 +482,23 @@ def test_local_time_export_across_a_dst_change_builds_a_utc_table(tmp_path):
 def test_confirm_on_a_report_without_an_excursion_says_so(tmp_path):
     d = _partner(tmp_path)
     out = tmp_path / "exc.json"
-    main(["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out),
-          "--agreement-ref", "DA-001", "--baseline-vetted-by", "j.doe", "--sigma-k", "2.5"])
+    main(
+        [
+            "analyze",
+            "--data",
+            str(d),
+            "--tenant-id",
+            str(TENANT_ID),
+            "--out",
+            str(out),
+            "--agreement-ref",
+            "DA-001",
+            "--baseline-vetted-by",
+            "j.doe",
+            "--sigma-k",
+            "2.5",
+        ]
+    )
     doc = json.loads(out.read_text())
     doc["excursion"] = None
     out.write_text(json.dumps(doc))
@@ -457,8 +509,21 @@ def test_confirm_on_a_report_without_an_excursion_says_so(tmp_path):
 def test_cli_confirm_prints_the_closeout_line(tmp_path, capsys):
     d = _partner(tmp_path)
     out = tmp_path / "exc.json"
-    main(["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out),
-          "--agreement-ref", "DA-001", "--baseline-vetted-by", "v.engineer"])
+    main(
+        [
+            "analyze",
+            "--data",
+            str(d),
+            "--tenant-id",
+            str(TENANT_ID),
+            "--out",
+            str(out),
+            "--agreement-ref",
+            "DA-001",
+            "--baseline-vetted-by",
+            "v.engineer",
+        ]
+    )
     capsys.readouterr()
     main(["confirm", "--file", str(out), "--user", "p.engineer", "--rank", "0"])
     line = [x for x in capsys.readouterr().out.splitlines() if x.startswith("PILOT-DECISION ")]
@@ -479,13 +544,29 @@ def test_confirm_persist_inserts_a_missing_row_once_then_decides(tmp_path):
 
     d = _partner(tmp_path)
     out = tmp_path / "exc.json"
-    main(["analyze", "--data", str(d), "--tenant-id", str(TENANT_ID), "--out", str(out),
-          "--agreement-ref", "DA-001", "--baseline-vetted-by", "j.doe"])  # no --persist
+    main(
+        [
+            "analyze",
+            "--data",
+            str(d),
+            "--tenant-id",
+            str(TENANT_ID),
+            "--out",
+            str(out),
+            "--agreement-ref",
+            "DA-001",
+            "--baseline-vetted-by",
+            "j.doe",
+        ]
+    )  # no --persist
     db = _FakeDb()
     confirm_file(out, "j.doe", 0, db, TENANT_ID, ensure_row=True)
     sql = [c[0] for c in db.calls]
-    assert any("insert into excursion" in q for q in sql) and any("update excursion" in q for q in sql)
+    assert any("insert into excursion" in q for q in sql) and any(
+        "update excursion" in q for q in sql
+    )
     assert sql.index(next(q for q in sql if "insert into excursion" in q)) < sql.index(
-        next(q for q in sql if "update excursion" in q))
+        next(q for q in sql if "update excursion" in q)
+    )
     rec = _rec(_mk(tmp_path))  # an already stored row is left alone, with no error
     persist.persist_excursion(_FakeDb([1, 1, 0]), TENANT_ID, rec, exist_ok=True)

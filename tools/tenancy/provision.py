@@ -3,22 +3,22 @@
 For one tenant this emits, as plain Kubernetes/SeaweedFS/Qdrant config:
 
 * a namespace ``wl-t-<slug>`` labelled for Pod Security ``restricted``;
-* default-deny ingress and egress ``NetworkPolicy`` plus the narrow allows the tenant needs (DNS, the shared data plane in 
+* default-deny ingress and egress ``NetworkPolicy`` plus the narrow allows the tenant needs (DNS, the shared data plane in
   ``wl-data``, same-namespace traffic);
 * a ``ResourceQuota`` and ``LimitRange`` (this is the per-tenant disk and compute quota);
 * a ServiceAccount with no token automount;
-* one bucket per purpose (``wl-<slug>-artifacts``, ``-logs``) and an S3 identity that can reach only those buckets 
+* one bucket per purpose (``wl-<slug>-artifacts``, ``-logs``) and an S3 identity that can reach only those buckets
   (SeaweedFS ``actions`` are ``Action:bucket``-scoped);
 * one Qdrant collection prefix, matching ``sop_qdrant.py`` (``<prefix>_<tenant>``), and a per-tenant Qdrant API key;
 * references (not values) to the tenant's own encryption key in OpenBao.
 
 Secrets are generated here with ``secrets.token_urlsafe`` and returned in ``TenantSecrets``; they are never written into the
-manifests. The caller stores them in OpenBao and the External Secrets/CSI layer materialises them in the tenant namespace. 
+manifests. The caller stores them in OpenBao and the External Secrets/CSI layer materialises them in the tenant namespace.
 Nothing here talks to a cluster.
 
 Honest limits: the output is validated offline (kubeconform, unit tests). It has not been applied to a real cluster, the CNI
-must enforce NetworkPolicy (k3s' bundled kube-router does; flannel-only setups do not), SeaweedFS bucket-scoped actions and 
-Qdrant per-collection keys have not been exercised against live servers, and the Qdrant API key is a single key for the 
+must enforce NetworkPolicy (k3s' bundled kube-router does; flannel-only setups do not), SeaweedFS bucket-scoped actions and
+Qdrant per-collection keys have not been exercised against live servers, and the Qdrant API key is a single key for the
 whole instance unless each tenant gets its own Qdrant (see ``qdrant_isolation``).
 """
 
@@ -235,7 +235,7 @@ def quota_objects(slug: str, q: Quota | None = None) -> list[dict]:
             },
         },
         {
-            # Without defaults a pod with no limits is rejected by the quota above; with them, sandbox Jobs that forget a 
+            # Without defaults a pod with no limits is rejected by the quota above; with them, sandbox Jobs that forget a
             # limit still land inside it.
             "apiVersion": "v1",
             "kind": "LimitRange",
@@ -273,7 +273,7 @@ def service_account(slug: str) -> dict:
 def s3_identity(slug: str, sec: TenantSecrets) -> dict:
     """One SeaweedFS S3 identity limited to this tenant's buckets.
 
-    SeaweedFS grants per-bucket actions as `Action:bucket`. No bare `Admin`, no `List` without a bucket (a bare List would 
+    SeaweedFS grants per-bucket actions as `Action:bucket`. No bare `Admin`, no `List` without a bucket (a bare List would
     let the identity enumerate other tenants' bucket names).
     """
     actions = [f"{a}:{b}" for b in bucket_names(slug) for a in ("Read", "Write", "List", "Tagging")]
@@ -298,9 +298,9 @@ def key_refs(slug: str) -> dict[str, str]:
 def qdrant_isolation(slug: str) -> dict:
     """What the data plane must enforce for this tenant's collection.
 
-    Qdrant (1.12) has one instance-wide API key and JWT access tokens with per-collection `access` claims. Use the JWT 
-    form: a token whose claim lists only this tenant's collection. The instance must run with `service.api_key` and 
-    `service.jwt_rbac: true`; the platform signs the token with the instance key. This function only states the claim; it 
+    Qdrant (1.12) has one instance-wide API key and JWT access tokens with per-collection `access` claims. Use the JWT
+    form: a token whose claim lists only this tenant's collection. The instance must run with `service.api_key` and
+    `service.jwt_rbac: true`; the platform signs the token with the instance key. This function only states the claim; it
     does not sign anything.
     """
     return {
@@ -347,7 +347,7 @@ def merge_s3_config(existing: str, identity: dict) -> str:
 def keep_identities(current: str, saved: str) -> str:
     """`current` plus each identity in `saved` that `current` lacks (a name in `current` wins).
 
-    `kubectl apply -k infra/k3s` resets `s3-credentials` to the base identity; this puts back the tenant identities 
+    `kubectl apply -k infra/k3s` resets `s3-credentials` to the base identity; this puts back the tenant identities
     `tenant-apply` merged, so a re-apply cannot silently drop a tenant's access.
     """
     cfg = json.loads(current) if current.strip() else {"identities": []}

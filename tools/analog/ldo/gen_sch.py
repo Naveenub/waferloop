@@ -59,7 +59,7 @@ def _pins(devs) -> list[tuple[int, int, str]]:
     out = []
     for d in devs:
         x, y = PLACE[d.name.upper()]
-        offs = (MOS["nfet" if "nfet" in d.model else "pfet"][1] if d.kind == "mos" else RES[1])
+        offs = MOS["nfet" if "nfet" in d.model else "pfet"][1] if d.kind == "mos" else RES[1]
         out += [(x + dx, y + dy, net) for (dx, dy), net in zip(offs, d.nets, strict=True)]
     return out
 
@@ -80,7 +80,8 @@ def _segments(extra: set) -> list[tuple[tuple[int, int], tuple[int, int]]]:
 
 def _inside(q, a, b) -> bool:
     return (
-        min(a[0], b[0]) <= q[0] <= max(a[0], b[0]) and min(a[1], b[1]) <= q[1] <= max(a[1], b[1])
+        min(a[0], b[0]) <= q[0] <= max(a[0], b[0])
+        and min(a[1], b[1]) <= q[1] <= max(a[1], b[1])
         and (a[0] == b[0] == q[0] or a[1] == b[1] == q[1])
     )
 
@@ -93,9 +94,7 @@ def _labels(pins) -> dict[tuple[int, int], str]:
 
 
 def _on_wire(q) -> bool:
-    return any(
-        _inside(q, a, b) for line in WIRES for a, b in zip(line, line[1:], strict=False)
-    )
+    return any(_inside(q, a, b) for line in WIRES for a, b in zip(line, line[1:], strict=False))
 
 
 def build() -> str:
@@ -114,7 +113,9 @@ def build() -> str:
             )
         else:
             sym = RES[0]
-            props = f"name={d.name[1:]} L={fmt(p['l'])} model=res_xhigh_po_0p69 spiceprefix=X mult=1"
+            props = (
+                f"name={d.name[1:]} L={fmt(p['l'])} model=res_xhigh_po_0p69 spiceprefix=X mult=1"
+            )
         out.append(f"C {{{sym}}} {x} {y} 0 0 {{{props}}}")
     extra = {(x, y) for x, y, _ in pins} | set(labs)
     out += [f"N {a[0]} {a[1]} {b[0]} {b[1]} {{}}" for a, b in _segments(extra)]
@@ -153,7 +154,7 @@ def geometry_errors() -> list[str]:
         got = names.get(find((x, y)), set())
         if got != {net}:
             errs.append(f"pin ({x},{y}) is net {net!r} but its wire carries {sorted(got)}")
-    for root, nets in names.items():
+    for nets in names.values():
         if len(nets) > 1:
             errs.append(f"wires short {sorted(nets)}")
     return errs

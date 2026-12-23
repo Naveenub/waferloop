@@ -3,11 +3,11 @@
     python -m tools.fab_real.run_real --secom-zip secom.zip --wm811k-pkl LSWMD.pkl --calibrate
     python -m tools.fab_real.run_real --download-secom            # fetches UCI dataset 179
 
-Neither dataset is bundled and neither is reachable from the CI sandbox, so run this on a host that can reach them. Output 
-is eval/real_results.json plus a block of lines to paste into docs/phase-3-checklist.md. WM-811K needs the Kaggle file by 
+Neither dataset is bundled and neither is reachable from the CI sandbox, so run this on a host that can reach them. Output
+is eval/real_results.json plus a block of lines to paste into docs/phase-3-checklist.md. WM-811K needs the Kaggle file by
 hand (Kaggle requires a login).
 
-The pickle is converted in a child process (`fab_ingest.loaders_cli`), so only that process ever unpickles; this process 
+The pickle is converted in a child process (`fab_ingest.loaders_cli`), so only that process ever unpickles; this process
 reads the pickle-free .npz.
 """
 
@@ -34,7 +34,9 @@ def fetch_secom(dest: Path, url: str = SECOM_URL, timeout: float = 60.0) -> Path
         with urllib.request.urlopen(url, timeout=timeout) as r:  # noqa: S310 - fixed https URL
             dest.write_bytes(r.read())
     except OSError as e:
-        raise SystemExit(f"cannot download SECOM ({e}); fetch {url} by hand and use --secom-zip")
+        raise SystemExit(
+            f"cannot download SECOM ({e}); fetch {url} by hand and use --secom-zip"
+        ) from e
     return dest
 
 
@@ -77,7 +79,7 @@ def checklist_lines(m: dict, model: str) -> list[str]:
         out.append(line)
     if "wm811k_acc" in m:
         rec = ", ".join(
-            f"{k[len('wm811k_recall_'):]}={v:.2f}" for k, v in sorted(m.items()) if "recall_" in k
+            f"{k[len('wm811k_recall_') :]}={v:.2f}" for k, v in sorted(m.items()) if "recall_" in k
         )
         out.append(
             f"WM-811K ({model}, n={int(m['wm811k_n'])}): acc={m['wm811k_acc']:.3f} "
@@ -112,7 +114,9 @@ def main(argv: list[str] | None = None) -> int:
             convert_pkl(a.wm811k_pkl, npz)
         m, ok = fab_eval.run(secom, npz, a.wm811k_model, a.calibrate)
 
-    a.results.write_text(json.dumps({"model": a.wm811k_model, "metrics": m, "pass": ok}, indent=2) + "\n")
+    a.results.write_text(
+        json.dumps({"model": a.wm811k_model, "metrics": m, "pass": ok}, indent=2) + "\n"
+    )
     print("\n".join(checklist_lines(m, a.wm811k_model)))
     return 0 if ok else 1
 

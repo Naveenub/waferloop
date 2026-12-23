@@ -23,8 +23,8 @@ import ssl
 import sys
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from tools.openbao import policy as tenant_policy
 from tools.tenancy import provision as p
@@ -111,9 +111,14 @@ def ensure_mount(bao: Bao, path: str, body: dict) -> None:
     if f"{path}/" not in mounts:
         bao.call("POST", f"sys/mounts/{path}", body)
     got = bao.call("GET", "sys/mounts").get("data", {}).get(f"{path}/", {})
-    _need(got.get("type") == body["type"], f"mount {path} is {got.get('type')!r}, expected {body['type']!r}")
+    _need(
+        got.get("type") == body["type"],
+        f"mount {path} is {got.get('type')!r}, expected {body['type']!r}",
+    )
     if body["type"] == "kv":
-        _need(str(got.get("options", {}).get("version")) == "2", f"mount {path} is not kv version 2")
+        _need(
+            str(got.get("options", {}).get("version")) == "2", f"mount {path} is not kv version 2"
+        )
 
 
 def ensure_auth(bao: Bao, path: str, kind: str) -> None:
@@ -130,7 +135,10 @@ def ensure_audit(bao: Bao) -> None:
     """Audit to stdout: the pod's log stream carries it to the cluster's log pipeline; no writable path on the pod."""
     if "stdout/" not in bao.call("GET", "sys/audit").get("data", {}):
         bao.call("PUT", "sys/audit/stdout", {"type": "file", "options": {"file_path": "stdout"}})
-    _need("stdout/" in bao.call("GET", "sys/audit").get("data", {}), "audit device stdout is not enabled")
+    _need(
+        "stdout/" in bao.call("GET", "sys/audit").get("data", {}),
+        "audit device stdout is not enabled",
+    )
 
 
 def write_policy(bao: Bao, name: str, hcl: str) -> None:
@@ -143,8 +151,13 @@ def write_role(bao: Bao, name: str, body: dict) -> None:
     bao.call("POST", f"auth/kubernetes/role/{name}", body)
     got = bao.call("GET", f"auth/kubernetes/role/{name}")["data"]
     for k in ("bound_service_account_names", "bound_service_account_namespaces", "policies"):
-        _need(sorted(got.get(k, [])) == sorted(body[k]), f"role {name}: {k} read back as {got.get(k)}")
-    _need(got.get("audience") == AUDIENCE, f"role {name}: audience read back as {got.get('audience')!r}")
+        _need(
+            sorted(got.get(k, [])) == sorted(body[k]), f"role {name}: {k} read back as {got.get(k)}"
+        )
+    _need(
+        got.get("audience") == AUDIENCE,
+        f"role {name}: audience read back as {got.get('audience')!r}",
+    )
 
 
 def platform(bao: Bao, kube_host: str = "https://kubernetes.default.svc:443") -> None:
@@ -174,11 +187,17 @@ def merge_s3_json(bao: Bao, slug: str) -> None:
     cur = bao.call("GET", S3_PLATFORM, ok=(200, 404))
     data = dict(cur["data"]["data"]) if isinstance(cur, dict) and "data" in cur else {}
     version = cur["data"]["metadata"]["version"] if data else 0
-    _need("access_key" in data and "secret_key" in data, f"seed {S3_PLATFORM} (access_key, secret_key, s3_json) first")
+    _need(
+        "access_key" in data and "secret_key" in data,
+        f"seed {S3_PLATFORM} (access_key, secret_key, s3_json) first",
+    )
     data["s3_json"] = p.merge_s3_config(data.get("s3_json", ""), identity)
     bao.call("POST", S3_PLATFORM, {"options": {"cas": version}, "data": data})
     back = bao.call("GET", S3_PLATFORM)["data"]["data"]["s3_json"]
-    _need(any(i["name"] == identity["name"] for i in json.loads(back)["identities"]), "tenant identity not in s3_json")
+    _need(
+        any(i["name"] == identity["name"] for i in json.loads(back)["identities"]),
+        "tenant identity not in s3_json",
+    )
 
 
 def tenant(bao: Bao, slug: str) -> None:
@@ -193,11 +212,19 @@ def main(argv: list[str] | None = None, http: Http | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     pl = sub.add_parser("platform")
-    pl.add_argument("--revoke-token", action="store_true", help="revoke BAO_TOKEN when done (the root token, after the ceremony)")
+    pl.add_argument(
+        "--revoke-token",
+        action="store_true",
+        help="revoke BAO_TOKEN when done (the root token, after the ceremony)",
+    )
     sub.add_parser("tenant").add_argument("slug")
     a = ap.parse_args(argv)
     env = os.environ
-    bao = Bao(env.get("BAO_ADDR", ""), env.get("BAO_TOKEN", ""), http or _urllib_http(env.get("BAO_CACERT")))
+    bao = Bao(
+        env.get("BAO_ADDR", ""),
+        env.get("BAO_TOKEN", ""),
+        http or _urllib_http(env.get("BAO_CACERT")),
+    )
     try:
         if a.cmd == "platform":
             platform(bao)

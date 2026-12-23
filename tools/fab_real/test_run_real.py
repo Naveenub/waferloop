@@ -62,8 +62,10 @@ def test_end_to_end_on_real_shaped_files(tmp_path, monkeypatch):
     monkeypatch.setattr("eval.fab_eval.REAL_GATES_PATH", tmp_path / "gates.json")
     rng = np.random.default_rng(0)
     rows = [
-        {"waferMap": wafermap.synth_wafer_map(c, rng, int(rng.integers(30, 50))),
-         "failureType": np.array([[c]], dtype=object)}
+        {
+            "waferMap": wafermap.synth_wafer_map(c, rng, int(rng.integers(30, 50))),
+            "failureType": np.array([[c]], dtype=object),
+        }
         for c in ("none", "Center", "Edge-Ring", "Scratch")
         for _ in range(40)
     ]
@@ -78,7 +80,13 @@ def test_end_to_end_on_real_shaped_files(tmp_path, monkeypatch):
 
 
 def test_checklist_lines_format():
-    m = {"secom_auc_q": 0.71, "secom_auc_t2": 0.6, "wm811k_n": 10.0, "wm811k_acc": 0.9,
-         "wm811k_macro_f1": 0.8, "wm811k_recall_Loc": 0.5}
+    m = {
+        "secom_auc_q": 0.71,
+        "secom_auc_t2": 0.6,
+        "wm811k_n": 10.0,
+        "wm811k_acc": 0.9,
+        "wm811k_macro_f1": 0.8,
+        "wm811k_recall_Loc": 0.5,
+    }
     a, b = run_real.checklist_lines(m, "rf")
     assert "Q=0.710" in a and "Loc=0.50" in b

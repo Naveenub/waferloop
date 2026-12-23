@@ -58,13 +58,19 @@ def manifests(slug: str, ca_pem: str) -> list[dict]:
                 "secretStoreRef": store,
                 "target": {"name": name, "creationPolicy": "Owner"},
                 "data": [
-                    {"secretKey": k, "remoteRef": {"key": path, "property": prop}} for k, prop in keys.items()
+                    {"secretKey": k, "remoteRef": {"key": path, "property": prop}}
+                    for k, prop in keys.items()
                 ],
             },
         }
 
     return [
-        {"apiVersion": "v1", "kind": "ConfigMap", "metadata": meta("openbao-ca"), "data": {"ca.crt": ca_pem}},
+        {
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": meta("openbao-ca"),
+            "data": {"ca.crt": ca_pem},
+        },
         {
             "apiVersion": "external-secrets.io/v1beta1",
             "kind": "SecretStore",

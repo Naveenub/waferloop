@@ -66,8 +66,11 @@ def magic_version() -> tuple[int, ...]:
 def main() -> int:
     v = magic_version()
     if not v or v < (8, 3, 600):
-        print(f"magic {'.'.join(map(str, v)) or 'not found'} cannot be used: apt's 8.3.105 segfaults on sky130A", file=sys.stderr)
-        return 2  
+        print(
+            f"magic {'.'.join(map(str, v)) or 'not found'} cannot be used: apt's 8.3.105 segfaults on sky130A",
+            file=sys.stderr,
+        )
+        return 2
     d = Path(tempfile.mkdtemp())
     gds, ext = d / "top.gds", d / "ext.spice"
     magic(GEN.format(gds=gds), d)

@@ -1,9 +1,9 @@
 """P6 pilot persistence against a real Postgres (migrations 0001-0004, role `wl_app`).
 
-test_pilot.py covers the SQL with a fake connection. These tests run the same code on live Postgres: forced RLS, the 
-non-owner role, the startup guard, the per-transaction tenant binding, rollback when the audit write fails, and the 
-`analyze --persist` / `confirm --persist` CLI path. Set WL_PG_URL to a superuser URL (for example 
-postgresql://postgres@localhost:5432/postgres), or leave it unset and a throwaway cluster is started when the Postgres 
+test_pilot.py covers the SQL with a fake connection. These tests run the same code on live Postgres: forced RLS, the
+non-owner role, the startup guard, the per-transaction tenant binding, rollback when the audit write fails, and the
+`analyze --persist` / `confirm --persist` CLI path. Set WL_PG_URL to a superuser URL (for example
+postgresql://postgres@localhost:5432/postgres), or leave it unset and a throwaway cluster is started when the Postgres
 server binaries are installed. Skipped when neither is available, or when psycopg is missing.
 """
 
