@@ -138,7 +138,9 @@ class SpecAgent:
         if len(requirements.encode()) > MAX_REQ_BYTES:
             raise SpecError("requirements too long")
         last: Exception | None = None
-        prompt = PROMPT.format(req=defang(requirements), standards=self._standards_block(requirements))
+        prompt = PROMPT.format(
+            req=defang(requirements), standards=self._standards_block(requirements)
+        )
         for _ in range(self.max_retries + 1):
             try:
                 return parse_spec(self.complete(prompt))

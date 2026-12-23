@@ -62,7 +62,7 @@ class FakeHandle:
         if self.store.flow is None:
             raise RPCError("no handler", RPCStatusCode.INVALID_ARGUMENT, b"")
         return self.store.flow
-    
+
     async def result(self):
         return {"name": "alu", "flow_ok": FakeHandle.result_ok, "pdk": "sky130"}
 
@@ -70,7 +70,11 @@ class FakeHandle:
 class FakeTemporal:
     def __init__(self):
         self.runs, self.started = {}, []
-        self.signals, self.signal_err, self.flow = [], None, None  # approval signals; a failure to raise; flow_state
+        self.signals, self.signal_err, self.flow = (
+            [],
+            None,
+            None,
+        )  # approval signals; a failure to raise; flow_state
 
     async def start_workflow(self, fn, req, *, id, memo, **kw):
         self.started.append((req, id, kw))
@@ -151,7 +155,10 @@ def test_status_running_then_completed_with_result(tc):
 
 def test_run_of_another_project_or_unknown_is_404(tc):
     rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
-    assert client.get("/v1/tenants/acme/projects/other/designs/" + rid, headers=hdr()).status_code == 404
+    assert (
+        client.get("/v1/tenants/acme/projects/other/designs/" + rid, headers=hdr()).status_code
+        == 404
+    )
     assert client.get(f"{BASE}/design-{'0' * 32}", headers=hdr()).status_code == 404
     assert client.get(f"{BASE}/not-a-run-id", headers=hdr()).status_code == 422
     assert client.get(f"{BASE}/{rid}", headers=hdr(tenant="evil")).status_code == 403
@@ -170,13 +177,22 @@ def test_artifacts_listed_and_served_allowlisted_only(tc, tmp_path):
     ]
     ok = client.get(f"{BASE}/{rid}/artifacts/alu-sky130/alu.gds", headers=hdr())
     assert ok.status_code == 200 and ok.content == b"GDS"
-    for bad in ("alu-sky130/run.log", "alu-sky130/link.gds", "alu-sky130/missing.gds", "../secret.gds"):
-        assert client.get(f"{BASE}/{rid}/artifacts/{bad}", headers=hdr()).status_code in (404, 422), bad
+    for bad in (
+        "alu-sky130/run.log",
+        "alu-sky130/link.gds",
+        "alu-sky130/missing.gds",
+        "../secret.gds",
+    ):
+        assert client.get(f"{BASE}/{rid}/artifacts/{bad}", headers=hdr()).status_code in (
+            404,
+            422,
+        ), bad
 
 
 def test_api_root_matches_where_openbackend_writes_gds(tc, tmp_path, monkeypatch):
     """The worker's real OpenBackend (fake tool runner) writes its GDS where the API looks for artifacts."""
     import design_wf.workflow as wf
+
     from adapters.open.backend import OpenBackend
     from adapters.open.runner import RunOutcome
     from eval.cli_runner import default_runner
@@ -196,7 +212,12 @@ def test_api_root_matches_where_openbackend_writes_gds(tc, tmp_path, monkeypatch
 
         def step(block, pdk, first):
             r.backend.place_route(str(nl), {"design_name": "alu", "clock_period_ns": 10.0})
-            return {"done": True, "lost": False, "cost_usd": 0.0, "result": BlockResult(name="alu", pdk=pdk)}
+            return {
+                "done": True,
+                "lost": False,
+                "cost_usd": 0.0,
+                "result": BlockResult(name="alu", pdk=pdk),
+            }
 
         r.step = step
         return r
@@ -226,6 +247,7 @@ def test_engine_down_is_503(tc, monkeypatch):
 
 # ---- human gates
 
+
 def _done(tc, rid, ok=True):
     tc.runs[rid] = (tc.runs[rid][0], S.COMPLETED)
     FakeHandle.result_ok = ok
@@ -248,16 +270,32 @@ def test_release_approval_is_audited_once_and_listed(tc):
     _done(tc, rid)
     url = f"{BASE}/{rid}/approvals"
     assert client.get(url, headers=hdr()).json() == []
-    r = client.post(f"{url}/release", json={"decision": "approved", "reason": "signoff clean"}, headers=_approver())
+    r = client.post(
+        f"{url}/release",
+        json={"decision": "approved", "reason": "signoff clean"},
+        headers=_approver(),
+    )
     assert r.status_code == 201
-    assert r.json()["decided_by"] == "boss" and r.json()["decision"] == "approved" and r.json()["gate"] == "release"
+    assert (
+        r.json()["decided_by"] == "boss"
+        and r.json()["decision"] == "approved"
+        and r.json()["gate"] == "release"
+    )
     listed = client.get(url, headers=hdr(roles=("viewer",))).json()
     assert [(a["gate"], a["decision"], a["decided_by"], a["reason"]) for a in listed] == [
         ("release", "approved", "boss", "signoff clean")
     ]
-    assert client.post(f"{url}/release", json={"decision": "rejected", "reason": "x"}, headers=_approver()).status_code == 409
+    assert (
+        client.post(
+            f"{url}/release", json={"decision": "rejected", "reason": "x"}, headers=_approver()
+        ).status_code
+        == 409
+    )
     # the other gate is independent
-    assert client.post(f"{url}/spec", json={"decision": "approved"}, headers=_approver()).status_code == 201
+    assert (
+        client.post(f"{url}/spec", json={"decision": "approved"}, headers=_approver()).status_code
+        == 201
+    )
 
 
 def test_only_an_approver_may_decide(tc):
@@ -265,48 +303,85 @@ def test_only_an_approver_may_decide(tc):
     _done(tc, rid)
     url = f"{BASE}/{rid}/approvals/release"
     body = {"decision": "approved"}
-    assert client.post(url, json=body, headers=hdr()).status_code == 403  # engineer, even the submitter
+    assert (
+        client.post(url, json=body, headers=hdr()).status_code == 403
+    )  # engineer, even the submitter
     assert client.post(url, json=body, headers=hdr(roles=("viewer",))).status_code == 403
     assert client.post(url, json=body).status_code == 401
-    assert client.post(url, json=body, headers=hdr(roles=("approver",), tenant="evil")).status_code == 403
+    assert (
+        client.post(url, json=body, headers=hdr(roles=("approver",), tenant="evil")).status_code
+        == 403
+    )
 
 
 def test_no_release_without_a_completed_green_run(tc):
     rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
     url = f"{BASE}/{rid}/approvals/release"
-    assert client.post(url, json={"decision": "approved"}, headers=_approver()).status_code == 409  # still running
+    assert (
+        client.post(url, json={"decision": "approved"}, headers=_approver()).status_code == 409
+    )  # still running
     _done(tc, rid, ok=False)
-    assert client.post(url, json={"decision": "approved"}, headers=_approver()).status_code == 409  # red result
+    assert (
+        client.post(url, json={"decision": "approved"}, headers=_approver()).status_code == 409
+    )  # red result
     assert client.get(f"{BASE}/{rid}/approvals", headers=hdr()).json() == []
     # a rejection is always possible, and needs a reason
     assert client.post(url, json={"decision": "rejected"}, headers=_approver()).status_code == 422
-    assert client.post(url, json={"decision": "rejected", "reason": "red"}, headers=_approver()).status_code == 201
+    assert (
+        client.post(
+            url, json={"decision": "rejected", "reason": "red"}, headers=_approver()
+        ).status_code
+        == 201
+    )
 
 
 @pytest.mark.parametrize(
     "bad",
-    [{"decision": "maybe"}, {}, {"decision": "approved", "by": "root"}, {"decision": "approved", "reason": "x" * 257}],
+    [
+        {"decision": "maybe"},
+        {},
+        {"decision": "approved", "by": "root"},
+        {"decision": "approved", "reason": "x" * 257},
+    ],
 )
 def test_bad_decision_body_is_422(tc, bad):
     rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
-    assert client.post(f"{BASE}/{rid}/approvals/spec", json=bad, headers=_approver()).status_code == 422
-    assert client.post(f"{BASE}/{rid}/approvals/other", json={"decision": "approved"}, headers=_approver()).status_code == 422
+    assert (
+        client.post(f"{BASE}/{rid}/approvals/spec", json=bad, headers=_approver()).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            f"{BASE}/{rid}/approvals/other", json={"decision": "approved"}, headers=_approver()
+        ).status_code
+        == 422
+    )
 
 
 def test_other_project_or_unknown_run_is_404(tc):
     rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
     body = {"decision": "approved"}
     other = "/v1/tenants/acme/projects/other/designs/"
-    assert client.post(f"{other}{rid}/approvals/spec", json=body, headers=_approver()).status_code == 404
+    assert (
+        client.post(f"{other}{rid}/approvals/spec", json=body, headers=_approver()).status_code
+        == 404
+    )
     assert client.get(f"{other}{rid}/approvals", headers=hdr()).status_code == 404
-    assert client.post(f"{BASE}/design-{'0' * 32}/approvals/spec", json=body, headers=_approver()).status_code == 404
+    assert (
+        client.post(
+            f"{BASE}/design-{'0' * 32}/approvals/spec", json=body, headers=_approver()
+        ).status_code
+        == 404
+    )
 
 
 def test_decision_needs_a_writable_audit_log_and_leaves_no_decision(tc, monkeypatch, tmp_path):
     rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
     url = f"{BASE}/{rid}/approvals/spec"
     audit = tmp_path / "audit.jsonl"
-    monkeypatch.setattr(designs, "approval", lambda *a, **k: (_ for _ in ()).throw(OSError("/secret/path")))
+    monkeypatch.setattr(
+        designs, "approval", lambda *a, **k: (_ for _ in ()).throw(OSError("/secret/path"))
+    )
     r = client.post(url, json={"decision": "approved"}, headers=_approver())
     assert r.status_code == 503 and "/secret" not in r.text
     assert client.get(f"{BASE}/{rid}/approvals", headers=hdr()).json() == []
@@ -316,17 +391,25 @@ def test_decision_needs_a_writable_audit_log_and_leaves_no_decision(tc, monkeypa
 def test_approvals_do_not_leak_across_tenants(tc, tmp_path):
     rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
     _done(tc, rid)
-    assert client.post(f"{BASE}/{rid}/approvals/spec", json={"decision": "approved"}, headers=_approver()).status_code == 201
+    assert (
+        client.post(
+            f"{BASE}/{rid}/approvals/spec", json={"decision": "approved"}, headers=_approver()
+        ).status_code
+        == 201
+    )
     # another tenant's record for the same resource name is never listed
     from audit_events import approval
     from audit_log import AuditLog
 
     approval(AuditLog(tmp_path / "audit.jsonl").append, actor="user:x", kind="release",
              resource=f"design:{rid}", outcome="approved", tenant_id="evil")  # fmt: skip
-    assert [a["gate"] for a in client.get(f"{BASE}/{rid}/approvals", headers=hdr()).json()] == ["spec"]
+    assert [a["gate"] for a in client.get(f"{BASE}/{rid}/approvals", headers=hdr()).json()] == [
+        "spec"
+    ]
 
 
 # ---- the decision reaches the workflow
+
 
 def _sigs(tc):
     return [(a.gate, a.decision, a.by, a.reason) for _, a in tc.signals]
@@ -341,9 +424,24 @@ def test_decision_is_signalled_to_the_workflow_after_it_is_recorded(tc):
     rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
     _done(tc, rid)
     url = f"{BASE}/{rid}/approvals"
-    assert client.post(f"{url}/release", json={"decision": "approved", "reason": "ok"}, headers=_approver()).status_code == 201
-    assert client.post(f"{url}/spec", json={"decision": "rejected", "reason": "wrong"}, headers=_approver("amy")).status_code == 201
-    assert _sigs(tc) == [("release", "approved", "boss", "ok"), ("spec", "rejected", "amy", "wrong")]
+    assert (
+        client.post(
+            f"{url}/release", json={"decision": "approved", "reason": "ok"}, headers=_approver()
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"{url}/spec",
+            json={"decision": "rejected", "reason": "wrong"},
+            headers=_approver("amy"),
+        ).status_code
+        == 201
+    )
+    assert _sigs(tc) == [
+        ("release", "approved", "boss", "ok"),
+        ("spec", "rejected", "amy", "wrong"),
+    ]
     assert {r for r, _ in tc.signals} == {rid}
 
 
@@ -353,7 +451,9 @@ def test_refused_decisions_send_no_signal(tc, monkeypatch):
     client.post(url, json={"decision": "approved"}, headers=_approver())  # 409: still running
     client.post(url, json={"decision": "approved"}, headers=hdr())  # 403
     monkeypatch.setattr(designs, "approval", lambda *a, **k: (_ for _ in ()).throw(OSError("x")))
-    client.post(f"{BASE}/{rid}/approvals/spec", json={"decision": "approved"}, headers=_approver())  # 503
+    client.post(
+        f"{BASE}/{rid}/approvals/spec", json={"decision": "approved"}, headers=_approver()
+    )  # 503
     assert tc.signals == []
 
 
@@ -381,9 +481,13 @@ def test_a_closed_run_has_nothing_to_signal_and_the_record_stands(tc):
     rid = client.post(BASE, json=SPEC, headers=hdr()).json()["run_id"]
     _done(tc, rid)
     tc.signal_err = RPCError("workflow execution already completed", RPCStatusCode.NOT_FOUND, b"")
-    r = client.post(f"{BASE}/{rid}/approvals/release", json={"decision": "approved"}, headers=_approver())
+    r = client.post(
+        f"{BASE}/{rid}/approvals/release", json={"decision": "approved"}, headers=_approver()
+    )
     assert r.status_code == 201
-    assert [a["gate"] for a in client.get(f"{BASE}/{rid}/approvals", headers=hdr()).json()] == ["release"]
+    assert [a["gate"] for a in client.get(f"{BASE}/{rid}/approvals", headers=hdr()).json()] == [
+        "release"
+    ]
 
 
 def test_lost_signal_is_503_keeps_the_record_and_is_re_sent_by_a_repeat(tc):
@@ -392,7 +496,11 @@ def test_lost_signal_is_503_keeps_the_record_and_is_re_sent_by_a_repeat(tc):
     tc.signal_err = OSError("10.0.0.5 unreachable")
     r = client.post(url, json={"decision": "rejected", "reason": "no"}, headers=_approver())
     assert r.status_code == 503 and "10.0.0.5" not in r.text
-    assert [a["decision"] for a in client.get(f"{BASE}/{rid}/approvals", headers=hdr()).json()] == ["rejected"]
+    assert [a["decision"] for a in client.get(f"{BASE}/{rid}/approvals", headers=hdr()).json()] == [
+        "rejected"
+    ]
     tc.signal_err = None
     assert client.post(url, json={"decision": "approved"}, headers=_approver()).status_code == 409
-    assert _sigs(tc) == [("spec", "rejected", "boss", "no")]  # the recorded decision, not the repeat's
+    assert _sigs(tc) == [
+        ("spec", "rejected", "boss", "no")
+    ]  # the recorded decision, not the repeat's

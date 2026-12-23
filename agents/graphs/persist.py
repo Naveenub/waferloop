@@ -1,6 +1,6 @@
 """Persistence for the design graph: `agent_step` rows and Postgres-checkpointed LangGraph state.
 
-Both are opt-in (`build_design_graph(recorder=..., checkpointer=...)`); without them the graph is unchanged. `agent_run` 
+Both are opt-in (`build_design_graph(recorder=..., checkpointer=...)`); without them the graph is unchanged. `agent_run`
 is RLS-scoped, so every write binds the tenant (`data/rls_guard.py`) inside its own transaction.
 """
 

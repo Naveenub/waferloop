@@ -1,10 +1,10 @@
 """Planner agent: approved spec -> bounded plan with sub-goals (blueprint sections 9, 10).
 
-The planner has no tools (`agents.policy`: empty allow-list) and decides nothing a tool or a human decides. It only picks 
-which optional verify gates the design graph runs and with what bounds. The spec is fenced as data; the reply must validate 
-against `Plan` or it is rejected; every number is clamped (sweep axes to the flow tuner's `BOUNDS`, the sweep size to the 
-`place_route` call cap), so a bad model reply costs nothing. Things a human or the caller owns stay out of reach: the 
-planner cannot approve a spec, write formal properties, or supply a coverage writer. `to_verify_plan` turns a plan into 
+The planner has no tools (`agents.policy`: empty allow-list) and decides nothing a tool or a human decides. It only picks
+which optional verify gates the design graph runs and with what bounds. The spec is fenced as data; the reply must validate
+against `Plan` or it is rejected; every number is clamped (sweep axes to the flow tuner's `BOUNDS`, the sweep size to the
+`place_route` call cap), so a bad model reply costs nothing. Things a human or the caller owns stay out of reach: the
+planner cannot approve a spec, write formal properties, or supply a coverage writer. `to_verify_plan` turns a plan into
 the graph's `VerifyPlan` and refuses a plan that needs a component the caller did not give.
 """
 

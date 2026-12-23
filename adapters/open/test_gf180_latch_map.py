@@ -1,7 +1,7 @@
-"""Gate-level check of latch_maps/gf180.v: each mapped `$_DLATCH_*_` primitive goes through the synth script that 
+"""Gate-level check of latch_maps/gf180.v: each mapped `$_DLATCH_*_` primitive goes through the synth script that
 `OpenBackend.synthesize` generates, and the netlist is simulated against the foundry cells.
 
-Skips unless yosys, iverilog and the gf180 PDK are present (they are not in plain CI). Set WL_PDK_ROOT for a PDK outside 
+Skips unless yosys, iverilog and the gf180 PDK are present (they are not in plain CI). Set WL_PDK_ROOT for a PDK outside
 the image; set WL_YOSYS to use another yosys binary.
 """
 

@@ -1,19 +1,19 @@
 """Per-PDK constants for OpenBackend (blueprint section 2: SKY130, GF180MCU, IHP SG13G2).
 
-Everything the Yosys script and the LibreLane invocation need that differs between PDKs lives here, so backend.py has no 
+Everything the Yosys script and the LibreLane invocation need that differs between PDKs lives here, so backend.py has no
 PDK literals. `PDK_ROOT` is where the tool image bakes the open_pdks installs.
 
 Sources, checked 2026-11-28 against the versions LibreLane 3.0.17 pins (`pdk_hashes.yaml`):
-- sky130, gf180: open_pdks `<pdk>/openlane/<std cell lib>/config.tcl` at the pinned hash (LIB_SYNTH path under 
+- sky130, gf180: open_pdks `<pdk>/openlane/<std cell lib>/config.tcl` at the pinned hash (LIB_SYNTH path under
   `libs.ref/<lib>/lib/`, SYNTH_TIEHI/TIELO/MIN_BUF ports).
-- ihp_sg13g2: IHP-Open-PDK `ihp-sg13g2/libs.tech/librelane/` `config.tcl` and `sg13g2_stdcell/config.tcl` (liberty, tie 
+- ihp_sg13g2: IHP-Open-PDK `ihp-sg13g2/libs.tech/librelane/` `config.tcl` and `sg13g2_stdcell/config.tcl` (liberty, tie
   cells, buffer).
-- Signoff: LibreLane's Classic flow runs Magic.DRC, KLayout.DRC and Netgen.LVS by default, and all three PDKs ship the 
+- Signoff: LibreLane's Classic flow runs Magic.DRC, KLayout.DRC and Netgen.LVS by default, and all three PDKs ship the
   tech files for all three (IHP: magicrc/tech, KLayout DRC deck, netgen setup).
-Verified 2026-11-29 against the ciel-releases packages for the pinned hashes (sky130_fd_sc_hd, gf180mcu_fd_sc_mcu7t5v0, 
-sg13g2_stdcell): the three liberty paths below exist in those trees, and the tie/buffer cells and pins match (sky130 
-conb_1 HI/LO, buf_2 A X; gf180 tieh Z, tiel ZN, buf_1 I Z; IHP tiehi L_HI, tielo L_LO, buf_1 A X). Not yet confirmed on a 
-built image: that `ciel enable` with default libraries installs those three libraries (the build writes the paths to 
+Verified 2026-11-29 against the ciel-releases packages for the pinned hashes (sky130_fd_sc_hd, gf180mcu_fd_sc_mcu7t5v0,
+sg13g2_stdcell): the three liberty paths below exist in those trees, and the tie/buffer cells and pins match (sky130
+conb_1 HI/LO, buf_2 A X; gf180 tieh Z, tiel ZN, buf_1 I Z; IHP tiehi L_HI, tielo L_LO, buf_1 A X). Not yet confirmed on a
+built image: that `ciel enable` with default libraries installs those three libraries (the build writes the paths to
 /opt/pdk-liberty.txt for a diff, and fails at the `ls` if one is missing).
 """
 
@@ -38,15 +38,15 @@ class Pdk:
     tiehi: str  # "<cell> <pin>" as taken by Yosys hilomap
     tielo: str
     buf: str  # "<cell> <in> <out>" as taken by Yosys insbuf
-    # StageResult metric keys that must be present AND zero for the GDS to count as DRC-clean / LVS-clean. Absent means 
+    # StageResult metric keys that must be present AND zero for the GDS to count as DRC-clean / LVS-clean. Absent means
     # "not checked", which is never clean.
     drc_metrics: tuple[str, ...]
     lvs_metrics: tuple[str, ...] = ("lvs_error_count",)
     # Dont-use cells LibreLane drops from the liberty (SYNTH_/PNR_EXCLUDED_CELL_FILE).
     excluded_cells: tuple[str, ...] = ()
-    # File under adapters/open/latch_maps/ mapping $_DLATCH_* to the PDK's latch cells (LibreLane's SYNTH_LATCH_MAP). None: 
-    # no verified map, so latches stay unmapped and the run fails loudly in synthesis (see `synthesize`) instead of 
-    # reaching P&R. gf180's is ours (open_pdks ships none), written from the cell library and checked at gate level by 
+    # File under adapters/open/latch_maps/ mapping $_DLATCH_* to the PDK's latch cells (LibreLane's SYNTH_LATCH_MAP). None:
+    # no verified map, so latches stay unmapped and the run fails loudly in synthesis (see `synthesize`) instead of
+    # reaching P&R. gf180's is ours (open_pdks ships none), written from the cell library and checked at gate level by
     # test_gf180_latch_map.py.
     latch_map: str | None = None
     default_core_util: int = 40

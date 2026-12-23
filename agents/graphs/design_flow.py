@@ -8,24 +8,24 @@ With a `VerifyPlan` (P2, opt-in; without one the graph is exactly the above) the
 
   synth_fix -> [verify_coverage] -> [verify_formal] -> tune -> [signoff_fix] -> [ppa_sweep] -> done
 
-Coverage and formal run after `synth_fix`, on the RTL that was actually synthesized (the synth fix loop may have 
-patched it). Signoff fix and the PPA sweep start from the flow tuner's best trial. When signoff fix is on, a tuner that 
-ends `exhausted` or `no_candidates` with a result in hand hands over to it instead of stopping; the fixer then owns 
-the DRC/LVS verdict, confirmed by a run with the flow's own checkers on. Caller inputs (never produced by an agent): 
+Coverage and formal run after `synth_fix`, on the RTL that was actually synthesized (the synth fix loop may have
+patched it). Signoff fix and the PPA sweep start from the flow tuner's best trial. When signoff fix is on, a tuner that
+ends `exhausted` or `no_candidates` with a result in hand hands over to it instead of stopping; the fixer then owns
+the DRC/LVS verdict, confirmed by a run with the flow's own checkers on. Caller inputs (never produced by an agent):
 `tb` for coverage (spec mode gets it from the testbench node), `props` and optionally `formal_top` for formal.
 
-Each node is a gate: any non-success outcome ends the run with `stop_reason` set, so a human or the eval harness sees 
-exactly which gate stopped it. Nothing is retried outside the per-node loop caps, and no node can approve a spec: the 
+Each node is a gate: any non-success outcome ends the run with `stop_reason` set, so a human or the eval harness sees
+exactly which gate stopped it. Nothing is retried outside the per-node loop caps, and no node can approve a spec: the
 spec must arrive approved by a human.
 
-With a `reviewer` the graph ends in a `review` gate (blueprint section 9): the reviewer reads the finished state, writes 
+With a `reviewer` the graph ends in a `review` gate (blueprint section 9): the reviewer reads the finished state, writes
 its verdict to `review`, and a rejection stops the run with `review_rejected`.
-It cannot approve without green tool results, and an approval is only a recommendation to the human release gate. A 
+It cannot approve without green tool results, and an approval is only a recommendation to the human release gate. A
 run that already stopped at an earlier gate is not reviewed.
 
-Stop reasons added by the verify gates: `coverage_<outcome>` (anything but `met`), `coverage_no_testbench`, 
-`formal_<outcome>` (anything but `proved`; `bounded` is evidence, not a proof), `formal_no_properties`, 
-`signoff_<outcome>` (anything but `clean`/`closed`), `signoff_no_flow_result`, `ppa_no_feasible`, `ppa_no_flow_result`; 
+Stop reasons added by the verify gates: `coverage_<outcome>` (anything but `met`), `coverage_no_testbench`,
+`formal_<outcome>` (anything but `proved`; `bounded` is evidence, not a proof), `formal_no_properties`,
+`signoff_<outcome>` (anything but `clean`/`closed`), `signoff_no_flow_result`, `ppa_no_feasible`, `ppa_no_flow_result`;
 by the reviewer: `review_rejected`.
 """
 
@@ -82,8 +82,8 @@ class DesignState(TypedDict, total=False):
 class VerifyPlan:
     """Which P2 verify loops the design graph runs, and their bounds. Every loop keeps its own caps.
 
-    Coverage runs only with a `coverage_writer`, formal only with `formal=True`, the PPA sweep only with `ppa_axes`. 
-    The sweep's run cap defaults to the default `place_route` call cap of `agents.policy`, so a default sweep 
+    Coverage runs only with a `coverage_writer`, formal only with `formal=True`, the PPA sweep only with `ppa_axes`.
+    The sweep's run cap defaults to the default `place_route` call cap of `agents.policy`, so a default sweep
     cannot trip the policy cap mid-run.
     """
 
@@ -126,7 +126,7 @@ def build_design_graph(
     cov_writer = plan.coverage_writer if plan else None
     signoff_on = bool(plan and plan.signoff)
     ppa_axes = plan.ppa_axes if plan else None
-  
+
     def route(state: DesignState) -> str:
         return "spec_gate" if state["mode"] == "spec" else "synth_fix"
 
@@ -209,7 +209,7 @@ def build_design_graph(
         if v.decision != "approve":
             out["stop_reason"] = "review_rejected"
         return out
-  
+
     def ok(state: DesignState) -> str:
         return "stop" if state.get("stop_reason") else "next"
 

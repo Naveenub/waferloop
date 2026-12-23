@@ -466,7 +466,7 @@ class OpenBackend(VerifyStages, SignoffStages):
             "PL_TARGET_DENSITY_PCT": c.target_density_pct or pdk.default_density_pct,
         }
         if c.report_only:
-            config |= dict.fromkeys(_REPORT_ONLY_FLAGS, False) 
+            config |= dict.fromkeys(_REPORT_ONLY_FLAGS, False)
         (job / "config.json").write_text(json.dumps(config, indent=2))
         (job / "state_in.json").write_text(json.dumps({"nl": f"/work/src/{name}", "metrics": {}}))
 
@@ -517,7 +517,7 @@ class OpenBackend(VerifyStages, SignoffStages):
                 )  # fmt: skip
         reports = sorted((job / "runs" / "pnr").glob("*magic-drc/reports/drc.magic.rpt"))
         if reports:
-            violations += parse_magic_drc_report(_read(reports[-1]))[:_MAX_DRC_ITEMS]               
+            violations += parse_magic_drc_report(_read(reports[-1]))[:_MAX_DRC_ITEMS]
         if metrics.get("wns_ns", 0.0) < 0:
             violations.append(
                 {"kind": "timing", "severity": "error", "message": f"wns_ns={metrics['wns_ns']}"}

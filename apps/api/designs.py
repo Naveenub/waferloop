@@ -1,25 +1,25 @@
 """Design endpoints (P7): submit a spec, start the `design_wf` workflow, poll status, fetch artifacts.
 
-All routes sit under `/v1/tenants/{tenant_id}/projects/{project_id}/designs` and are guarded like every tenant route: 
+All routes sit under `/v1/tenants/{tenant_id}/projects/{project_id}/designs` and are guarded like every tenant route:
 submit needs `design:run` + OpenFGA `can_edit`, the reads need `design:read` + `can_view`. A run belongs to the tenant
 and project that started it (Temporal memo); any other tenant/project asking for its id gets 404, never its data.
 
-The run id is a hash of tenant, project, spec and pdk, so resubmitting the same spec attaches to the existing run 
-(`WorkflowIDConflictPolicy.USE_EXISTING` in design_wf) and ids of other tenants cannot be guessed or collided with. 
+The run id is a hash of tenant, project, spec and pdk, so resubmitting the same spec attaches to the existing run
+(`WorkflowIDConflictPolicy.USE_EXISTING` in design_wf) and ids of other tenants cannot be guessed or collided with.
 Responses carry fixed texts only.
 
 Artifacts are read from `$WAFERLOOP_WORK_ROOT/<run_id>/` (the workflow's work directory), allow-listed by suffix, and
 never followed through symlinks.
 
 Human gates (`spec`, `release`): `POST .../{run_id}/approvals/{gate}` records one named human's decision and
-`GET .../{run_id}/approvals` lists them. Deciding needs `release:approve` + OpenFGA `can_approve` (the `approver` role; 
-an engineer cannot approve their own run). The decision is an `approval.<gate>` event in the hash-chained audit log, 
+`GET .../{run_id}/approvals` lists them. Deciding needs `release:approve` + OpenFGA `can_approve` (the `approver` role;
+an engineer cannot approve their own run). The decision is an `approval.<gate>` event in the hash-chained audit log,
 which is the record: it is written first and, if it cannot be written, nothing is decided (503). Then the decision is sent
-to the run as an `approval` signal: a `spec` rejection stops the run before its next stage, and a run submitted here waits 
-for its `release` decision after the flow finishes (the status shows the result meanwhile). A signal that cannot be 
-delivered is 503 with the decision kept; repeating the request re-sends it (409). A gate is decided once. A `release` 
-approval also needs the finished flow (COMPLETED, or the result is ready and the run waits for this decision) with green 
-tool results (`flow_ok`); a rejection never does. The `approval` table is not used yet: it has no RLS policy and is not 
+to the run as an `approval` signal: a `spec` rejection stops the run before its next stage, and a run submitted here waits
+for its `release` decision after the flow finishes (the status shows the result meanwhile). A signal that cannot be
+delivered is 503 with the decision kept; repeating the request re-sends it (409). A gate is decided once. A `release`
+approval also needs the finished flow (COMPLETED, or the result is ready and the run waits for this decision) with green
+tool results (`flow_ok`); a rejection never does. The `approval` table is not used yet: it has no RLS policy and is not
 granted to `wl_app`.
 """
 
@@ -60,11 +60,13 @@ MAX_ARTIFACTS = 200
 TERMINAL = {"COMPLETED", "FAILED", "CANCELED", "TERMINATED", "TIMED_OUT"}
 AUDIT_PATH_ENV = "WL_AUDIT_PATH"
 MAX_REASON = 256
-_decide_lock = threading.Lock()  # check-then-append of one decision; the audit file lock keeps the chain itself linear
+_decide_lock = (
+    threading.Lock()
+)  # check-then-append of one decision; the audit file lock keeps the chain itself linear
 
 
 class BlockSpec(BaseModel):
-    """The subset of an eval suite block a tenant may submit. `extra_files` (reads this repo) and `source_edits` are not 
+    """The subset of an eval suite block a tenant may submit. `extra_files` (reads this repo) and `source_edits` are not
     accepted: the source is a pinned upstream commit and nothing else."""
 
     model_config = ConfigDict(extra="forbid")
@@ -73,13 +75,15 @@ class BlockSpec(BaseModel):
     source: str = Field(pattern=r"^git:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
     rev: str = Field(pattern=r"^[0-9a-f]{40}$")
     files: list[Annotated[str, Field(pattern=_REL)]] = Field(min_length=1, max_length=200)
-    include_dirs: list[Annotated[str, Field(pattern=_REL)]] = Field(default_factory=list, max_length=50)
+    include_dirs: list[Annotated[str, Field(pattern=_REL)]] = Field(
+        default_factory=list, max_length=50
+    )
     clock_port: str | None = Field(default=None, pattern=_NAME)
     clock_period_ns: float = Field(gt=0, le=10_000)
     frontend: str | None = Field(default=None, pattern=r"^(yosys|slang)$")
-    defines: list[Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,63}(=[A-Za-z0-9_.-]{0,64})?$")]] = Field(
-        default_factory=list, max_length=32
-    )
+    defines: list[
+        Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,63}(=[A-Za-z0-9_.-]{0,64})?$")]
+    ] = Field(default_factory=list, max_length=32)
 
     @field_validator("files", "include_dirs")
     @classmethod
@@ -155,7 +159,9 @@ async def temporal_client() -> Any:
     return _client
 
 
-async def _owned_handle(client: Any, tenant_id: str, project_id: str, run_id: str) -> tuple[Any, Any]:
+async def _owned_handle(
+    client: Any, tenant_id: str, project_id: str, run_id: str
+) -> tuple[Any, Any]:
     """The handle and description of `run_id`, or 404 if it does not exist or belongs to another tenant/project."""
     from temporalio.service import RPCError
 
@@ -190,13 +196,18 @@ async def _signal(handle: Any, a: Approval) -> None:
 
     try:
         await handle.signal(
-            DesignBlockWorkflow.approval, ApprovalSignal(gate=a.gate, decision=a.decision, by=a.decided_by, reason=a.reason)
+            DesignBlockWorkflow.approval,
+            ApprovalSignal(gate=a.gate, decision=a.decision, by=a.decided_by, reason=a.reason),
         )
     except RPCError as e:
         if e.status != RPCStatusCode.NOT_FOUND:
-            raise HTTPException(status_code=503, detail="decision recorded; workflow not signalled") from None
+            raise HTTPException(
+                status_code=503, detail="decision recorded; workflow not signalled"
+            ) from None
     except Exception:  # noqa: BLE001
-        raise HTTPException(status_code=503, detail="decision recorded; workflow not signalled") from None
+        raise HTTPException(
+            status_code=503, detail="decision recorded; workflow not signalled"
+        ) from None
 
 
 _BASE = "/v1/tenants/{tenant_id}/projects/{project_id}/designs"
@@ -257,7 +268,7 @@ async def design_status(
     elif status == "RUNNING":
         state = await _flow_state(handle)  # a finished flow waiting for its release decision
         if state is not None and state.get("finished"):
-            result = state.get("result")            
+            result = state.get("result")
     return DesignRun(run_id=run_id, status=status, result=result)
 
 
@@ -265,12 +276,16 @@ def _root(run_id: str) -> Path:
     return Path(os.environ.get("WAFERLOOP_WORK_ROOT", "work/flow")).resolve() / run_id
 
 
-def resolve_artifact(run_id: str, artifact_path: str, suffixes: frozenset[str] = ARTIFACT_SUFFIXES) -> Path:
-    """The file of `artifact_path` under the run's work directory, or 404. Allow-listed by suffix, never through a 
+def resolve_artifact(
+    run_id: str, artifact_path: str, suffixes: frozenset[str] = ARTIFACT_SUFFIXES
+) -> Path:
+    """The file of `artifact_path` under the run's work directory, or 404. Allow-listed by suffix, never through a
     symlink."""
     p = _root(run_id) / artifact_path
     try:
-        inside = p.resolve() == p  # root is already resolved: a symlink anywhere in the path breaks equality
+        inside = (
+            p.resolve() == p
+        )  # root is already resolved: a symlink anywhere in the path breaks equality
     except OSError:
         inside = False
     if (
@@ -336,12 +351,22 @@ def _decisions(tenant_id: str, run_id: str) -> list[Approval]:
                 rec = json.loads(line)
             except ValueError:
                 continue  # a record being appended right now
-            if not isinstance(rec, dict) or rec.get("tenant_id") != tenant_id or rec.get("resource") != resource:
+            if (
+                not isinstance(rec, dict)
+                or rec.get("tenant_id") != tenant_id
+                or rec.get("resource") != resource
+            ):
                 continue
             action, actor, detail = rec.get("action"), rec.get("actor"), rec.get("detail")
-            if not (isinstance(action, str) and action.startswith("approval.") and isinstance(actor, str)):
+            if not (
+                isinstance(action, str)
+                and action.startswith("approval.")
+                and isinstance(actor, str)
+            ):
                 continue
-            if rec.get("outcome") not in ("approved", "rejected") or not isinstance(rec.get("ts"), str):
+            if rec.get("outcome") not in ("approved", "rejected") or not isinstance(
+                rec.get("ts"), str
+            ):
                 continue
             reason = detail.get("reason") if isinstance(detail, dict) else None
             out.append(
@@ -378,7 +403,8 @@ async def decide_gate(
     gate: Gate,
     body: ApprovalIn,
     p: Annotated[
-        Principal, Depends(require("release:approve", relation="can_approve", resource_param="project_id"))
+        Principal,
+        Depends(require("release:approve", relation="can_approve", resource_param="project_id")),
     ],
     client: Annotated[Any, Depends(temporal_client)],
 ) -> Approval:
@@ -426,7 +452,9 @@ async def decide_gate(
             except Exception:  # noqa: BLE001 - no audit record, no decision
                 raise HTTPException(status_code=503, detail="audit log is not available") from None
     if prior is not None:
-        with suppress(HTTPException):  # a signal lost after the record was written is re-sent by a repeat request
+        with suppress(
+            HTTPException
+        ):  # a signal lost after the record was written is re-sent by a repeat request
             await _signal(handle, prior)
         raise HTTPException(status_code=409, detail="gate already decided")
     decided = Approval(

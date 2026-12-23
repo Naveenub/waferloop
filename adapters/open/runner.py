@@ -1,7 +1,7 @@
 """Sandboxed command execution for OpenBackend.
 
-Every EDA command runs inside the pinned tool image under the policy in docs/sandbox-policy.md. The policy lives in this 
-file (`SANDBOX_FLAGS`, `validate_docker_argv`); the shell entry points (tools/baseline/run_baseline.sh, 
+Every EDA command runs inside the pinned tool image under the policy in docs/sandbox-policy.md. The policy lives in this
+file (`SANDBOX_FLAGS`, `validate_docker_argv`); the shell entry points (tools/baseline/run_baseline.sh,
 tools/flows/run_block.sh) must carry the same flags, and test_sandbox_policy.py fails if any of them drifts.
 """
 
@@ -43,8 +43,8 @@ ALLOWED_MOUNT_TARGETS = frozenset({"/work"})
 # Opt-in stronger isolation (e.g. "runsc" for gVisor). Unset means the host's default runtime.
 RUNTIME_ENV = "WAFERLOOP_SANDBOX_RUNTIME"
 ALLOWED_RUNTIMES = frozenset({"runsc", "kata", "kata-runtime", "runc"})
-# Multi-tenant deployments must not share a host kernel with tool code: the runtime has to be a user-space kernel (gVisor) 
-# or a VM (Kata, optionally on Firecracker). Plain runc, or an unset runtime (= the daemon default, usually runc), is 
+# Multi-tenant deployments must not share a host kernel with tool code: the runtime has to be a user-space kernel (gVisor)
+# or a VM (Kata, optionally on Firecracker). Plain runc, or an unset runtime (= the daemon default, usually runc), is
 # refused. See docs/runtime-escape-review.md.
 TENANCY_ENV = "WAFERLOOP_TENANCY"
 STRONG_RUNTIMES = frozenset({"runsc", "kata", "kata-runtime"})
@@ -159,7 +159,9 @@ def validate_docker_argv(cmd: Sequence[str]) -> None:
         if bad in sec:
             raise SandboxPolicyError(f"forbidden security option {bad}")
     if sec != {"no-new-privileges"}:
-        raise SandboxPolicyError(f"security options {sorted(sec - {'no-new-privileges'})} not allowed")
+        raise SandboxPolicyError(
+            f"security options {sorted(sec - {'no-new-privileges'})} not allowed"
+        )
     for need in ("--cpus", "--memory", "--memory-swap"):
         if need not in seen:
             raise SandboxPolicyError(f"missing resource limit {need}")
@@ -178,7 +180,9 @@ def validate_docker_argv(cmd: Sequence[str]) -> None:
         raise SandboxPolicyError("must run as an explicit non-root --user (numeric uid:gid)")
     for e in seen.get("--env", []):
         if "=" not in str(e):
-            raise SandboxPolicyError("-e must give NAME=value (a bare name copies the host's value)")
+            raise SandboxPolicyError(
+                "-e must give NAME=value (a bare name copies the host's value)"
+            )
     for t in seen.get("--tmpfs", []):
         path, _, o = str(t).partition(":")
         if path != "/tmp" or not {"nosuid", "nodev"} <= set(o.split(",")):  # noqa: S108
@@ -192,8 +196,11 @@ def validate_docker_argv(cmd: Sequence[str]) -> None:
         raise SandboxPolicyError(f"mount target {dst!r} not allowed")
     norm = os.path.normpath(src)
     if (
-        not src.startswith("/") or ".." in src.split("/") or "," in src
-        or norm in _SENSITIVE_SRC or norm.endswith(".sock")
+        not src.startswith("/")
+        or ".." in src.split("/")
+        or "," in src
+        or norm in _SENSITIVE_SRC
+        or norm.endswith(".sock")
     ):
         raise SandboxPolicyError(f"mount source {src!r} not allowed")
 
@@ -201,16 +208,16 @@ def validate_docker_argv(cmd: Sequence[str]) -> None:
 def scrub_workdir(workdir: Path) -> list[str]:
     """Remove what a sandboxed tool left behind that the host must never follow or open.
 
-    The work dir is the one writable path shared with the host, so everything in it is attacker controlled. Adapters later 
-    `read_text()`/`glob()` it on the host, which follows symlinks: a tool could leave `sta.log -> /etc/shadow` 
-    (or `final -> /home/u/.ssh`) and have host files read back into results and LLM prompts. After every run, and before 
-    anything is read, delete symlinks that resolve outside `workdir` (links that stay inside are kept: LibreLane makes 
-    some) and any FIFO, socket or device node (a FIFO blocks a host read forever). Returns the removed paths, relative 
+    The work dir is the one writable path shared with the host, so everything in it is attacker controlled. Adapters later
+    `read_text()`/`glob()` it on the host, which follows symlinks: a tool could leave `sta.log -> /etc/shadow`
+    (or `final -> /home/u/.ssh`) and have host files read back into results and LLM prompts. After every run, and before
+    anything is read, delete symlinks that resolve outside `workdir` (links that stay inside are kept: LibreLane makes
+    some) and any FIFO, socket or device node (a FIFO blocks a host read forever). Returns the removed paths, relative
     to `workdir`, for the audit log.
     """
     root = Path(os.path.realpath(workdir))
     doomed: list[str] = []
-    # Decide first, delete after: a link that points at another link is judged against the original tree, not against 
+    # Decide first, delete after: a link that points at another link is judged against the original tree, not against
     # whatever is left once its target has been removed.
     for dirpath, dirnames, filenames in os.walk(workdir, followlinks=False):
         for name in [*dirnames, *filenames]:

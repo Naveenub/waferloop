@@ -1,8 +1,8 @@
 """Testbench agent: spec + RTL -> self-checking testbench, run under Verilator.
 
-Contract with `OpenBackend.simulate`: the testbench prints `FAIL: <why>` per mismatch and `TEST PASSED` once at the end. 
-Gate (blueprint section 9): the testbench must run clean on the RTL. Always on: a testbench with no checks is rejected by 
-`has_checks`. Opt-in gates (None = off): `min_coverage` (percent, from the simulate metric `coverage_pct`; missing data fails 
+Contract with `OpenBackend.simulate`: the testbench prints `FAIL: <why>` per mismatch and `TEST PASSED` once at the end.
+Gate (blueprint section 9): the testbench must run clean on the RTL. Always on: a testbench with no checks is rejected by
+`has_checks`. Opt-in gates (None = off): `min_coverage` (percent, from the simulate metric `coverage_pct`; missing data fails
 closed) and `min_mutation` (fraction of RTL mutants killed, see `mutation.py`). A passing testbench that misses
 a gate ends the run as `low_coverage` / `weak_mutation`; the graph stops with that reason.
 """
@@ -54,13 +54,13 @@ class TestbenchAgent:
         min_coverage: float | None = None,
         min_mutation: float | None = None,
         max_mutants: int = 10,
-    ) -> None:        
+    ) -> None:
         self.complete, self.fixer = complete, fixer
         self.min_coverage, self.min_mutation, self.max_mutants = (
             min_coverage,
             min_mutation,
             max_mutants,
-        )        
+        )
 
     def draft(self, spec: DesignSpec, rtl: dict[str, str]) -> str | None:
         body = defang("\n".join(f"// {safe_name(n)}\n{t}" for n, t in rtl.items()))
@@ -97,7 +97,7 @@ class TestbenchAgent:
         if gated and state.get("outcome") in ("clean", "fixed"):
             self._gates(
                 backend, state, work_dir, tb_path, authorize, {"pdk": spec.pdk, "tb_top": "tb"}
-            )        
+            )
         return state, str(tb_path)
 
     def _gates(

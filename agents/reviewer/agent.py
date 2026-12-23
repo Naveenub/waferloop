@@ -1,9 +1,9 @@
 """Reviewer agent: approve or reject a finished design run, with reasons (blueprint section 9).
 
-Guardrail: the reviewer cannot approve without green tool results. `evidence` is deterministic and reads only what the 
-tools produced (flow state: stop reason, tuner trials, signoff confirmation, coverage, formal, PPA). It runs first and 
-decides alone whether approval is possible. An optional model may then add concerns from the same structured summary; 
-it can only turn an approval into a rejection, never the other way, and its text is length-capped and treated as 
+Guardrail: the reviewer cannot approve without green tool results. `evidence` is deterministic and reads only what the
+tools produced (flow state: stop reason, tuner trials, signoff confirmation, coverage, formal, PPA). It runs first and
+decides alone whether approval is possible. An optional model may then add concerns from the same structured summary;
+it can only turn an approval into a rejection, never the other way, and its text is length-capped and treated as
 untrusted. The reviewer has no tools (`agents.policy`). `approve` means "recommend to the human release gate"; the human
 decision in `apps/api` is still required.
 """

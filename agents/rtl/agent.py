@@ -32,8 +32,10 @@ Synchronous design, no latches, no initial blocks, no $display or file I/O, no d
 
 def build_prompt(spec: DesignSpec) -> str:
     reset = f"Reset `{spec.reset}` is active-low and synchronous.\n" if spec.reset else ""
-    return PROMPT.format(top=spec.top, spec=defang(spec.model_dump_json(indent=1)), reset_rule=reset)
-    
+    return PROMPT.format(
+        top=spec.top, spec=defang(spec.model_dump_json(indent=1)), reset_rule=reset
+    )
+
 
 class RtlAgent:
     def __init__(self, complete: Callable[[str], str], fixer: Fixer) -> None:

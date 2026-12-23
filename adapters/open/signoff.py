@@ -1,13 +1,13 @@
 """OpenBackend signoff stages: `sta` (OpenROAD/OpenSTA), `drc` (Magic), `lvs` (Magic + Netgen).
 
-These re-check artifacts independently of the flow that produced them, so a fixer's claim ("DRC clean now") is confirmed 
-by a second tool invocation rather than taken from the flow's own summary. Report formats are the ones LibreLane itself 
+These re-check artifacts independently of the flow that produced them, so a fixer's claim ("DRC clean now") is confirmed
+by a second tool invocation rather than taken from the flow's own summary. Report formats are the ones LibreLane itself
 produces and parses, so one parser serves both.
 
-Status semantics match the other stages: "ok" only on a clean tool verdict, "fail" when the tool ran and found problems, 
+Status semantics match the other stages: "ok" only on a clean tool verdict, "fail" when the tool ran and found problems,
 "error" for infrastructure or an unparseable run.
 
-First real run must confirm the Magic/Netgen invocations against the pinned image (see docs/phase-2-checklist.md); until 
+First real run must confirm the Magic/Netgen invocations against the pinned image (see docs/phase-2-checklist.md); until
 then the unit tests cover parsing and status mapping only.
 """
 

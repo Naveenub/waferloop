@@ -3,12 +3,12 @@
 `require(permission, ...)` is a FastAPI dependency. The checks run in this order, each fails closed:
 
 1. The OIDC settings must be configured (`WL_OIDC_ISSUER`, `WL_OIDC_AUDIENCE`), else 503.
-2. `Authorization: Bearer <access token>` must verify (`authz.verify_token`: signature against the realm JWKS, issuer, 
+2. `Authorization: Bearer <access token>` must verify (`authz.verify_token`: signature against the realm JWKS, issuer,
    audience, expiry, `tenant_id`), else 401.
-3. `authz.authorize` must allow it: the role grants the permission, the token's tenant is the path's `{tenant_id}`, and 
+3. `authz.authorize` must allow it: the role grants the permission, the token's tenant is the path's `{tenant_id}`, and
    when a resource is named OpenFGA says yes, else 403. Every decision goes to the audit log when `WL_AUDIT_PATH` is set.
 
-Responses carry fixed texts only: no exception message, claim or deny reason reaches the caller (the reason is in the 
+Responses carry fixed texts only: no exception message, claim or deny reason reaches the caller (the reason is in the
 audit record).
 
 Environment:
@@ -140,7 +140,7 @@ def require(
 ) -> Callable[..., Principal]:
     """Dependency factory for routes with a `{tenant_id}` path parameter.
 
-    `resource_param` names a path parameter holding a project id; with it the caller also needs `relation` (e.g. can_view) 
+    `resource_param` names a path parameter holding a project id; with it the caller also needs `relation` (e.g. can_view)
     on `project:<id>` in OpenFGA.
     """
     if (relation is None) != (resource_param is None):

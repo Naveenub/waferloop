@@ -43,7 +43,7 @@ def _docker(*args: str) -> subprocess.CompletedProcess[str]:
 
 @pytest.fixture(scope="module", autouse=True)
 def _docker_ready() -> None:
-    # With WL_DOCKER_SMOKE=1 the caller asked for a real run: a missing daemon or image is a failure, not a skip, so CI 
+    # With WL_DOCKER_SMOKE=1 the caller asked for a real run: a missing daemon or image is a failure, not a skip, so CI
     # cannot go green without exercising the sandbox.
     assert shutil.which("docker"), "docker not on PATH"
     info = _docker("info", "--format", "{{json .Runtimes}}")
@@ -55,7 +55,8 @@ def _docker_ready() -> None:
 
 
 def _run(
-    tmp_path: Path, script: str, *, timeout_s: int = 60, memory: str = "1g", cpus: int = 1 ) -> tuple[int, bool, str]:
+    tmp_path: Path, script: str, *, timeout_s: int = 60, memory: str = "1g", cpus: int = 1
+) -> tuple[int, bool, str]:
     runner = DockerRunner(image=IMAGE, cpus=cpus, memory=memory, uid=UID, gid=GID)
     tmp_path.chmod(0o777)  # the container user (uid != 0) must be able to write /work
     out = runner.run(["sh", "-c", script], tmp_path, timeout_s, "probe.log")
@@ -64,9 +65,11 @@ def _run(
 
 def test_no_network(tmp_path):
     # --network=none leaves only loopback. No tool (curl, getent) is needed to prove it.
-    rc, _, log = _run(tmp_path, "ls /sys/class/net")
+    # /proc/net/dev, not /sys/class/net: gVisor's sysfs has no such directory.
+    rc, _, log = _run(tmp_path, "cat /proc/net/dev")
     assert rc == 0, log
-    assert log.split() == ["lo"], f"unexpected interfaces: {log!r}"
+    names = [line.split(":")[0].strip() for line in log.splitlines()[2:]]
+    assert names == ["lo"], f"unexpected interfaces: {log!r}"
 
 
 def test_root_filesystem_is_read_only_but_tmp_and_work_are_writable(tmp_path):
@@ -99,13 +102,13 @@ def test_no_new_privs_and_seccomp_filter(tmp_path):
     if "NoNewPrivs" in st:
         assert st["NoNewPrivs"].strip() == "1", st
     if not STRONG:
-        # runc: Docker's default seccomp profile (mode 2 = filter) must be on. gVisor and Kata enforce syscalls in 
+        # runc: Docker's default seccomp profile (mode 2 = filter) must be on. gVisor and Kata enforce syscalls in
         # their own kernel and do not report a host seccomp mode here.
         assert st.get("Seccomp", "").strip() == "2", st
 
 
 def test_cannot_change_kernel_or_host_state(tmp_path):
-    # Defence in depth only: the sandbox user is non-root, so these fail on ownership alone. The capability and seccomp 
+    # Defence in depth only: the sandbox user is non-root, so these fail on ownership alone. The capability and seccomp
     # tests above are what prove the privileges are really gone.
     probes = [
         "echo wl > /proc/sys/kernel/hostname",
@@ -132,18 +135,22 @@ def test_only_the_work_dir_is_shared_with_the_host(tmp_path):
 
 def test_fork_bomb_is_contained_by_pids_limit(tmp_path):
     script = (
-        "n=0; while [ $n -lt 4000 ]; do sleep 30 & n=$((n+1)); done; "
+        "echo started; n=0; while [ $n -lt 4000 ]; do sleep 30 & n=$((n+1)); done; "
         "ls /proc | grep -c '^[0-9]'; kill 0"
     )
     rc, timed_out, log = _run(tmp_path, script, timeout_s=45)
     assert not timed_out, "fork bomb outlived the in-container timeout"
     lines = [x for x in log.strip().splitlines() if x.strip().isdigit()]
     forked_out = "fork" in log.lower() or "resource temporarily unavailable" in log.lower()
-    assert forked_out or (lines and int(lines[-1]) <= 2048 + 8), f"not contained (rc={rc}): {log}"
+    # Under gVisor/Kata the host pids limit counts the runtime's own tasks, so hitting it can take
+    # down the whole sandbox: the probe starts, fails, and never prints its process count.
+    sandbox_died = STRONG and rc != 0 and "started" in log and not lines
+    contained = forked_out or sandbox_died or (lines and int(lines[-1]) <= 2048 + 8)
+    assert contained, f"not contained (rc={rc}): {log}"
 
 
 def test_memory_limit_kills_runaway_allocation(tmp_path):
-    # /tmp is a tmpfs, so writing to it is charged to the container's memory cgroup. 64m limit, 512m write, no swap 
+    # /tmp is a tmpfs, so writing to it is charged to the container's memory cgroup. 64m limit, 512m write, no swap
     # (--memory-swap == --memory): the kernel must stop it.
     rc, _, log = _run(
         tmp_path, "dd if=/dev/zero of=/tmp/big bs=1M count=512", memory="64m", timeout_s=60
@@ -157,8 +164,8 @@ def test_in_container_timeout_kills_and_reports_124(tmp_path):
 
 
 def test_runtime_is_really_in_effect(tmp_path):
-    # A strong runtime must not share the host kernel: the guest reports its own release string. (gVisor reports a fixed 
-    # emulated kernel; Kata reports its guest kernel.) On plain runc the release equals the host's, which is exactly 
+    # A strong runtime must not share the host kernel: the guest reports its own release string. (gVisor reports a fixed
+    # emulated kernel; Kata reports its guest kernel.) On plain runc the release equals the host's, which is exactly
     # why runc is refused when WAFERLOOP_TENANCY=multi.
     if platform.system() != "Linux":
         pytest.skip("host kernel release is only comparable on a Linux Docker host")

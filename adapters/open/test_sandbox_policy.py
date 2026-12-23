@@ -52,7 +52,9 @@ def test_runner_refuses_root(tmp_path):
         # pen test PT-01: spellings and duplicates the old deny-list missed
         lambda c: [*c[:2], "--volume=/:/mnt", *c[2:]],
         lambda c: [*c[:2], "-v/:/mnt", *c[2:]],
-        lambda c: [a.replace(":/work:rw", ":/work:rw") if ":/work" not in a else "/:/work:rw" for a in c],
+        lambda c: [
+            a.replace(":/work:rw", ":/work:rw") if ":/work" not in a else "/:/work:rw" for a in c
+        ],
         lambda c: [*c[:2], "--network", "host", *c[2:]],
         lambda c: [*c[:2], "--pid", "host", *c[2:]],
         lambda c: [*c[:2], "--userns", "host", *c[2:]],
@@ -64,7 +66,7 @@ def test_runner_refuses_root(tmp_path):
         lambda c: [*c[:2], "--security-opt", "seccomp=/tmp/open.json", *c[2:]],
         lambda c: [*c[:2], "--security-opt", "no-new-privileges=false", *c[2:]],
         lambda c: [*c[:2], "-e", "AWS_SECRET_ACCESS_KEY", *c[2:]],
-        lambda c: [*c[:2], "--env-file", "/etc/shadow", *c[2:]],        
+        lambda c: [*c[:2], "--env-file", "/etc/shadow", *c[2:]],
     ],
 )
 def test_policy_rejects_weakened_commands(tmp_path, mutate):
@@ -186,7 +188,11 @@ def _flow_invocations(script: Path) -> list[list[str]]:
         if "docker run" in line and " timeout " in line:
             cmd = line.split("||")[0].strip()
             cmd = re.sub(r"\$\(([^)]*)\)", "1000", cmd)  # $(id -u) -> uid placeholder
-            argv = shlex.split(cmd.replace("$PWD/$RUN", "/w").replace('"$IMAGE_TAG"', "img").replace("$RUNTIME_FLAG", ""))
+            argv = shlex.split(
+                cmd.replace("$PWD/$RUN", "/w")
+                .replace('"$IMAGE_TAG"', "img")
+                .replace("$RUNTIME_FLAG", "")
+            )
             out.append(["docker", "run", *argv[argv.index("run") + 1 :]])
     return out
 

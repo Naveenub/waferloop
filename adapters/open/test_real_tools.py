@@ -68,7 +68,7 @@ def _formal(be, rtl, props, top, engine):
         ("coverage/spi_master.v", "formal/props_spi.v", "spi_formal", "ok"),
         ("formal/spi_master_bug.v", "formal/props_spi.v", "spi_formal", "fail"),
         ("coverage/axil_regs.v", "formal/props_axil.v", "axil_formal", "ok"),
-        ("formal/axil_regs_bug.v", "formal/props_axil.v", "axil_formal", "fail"),        
+        ("formal/axil_regs_bug.v", "formal/props_axil.v", "axil_formal", "fail"),
     ],
 )
 def test_real_sby_verdicts(be, rtl, props, top, verdict, engine):
@@ -93,10 +93,22 @@ def test_real_sby_induction_failure_is_inconclusive_not_a_counterexample(be):
 
 
 @need
-@pytest.mark.parametrize("top", [
-        "alu_small", "fifo4", "arb4", "crc8", "gray4", "lfsr8", "pwm8",
-        "uart_core", "fifo16", "spi_master", "axil_regs",
-    ],)
+@pytest.mark.parametrize(
+    "top",
+    [
+        "alu_small",
+        "fifo4",
+        "arb4",
+        "crc8",
+        "gray4",
+        "lfsr8",
+        "pwm8",
+        "uart_core",
+        "fifo16",
+        "spi_master",
+        "axil_regs",
+    ],
+)
 def test_real_verilator_coverage(be, top):
     r = be.simulate(
         [str(CASES / f"coverage/{top}.v")], str(CASES / f"coverage/{top}_tb.sv"), {"top": top}

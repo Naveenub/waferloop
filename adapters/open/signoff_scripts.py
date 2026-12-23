@@ -51,7 +51,7 @@ def sta_tcl(
 def drc_tcl(*, gds: str, top: str, report: str = "/work/drc.rpt") -> str:
     """Same sequence as LibreLane's scripts/magic/drc.tcl, writing the same report format.
 
-    `drc catchup` is required: `drc check` only queues areas, so listing first can report 0. A top cell missing from the 
+    `drc catchup` is required: `drc check` only queues areas, so listing first can report 0. A top cell missing from the
     GDS would load as an empty cell (count 0): quit with no COUNT line instead, which maps to tool_error.
     """
     return "\n".join(

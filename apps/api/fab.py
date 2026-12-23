@@ -1,7 +1,7 @@
 """Fab endpoints (P7): excursions, SPC charts, SOP copilot.
 
-All routes sit under `/v1/tenants/{tenant_id}/` and are guarded like every tenant route (apps/api/auth.py): the role 
-grants the permission and the token's tenant is the path's tenant. Fab data is tenant-wide, so there is no OpenFGA 
+All routes sit under `/v1/tenants/{tenant_id}/` and are guarded like every tenant route (apps/api/auth.py): the role
+grants the permission and the token's tenant is the path's tenant. Fab data is tenant-wide, so there is no OpenFGA
 project check. Responses carry fixed texts only.
 
     GET  .../excursions[?status=]       fab:read           list, without the root cause
@@ -11,19 +11,19 @@ project check. Responses carry fixed texts only.
     POST .../spc/evaluate               fab:analyze        limits from a baseline, rule hits, CUSUM
     POST .../sop/ask                    fab:read           cited SOP answer, or a refusal
 
-Excursions and charts are read from Postgres (`app.state.db`, the `wl_app` connection that `main.py` opens when 
-`WL_APP_PG_URL` is set; 503 without it). Isolation is the forced RLS of migrations 0003/0004: every transaction binds the 
-tenant first, and the row policies do the rest. The token's `tenant_id` is the tenant's `name`; the `tenant` row gives 
-the uuid to bind (`wl_app` may read that table). The connection is shared, so one transaction runs at a time: 
+Excursions and charts are read from Postgres (`app.state.db`, the `wl_app` connection that `main.py` opens when
+`WL_APP_PG_URL` is set; 503 without it). Isolation is the forced RLS of migrations 0003/0004: every transaction binds the
+tenant first, and the row policies do the rest. The token's `tenant_id` is the tenant's `name`; the `tenant` row gives
+the uuid to bind (`wl_app` may read that table). The connection is shared, so one transaction runs at a time:
 interleaving two would let one request run under the other's bound tenant.
 
-A decision is made once, by a named human, through `excursion.confirm` and `persist.persist_decision`: the row is locked, 
-the `approval.excursion` event is written inside the transaction, and no audit record means no decision (503). The API 
+A decision is made once, by a named human, through `excursion.confirm` and `persist.persist_decision`: the row is locked,
+the `approval.excursion` event is written inside the transaction, and no audit record means no decision (503). The API
 never produces hypotheses: they come from the pipeline (Dagster assets, `tools/fab_pilot`) and are stored.
 
-The SOP copilot is the deterministic retriever of `fab_analytics.sop_qdrant`, one Qdrant collection per tenant, no LLM in 
+The SOP copilot is the deterministic retriever of `fab_analytics.sop_qdrant`, one Qdrant collection per tenant, no LLM in
 the path: text and citations come from the index, or the answer is a refusal. Env: `WL_SOP_EMBEDDER` (`bge-m3` or `hash`,
-must match what the ingest asset used; unset = 503), `WL_SOP_EMBEDDER_MODEL`, `WL_SOP_CALIBRATION_FILE`, 
+must match what the ingest asset used; unset = 503), `WL_SOP_EMBEDDER_MODEL`, `WL_SOP_CALIBRATION_FILE`,
 `WL_QDRANT_URL`, `WL_QDRANT_API_KEY`. Retrieved text is untrusted: render it as text.
 
 Heavy libraries (numpy/pandas/scipy, Qdrant) are imported when a route needs them, as in designs.py.
@@ -62,7 +62,7 @@ MAX_POINTS = 10_000
 MAX_ROWS = 200
 Status = Literal["open", "hypotheses_ready", "confirmed", "rejected"]
 Rule = Literal["WE1", "WE2", "WE3", "WE4", "N5", "N6"]
-# Bounded rather than just finite: the limits are arithmetic on these, and an overflow would not be valid JSON. 
+# Bounded rather than just finite: the limits are arithmetic on these, and an overflow would not be valid JSON.
 Reading = Annotated[float, Field(strict=True, ge=-1e15, le=1e15)]
 
 # One shared connection: a transaction and its bound tenant must not interleave with another's.
@@ -86,7 +86,7 @@ class ExcursionDetail(ExcursionSummary):
 
 
 class Decision(BaseModel):
-    """`accepted_rank` is an index into the hypotheses; null rejects all of them. It has no default on purpose: an omitted 
+    """`accepted_rank` is an index into the hypotheses; null rejects all of them. It has no default on purpose: an omitted
     field must not read as a rejection."""
 
     model_config = ConfigDict(extra="forbid")
@@ -105,7 +105,7 @@ class Chart(BaseModel):
 
 
 class SpcIn(BaseModel):
-    """Phase I limits come from the first `baseline_n` points (as `mcp_fab`'s `spc_evaluate`); every point is then checked 
+    """Phase I limits come from the first `baseline_n` points (as `mcp_fab`'s `spc_evaluate`); every point is then checked
     against them. A human still vets the baseline window: `baseline_findings` is a screen, not a clearance."""
 
     model_config = ConfigDict(extra="forbid")
@@ -188,7 +188,7 @@ def _tenant_tx(request: Request, tenant_name: str) -> Iterator[tuple[Any, UUID]]
 
 
 def _as_tenant(audit: Audit, name: str) -> Audit:
-    """`persist_decision` records the tenant's uuid; every other audit record of this API, and `GET .../audit`, name the 
+    """`persist_decision` records the tenant's uuid; every other audit record of this API, and `GET .../audit`, name the
     tenant as the token does."""
     return lambda **kw: audit(**{**kw, "tenant_id": name})
 
@@ -256,7 +256,7 @@ def decide_excursion(
     p: Annotated[Principal, Depends(require("excursion:confirm"))],
     request: Request,
 ) -> ExcursionDetail:
-    """The human gate: the caller (an approver) confirms hypothesis `accepted_rank` or rejects all of them. Decided once: 
+    """The human gate: the caller (an approver) confirms hypothesis `accepted_rank` or rejects all of them. Decided once:
     409 for an excursion that is not `hypotheses_ready`, 422 for a rank that does not exist."""
     excursion, persist = _excursion_libs()
     try:

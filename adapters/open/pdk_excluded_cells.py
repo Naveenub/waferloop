@@ -1,5 +1,5 @@
-"""Cells LibreLane 3.0.17 keeps out of synthesis for each PDK (the union of what it reads from `SYNTH_EXCLUDED_CELL_FILE` 
-and `PNR_EXCLUDED_CELL_FILE`), so OpenBackend's own Yosys script maps against the same usable set. Wildcards are not 
+"""Cells LibreLane 3.0.17 keeps out of synthesis for each PDK (the union of what it reads from `SYNTH_EXCLUDED_CELL_FILE`
+and `PNR_EXCLUDED_CELL_FILE`), so OpenBackend's own Yosys script maps against the same usable set. Wildcards are not
 used by any of these files.
 
 Sources, at the PDK hashes pinned in LibreLane 3.0.17 `pdk_hashes.yaml`:

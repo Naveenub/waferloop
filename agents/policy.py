@@ -1,9 +1,9 @@
 """Tool-call policy for agents (blueprint section 12).
 
-Default deny: an agent may call only the tools listed for it, and each tool has a per-run call cap (the cost cap for 
-sweeps). Pass `Policy().authorize` as the `authorize` hook of `mcp_eda.tools.dispatch`. The allow-list is also enforced 
-by OPA (`mcp/eda/policy/eda.rego`): give `Policy` a `remote` authorizer, or use `Policy.from_env()` (`WL_OPA_URL`, 
-`WL_OPA_REQUIRED`). The caps stay here because OPA is stateless. Agent names come from the caller today; once the MCP 
+Default deny: an agent may call only the tools listed for it, and each tool has a per-run call cap (the cost cap for
+sweeps). Pass `Policy().authorize` as the `authorize` hook of `mcp_eda.tools.dispatch`. The allow-list is also enforced
+by OPA (`mcp/eda/policy/eda.rego`): give `Policy` a `remote` authorizer, or use `Policy.from_env()` (`WL_OPA_URL`,
+`WL_OPA_REQUIRED`). The caps stay here because OPA is stateless. Agent names come from the caller today; once the MCP
 server has sessions they must come from the authenticated session, not from the request body.
 """
 
@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Mapping
 
-# Spec, planner and reviewer have no tools by design: the spec agent only writes YAML for a human to approve, the planner  
+# Spec, planner and reviewer have no tools by design: the spec agent only writes YAML for a human to approve, the planner
 # only chooses gates and bounds, and the reviewer is read-only (blueprint section 9).
 ALLOWED_TOOLS: dict[str, frozenset[str]] = {
     "planner": frozenset(),
@@ -34,7 +34,7 @@ DEFAULT_CAPS: dict[str, int] = {
     "simulate": 12,
     "lint": 12,
     "formal": 16,
-} 
+}
 
 
 class Policy:

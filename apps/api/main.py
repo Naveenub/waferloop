@@ -1,8 +1,8 @@
 """FastAPI gateway (P7): status API, authenticated tenant endpoints, web UI (Next.js static export of apps/web).
 
-Public: repo metadata only (PDKs, phase checklists), `/healthz`, `/metrics`, `/v1/auth/config`. `/v1/me` and everything 
-under `/v1/tenants/{tenant_id}/` need a Keycloak access token and pass `authz.authorize` (role, tenant, and OpenFGA for 
-project resources); see apps/api/auth.py. A new endpoint that reads tenant data goes under that prefix with 
+Public: repo metadata only (PDKs, phase checklists), `/healthz`, `/metrics`, `/v1/auth/config`. `/v1/me` and everything
+under `/v1/tenants/{tenant_id}/` need a Keycloak access token and pass `authz.authorize` (role, tenant, and OpenFGA for
+project resources); see apps/api/auth.py. A new endpoint that reads tenant data goes under that prefix with
 `Depends(require(...))`; apps/api/test_auth.py fails if a tenant route is left unguarded.
 """
 
@@ -25,11 +25,10 @@ from typing import Annotated
 from authz import Principal
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
-from fastapi.responses import FileResponse, HTMLResponse
-from fastapi.staticfiles import StaticFiles
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel
 from rls_guard import assert_rls_enforced
@@ -37,9 +36,9 @@ from rls_guard import assert_rls_enforced
 from adapters.open.pdk import PDKS
 from apps.api.auth import OIDC_PATH, browser_origin, oidc_config, principal, require
 from apps.api.designs import router as designs_router
+from apps.api.fab import router as fab_router
 from apps.api.viewers import router as viewers_router
 from apps.api.viewers import surfer_dir
-from apps.api.fab import router as fab_router
 from tools.obs.metrics import API_LATENCY
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -94,7 +93,9 @@ _SURFER_CSP = (
     "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob:; base-uri 'none'; "
     "form-action 'none'; frame-ancestors 'self'"
 )
-_INLINE_SCRIPT = re.compile(r"<script(?![^>]*\bsrc=)(?![^>]*type=\"application/json\")[^>]*>(.*?)</script>", re.S)
+_INLINE_SCRIPT = re.compile(
+    r"<script(?![^>]*\bsrc=)(?![^>]*type=\"application/json\")[^>]*>(.*?)</script>", re.S
+)
 _hash_cache: tuple[tuple[tuple[str, int], ...], str] | None = None
 
 
@@ -108,7 +109,9 @@ def _inline_script_hashes() -> str:
     seen: set[str] = set()
     for f in files:
         for body in _INLINE_SCRIPT.findall(f.read_text(encoding="utf-8")):
-            seen.add("'sha256-" + base64.b64encode(hashlib.sha256(body.encode()).digest()).decode() + "'")
+            seen.add(
+                "'sha256-" + base64.b64encode(hashlib.sha256(body.encode()).digest()).decode() + "'"
+            )
     out = " ".join(sorted(seen))
     _hash_cache = (sig, out)
     return out
@@ -340,9 +343,9 @@ def tenant_audit(
 
 
 _FALLBACK = (
-    "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>waferloop</title></head>"
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>waferloop</title></head>'
     "<body><h1>waferloop</h1><p>The web UI is not built. Run <code>make web-build</code> and restart the API.</p>"
-    "<p>The API is up: <a href=\"/docs\">/docs</a>.</p></body></html>"
+    '<p>The API is up: <a href="/docs">/docs</a>.</p></body></html>'
 )
 
 

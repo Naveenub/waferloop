@@ -1,6 +1,6 @@
 """AuthN/Z in front of the tenant endpoints.
 
-Tokens are signed with a throwaway RSA key and the JWKS and OpenFGA servers are stubbed, so this proves the wiring, not a 
+Tokens are signed with a throwaway RSA key and the JWKS and OpenFGA servers are stubbed, so this proves the wiring, not a
 live Keycloak/OpenFGA (see docs/phase-7-checklist.md).
 """
 
@@ -236,9 +236,17 @@ def test_auth_config_and_csp_allow_only_the_realm_origin(monkeypatch):
 def test_ui_signs_in_with_pkce_and_never_writes_api_text_as_html():
     """Source-level checks on the Next.js UI (apps/web): the build output is not needed to run the Python tests."""
     web = Path(__file__).resolve().parents[1] / "web"
-    src = {p: p.read_text(encoding="utf-8") for d in ("lib", "components", "app") for p in (web / d).rglob("*.ts*")}
+    src = {
+        p: p.read_text(encoding="utf-8")
+        for d in ("lib", "components", "app")
+        for p in (web / d).rglob("*.ts*")
+    }
     text = "\n".join(src.values())
-    for needle in ('code_challenge_method: "S256"', "code_verifier", 'headers.set("Authorization", "Bearer "'):
+    for needle in (
+        'code_challenge_method: "S256"',
+        "code_verifier",
+        'headers.set("Authorization", "Bearer "',
+    ):
         assert needle in text, needle
     for banned in ("innerHTML", "dangerouslySetInnerHTML", "localStorage", "eval("):
         assert banned not in text, banned

@@ -1,5 +1,5 @@
-"""Fab endpoints with the same stubbed auth as test_auth.py, a fake Postgres connection, and (for the SOP copilot) a real 
-`QdrantSopIndex` on in-memory Qdrant with the hash embedder. No live Keycloak, OpenFGA, Postgres or bge-m3: the 
+"""Fab endpoints with the same stubbed auth as test_auth.py, a fake Postgres connection, and (for the SOP copilot) a real
+`QdrantSopIndex` on in-memory Qdrant with the hash embedder. No live Keycloak, OpenFGA, Postgres or bge-m3: the
 excursion and chart routes run against a real Postgres in test_fab_live.py."""
 
 import copy
@@ -33,7 +33,7 @@ client = TestClient(app)
 
 
 def hdr(roles=("approver",), tenant="acme"):
-    c = {"sub": "u1", "iss": ISS, "aud": AUD, "exp": time.time() + 60, "tenant_id": tenant,
+    c = {"sub": "u1", "iss": ISS, "aud": AUD, "exp": time.time() + 3600, "tenant_id": tenant,
          "realm_access": {"roles": list(roles)}}  # fmt: skip
     return {"Authorization": "Bearer " + jwt.encode(c, KEY, algorithm="RS256")}
 
@@ -45,7 +45,7 @@ ENG, VIEW, APPR, AUDITOR = (hdr((r,)) for r in ("engineer", "viewer", "approver"
 
 
 class FakeDb:
-    """Enough SQL for apps/api/fab.py and tools/fab_pilot/persist.py. A query before `set_config('app.tenant_id')` 
+    """Enough SQL for apps/api/fab.py and tools/fab_pilot/persist.py. A query before `set_config('app.tenant_id')`
     fails, as Postgres does; rows of another tenant are invisible; an exception inside a transaction rolls it back."""
 
     def __init__(self):
