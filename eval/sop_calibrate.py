@@ -3,23 +3,22 @@
 Input: a directory of SOP .md files and a JSONL file, one question per line:
   {"question": "...", "answerable": true, "doc": "etch.md"}   # "doc" optional: expected source
   {"question": "...", "answerable": false}
-For every question the top dense score is taken before any gate. The threshold is the lowest score at which no more than 
-`--max-false-answer` of the unanswerable questions would be answered (default 0%), which keeps the most answerable 
-questions. The report also lists the answerable questions that would be refused at that threshold, and the full 
+For every question the top dense score is taken before any gate. The threshold is the lowest score at which no more than
+`--max-false-answer` of the unanswerable questions would be answered (default 0%), which keeps the most answerable
+questions. The report also lists the answerable questions that would be refused at that threshold, and the full
 precision/recall sweep.
 
     make sop-calibrate SOP_DIR=sops/ QUESTIONS=q.jsonl MODEL=/models/bge-m3
 
-`--out` writes the record that `QdrantResource(calibration_file=...)` loads; it is written only when both classes have 
+`--out` writes the record that `QdrantResource(calibration_file=...)` loads; it is written only when both classes have
 enough questions, and it is tied to `--model`.
 
-Write at least ~50 answerable and ~50 unanswerable questions in your engineers' own words; with fewer the threshold is 
+Write at least ~50 answerable and ~50 unanswerable questions in your engineers' own words; with fewer the threshold is
 noise, and the report says so.
 """
 
 import argparse
 import json
-import math
 import sys
 from pathlib import Path
 
@@ -66,9 +65,9 @@ def calibrate(
         scored.append({**q, "score": score, "top_doc": top_doc})
     pos = [q["score"] for q in scored if q["answerable"]]
     neg = [q["score"] for q in scored if not q["answerable"]]
-    # Round UP: the record stores 4 decimals, and rounding down could land at or below the top unanswerable score, so the 
-    # deployed gate would answer a question the calibration refused.
-    t = math.ceil(choose_threshold(pos, neg, max_false_answer) * 1e4 - 1e-9) / 1e4
+    # Not rounded: rounding up refuses the answerable question that set the threshold, rounding down
+    # can answer an unanswerable one.
+    t = choose_threshold(pos, neg, max_false_answer)
     sweep = [
         {
             "threshold": round(x, 4),
@@ -83,7 +82,7 @@ def calibrate(
         if q["answerable"] and q.get("doc") and q["score"] >= t and q["top_doc"] != q["doc"]
     ]
     return {
-        "min_score": round(t, 4),
+        "min_score": t,
         "answerable_recall": sum(s >= t for s in pos) / len(pos),
         "false_answer_rate": sum(s >= t for s in neg) / len(neg),
         "refused_answerable": [q["question"] for q in scored if q["answerable"] and q["score"] < t],

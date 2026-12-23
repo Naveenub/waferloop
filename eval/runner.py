@@ -1,6 +1,6 @@
 """Run one (block, pdk) through the design graph and score it.
 
-Scoring is tool-derived only: `flow_ok` = a GDS exists; `drc_clean` / `lvs_clean` = the PDK's required signoff metrics 
+Scoring is tool-derived only: `flow_ok` = a GDS exists; `drc_clean` / `lvs_clean` = the PDK's required signoff metrics
 reported zero on the best trial (absent = not clean). The LLM never scores itself.
 """
 
@@ -50,7 +50,8 @@ class PipelineRunner:
         max_synth_attempts: int = 4,
         max_tune_runs: int = 6,
         meter: Meter | None = None,
-        persist: Callable[[str], tuple[Any, Any]] | None = None,  # run key -> (step sink, checkpointer)
+        persist: Callable[[str], tuple[Any, Any]]
+        | None = None,  # run key -> (step sink, checkpointer)
     ) -> None:
         self.persist = persist
         self.meter = meter
@@ -130,8 +131,8 @@ class PipelineRunner:
     def step(self, block: dict, pdk: str, *, first: bool) -> dict[str, Any]:
         """Run ONE graph node (a Temporal activity per stage); state lives in the checkpointer.
 
-        Returns {done, lost, cost_usd, result}. `lost`: a later stage found no checkpoint (state was only in a dead 
-        worker's memory), so the caller restarts with first=True. The policy call counters are per call, so the caps 
+        Returns {done, lost, cost_usd, result}. `lost`: a later stage found no checkpoint (state was only in a dead
+        worker's memory), so the caller restarts with first=True. The policy call counters are per call, so the caps
         apply per stage; each loop keeps its own cap.
         """
         res = BlockResult(name=block["name"], pdk=pdk)

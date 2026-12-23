@@ -95,7 +95,7 @@ def render(no_llm: dict, llm: dict | None) -> str:
         for pdk, by in no_llm["causes"].items():
             for c, names in sorted(by.items(), key=lambda kv: -len(kv[1])):
                 lines.append(f"- {pdk}: {c}: {len(names)} ({', '.join(sorted(names))})")
-    lines.append(END)    
+    lines.append(END)
     return "\n".join(lines)
 
 

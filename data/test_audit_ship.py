@@ -1,6 +1,6 @@
 """Audit log shipping (P5): object-lock sink, Postgres sink, anchors, approval/data-access events.
 
-The object store is a fake with the boto3 methods the sink uses. The Postgres tests run migration 0005 on a throwaway 
+The object store is a fake with the boto3 methods the sink uses. The Postgres tests run migration 0005 on a throwaway
 cluster when the Postgres 16 binaries are installed (or WL_PG_URL is set to a superuser URL) and skip otherwise.
 """
 

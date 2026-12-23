@@ -93,8 +93,8 @@ def load_suite(path: Path) -> dict:
     doc = yaml.safe_load(path.read_text())
     blocks, raw = list(doc.get("blocks", [])), path.read_bytes()
     if "extends" in doc:  # sibling suite whose blocks come first; one level, hashed together
-      base = load_suite(path.parent / doc["extends"])
-      blocks, raw = base["blocks"] + blocks, raw + base["sha256"].encode()
+        base = load_suite(path.parent / doc["extends"])
+        blocks, raw = base["blocks"] + blocks, raw + base["sha256"].encode()
     return {
         "suite": doc.get("suite", path.stem),
         "pdks": list(doc.get("pdks", ["sky130"])),

@@ -1,7 +1,7 @@
 """Fab-plane row-level security (migration 0003).
 
-Static test always runs. The live test runs the real SQL against Postgres: set WL_PG_URL to a superuser URL (e.g. 
-postgresql://postgres@localhost:5432/postgres), or leave it unset and the test starts a throwaway cluster if the Postgres 
+Static test always runs. The live test runs the real SQL against Postgres: set WL_PG_URL to a superuser URL (e.g.
+postgresql://postgres@localhost:5432/postgres), or leave it unset and the test starts a throwaway cluster if the Postgres
 16 server binaries are installed.
 """
 
@@ -195,7 +195,7 @@ def test_cross_tenant_insert_is_rejected(pg):
     b_wafer = pg(f"select w.id from wafer w join lot l on l.id=w.lot_id where l.fab_id='{b_fab}'")
     out = pg(
         f"insert into measurement(wafer_id,param,value) values('{b_wafer}','cd',2)", "wl_app", ta
-    )  
+    )
     assert out.startswith("ERR") and "row-level security" in out
 
 

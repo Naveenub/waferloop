@@ -1,8 +1,8 @@
 """Startup guard and tenant binding for the application's Postgres connection.
 
-RLS protects nothing if the connection is a superuser, has BYPASSRLS, or owns the tables without FORCE. 
+RLS protects nothing if the connection is a superuser, has BYPASSRLS, or owns the tables without FORCE.
 `assert_rls_enforced(conn)` refuses such a connection before the app serves a request. Works with any DB-API 2.0 connection
-(psycopg). The caller must run it once per connection pool at startup, and call `bind_tenant` at the start of every 
+(psycopg). The caller must run it once per connection pool at startup, and call `bind_tenant` at the start of every
 transaction.
 
     conn = psycopg.connect(os.environ["WL_APP_PG_URL"])   # the wl_app role, never the owner

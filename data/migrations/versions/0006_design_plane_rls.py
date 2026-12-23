@@ -1,17 +1,17 @@
 """row-level security on the design-plane tables that lead to a tenant, and on `approval`
 
-0001/0003 covered `project`, `agent_run` and the fab plane. `design`, `design_version`, `flow_run` and `approval` had no 
+0001/0003 covered `project`, `agent_run` and the fab plane. `design`, `design_version`, `flow_run` and `approval` had no
 policies, so they were not granted to `wl_app`. Each is isolated through its parent chain, as in 0003:
 
     design -> project ; design_version -> design ; flow_run -> design_version
     approval -> agent_run
 
-`design_version` is included because `flow_run` is scoped by a subquery on it: an unprotected `design_version` would make 
-that subquery return every tenant's ids. A NULL foreign key matches nothing, so a row with no parent is invisible and 
+`design_version` is included because `flow_run` is scoped by a subquery on it: an unprotected `design_version` would make
+that subquery return every tenant's ids. A NULL foreign key matches nothing, so a row with no parent is invisible and
 cannot be written by the app role.
 
-Policies carry USING and WITH CHECK (no cross-tenant inserts), RLS is FORCEd (the owner is subject too) and `wl_app` is 
-granted DML on these tables. Not covered yet: `stage_run`, `artifact`, `ppa_metric`, `violation` (below `flow_run`), 
+Policies carry USING and WITH CHECK (no cross-tenant inserts), RLS is FORCEd (the owner is subject too) and `wl_app` is
+granted DML on these tables. Not covered yet: `stage_run`, `artifact`, `ppa_metric`, `violation` (below `flow_run`),
 `agent_step`, `tool_call` and `eval_run`; they stay ungranted to `wl_app` until they get policies.
 
 Revision ID: 0006

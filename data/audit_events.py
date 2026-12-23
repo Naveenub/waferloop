@@ -5,11 +5,11 @@
     approval.<kind>   a named human decided something (spec approval, excursion confirm/reject)
     data.<operation>  a tenant-data access check or write (authorize, insert, ...)
 
-Records hold names and ids, never payloads or secrets: detail values must be short scalars (or lists of them), and a key 
-that looks like a payload or a credential is refused. A refused event raises, and every caller treats that like a failed 
+Records hold names and ids, never payloads or secrets: detail values must be short scalars (or lists of them), and a key
+that looks like a payload or a credential is refused. A refused event raises, and every caller treats that like a failed
 audit write (no record, no action).
 
-`audit_from_env` builds the writer the same way `mcp_fab.opa` does (`WL_AUDIT_PATH`, `WL_AUDIT_HMAC_KEY`); 
+`audit_from_env` builds the writer the same way `mcp_fab.opa` does (`WL_AUDIT_PATH`, `WL_AUDIT_HMAC_KEY`);
 `WL_AUDIT_REQUIRED=1` makes a missing path or key an error.
 """
 

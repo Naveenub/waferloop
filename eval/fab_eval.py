@@ -1,10 +1,10 @@
 """P3 fab-plane eval gates (blueprint section 11): wafer-map classification, synthetic excursion injection, optional SECOM
 FDC. Regression below threshold exits non-zero so CI blocks the merge.
 
-Real-data runs (SECOM, WM-811K) happen only when their files are passed (not bundled, and not downloadable from the CI 
-sandbox). They are gated only against floors in eval/real_gates.json, which exist only after `--calibrate` was run on a 
-host with the datasets; until then they are reported, never gated. The easy synthetic set is solved perfectly by every 
-classifier, so it cannot rank them; the hard synthetic benchmark (`--hard-models rf,cnn`) can, with a paired bootstrap CI 
+Real-data runs (SECOM, WM-811K) happen only when their files are passed (not bundled, and not downloadable from the CI
+sandbox). They are gated only against floors in eval/real_gates.json, which exist only after `--calibrate` was run on a
+host with the datasets; until then they are reported, never gated. The easy synthetic set is solved perfectly by every
+classifier, so it cannot rank them; the hard synthetic benchmark (`--hard-models rf,cnn`) can, with a paired bootstrap CI
 on the accuracy gap. It is still synthetic. Convert LSWMD.pkl once with:
     python -m fab_ingest.loaders_cli LSWMD.pkl wm811k.npz --trusted
 Then, on that host:
@@ -25,10 +25,10 @@ from fab_ingest import MemorySink, ingest
 from fab_ingest.sim import TENANT_ID, Fault, equipment_ids, simulate_line
 
 GATES = {
-     "wafermap_synth_acc": 0.85,
-     "wafermap_hard_acc_rf": 0.80,  # hard synthetic maps: the easy set scores 100% for every model
-     "excursion_detect_rate": 0.9,
-     "excursion_top1_rate": 0.8,
+    "wafermap_synth_acc": 0.85,
+    "wafermap_hard_acc_rf": 0.80,  # hard synthetic maps: the easy set scores 100% for every model
+    "excursion_detect_rate": 0.9,
+    "excursion_top1_rate": 0.8,
 }
 HARD = 1.0  # synth_wafer_map difficulty for the discriminating benchmark
 REAL_GATES_PATH = Path(__file__).with_name("real_gates.json")
@@ -61,10 +61,10 @@ def wafermap_hard(
 ) -> dict[str, float]:
     """Same hard synthetic split for every model, so models can actually be ranked.
 
-    The easy synthetic set is solved perfectly by both the RF and the CNN, which says nothing about which is better. Here 
-    every model trains on identical weakened-signal, distractor-laden, rotated maps; accuracy and macro-F1 are reported per 
-    model, and for every non-rf model the paired bootstrap 95% CI of (acc_model - acc_rf) over the shared test maps. 
-    `distinguishable` is 1.0 only when that CI excludes zero. This is still synthetic: real WM-811K stays the deciding 
+    The easy synthetic set is solved perfectly by both the RF and the CNN, which says nothing about which is better. Here
+    every model trains on identical weakened-signal, distractor-laden, rotated maps; accuracy and macro-F1 are reported per
+    model, and for every non-rf model the paired bootstrap 95% CI of (acc_model - acc_rf) over the shared test maps.
+    `distinguishable` is 1.0 only when that CI excludes zero. This is still synthetic: real WM-811K stays the deciding
     number.
     """
     from sklearn.metrics import f1_score
@@ -237,7 +237,7 @@ if __name__ == "__main__":
         "--hard-models",
         default="rf",
         help="comma list for the hard synthetic benchmark, e.g. rf,cnn (cnn needs the cnn extra)",
-    )    
+    )
     a = ap.parse_args()
     hard_models = tuple(x for x in a.hard_models.split(",") if x)
     if hard_models and "rf" not in hard_models:

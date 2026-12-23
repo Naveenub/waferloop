@@ -1,9 +1,9 @@
 """Tamper-evident audit log (README: immutable log of agent steps, tool calls, approvals).
 
-Append-only JSONL, one record per line, hash-chained: `hash = sha256(prev_hash + canonical body)`. `verify` detects an 
-edited, deleted, inserted or reordered record. It cannot detect dropped tail records, so periodically copy `head()` 
-(seq, hash) somewhere the log writer cannot write and pass it back as `anchor` to `verify`. `audit_ship` does both: it 
-ships the log to Postgres and to an object-lock bucket and writes the anchors there. Records hold names and ids, never 
+Append-only JSONL, one record per line, hash-chained: `hash = sha256(prev_hash + canonical body)`. `verify` detects an
+edited, deleted, inserted or reordered record. It cannot detect dropped tail records, so periodically copy `head()`
+(seq, hash) somewhere the log writer cannot write and pass it back as `anchor` to `verify`. `audit_ship` does both: it
+ships the log to Postgres and to an object-lock bucket and writes the anchors there. Records hold names and ids, never
 payloads or secrets.
 """
 

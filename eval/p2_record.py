@@ -93,13 +93,17 @@ def render(doc: dict) -> str:
     ]
     lines += [f"| {k} | {d} | {cell[met]} |" for k, (d, met) in criteria(doc).items()]
     if doc["cases"]["signoff"]:
-        lines += ["", "| Signoff case | Start | Best | Closed | Outcome |", "| --- | --- | --- | --- | --- |"]
+        lines += [
+            "",
+            "| Signoff case | Start | Best | Closed | Outcome |",
+            "| --- | --- | --- | --- | --- |",
+        ]
         for c in doc["cases"]["signoff"]:
             lines.append(
                 f"| {c['name']} | {c.get('initial_total', '-')} | {c.get('best_total', '-')} "
                 f"| {c.get('closed', '-')} | {c.get('outcome', '-')}"
                 f"{' (' + c['reason'] + ')' if c.get('reason') else ''} |"
-            )    
+            )
     lines += ["", verdict(doc), END]
     return "\n".join(lines)
 

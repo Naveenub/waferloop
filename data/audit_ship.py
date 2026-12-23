@@ -1,19 +1,19 @@
 """Ship the audit log off the writer's disk and anchor it (P5).
 
-The writers (`mcp_fab`, `mcp_eda`, `fab_pilot`) append to a hash-chained JSONL file. A writer that is compromised can 
+The writers (`mcp_fab`, `mcp_eda`, `fab_pilot`) append to a hash-chained JSONL file. A writer that is compromised can
 rewrite or truncate that file, so a scheduled job copies it to places the writer cannot reach:
 
-  * Postgres table `audit_event` (migration 0005): append-only by trigger, one writer role (`wl_audit`), the chain is 
+  * Postgres table `audit_event` (migration 0005): append-only by trigger, one writer role (`wl_audit`), the chain is
     re-checked in the database on every insert.
-  * An S3 bucket with Object Lock: each batch of records becomes one immutable segment object and every run writes an 
-    anchor object (seq + hash of the shipped head). Retention is COMPLIANCE mode: nobody, root included, can delete or 
+  * An S3 bucket with Object Lock: each batch of records becomes one immutable segment object and every run writes an
+    anchor object (seq + hash of the shipped head). Retention is COMPLIANCE mode: nobody, root included, can delete or
     shorten it before it expires.
 
     python -m audit_ship ship     # copy new records to every configured sink
     python -m audit_ship anchor   # ship, then write an anchor to the object-lock bucket
     python -m audit_ship verify   # re-check the shipped copies against every anchor
 
-`ship` re-verifies the whole local chain (with the HMAC key) and refuses when the log no longer contains what was already 
+`ship` re-verifies the whole local chain (with the HMAC key) and refuses when the log no longer contains what was already
 shipped, so a rewritten or truncated log is never shipped over good history. Configuration is environment only:
 
     WL_AUDIT_PATH            local log (ship, anchor); the job mounts it read-only
@@ -93,7 +93,7 @@ def _seq_hash(line: str) -> tuple[int, str]:
 
 
 class ObjectLockSink:
-    """Segments `segments/<first>-<last>.jsonl` and anchors `anchors/<seq>.json`, each written once with COMPLIANCE 
+    """Segments `segments/<first>-<last>.jsonl` and anchors `anchors/<seq>.json`, each written once with COMPLIANCE
     retention. `s3` is a boto3 S3 client (any object with the same methods)."""
 
     name = "object-lock"

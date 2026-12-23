@@ -1,7 +1,7 @@
 """RBAC: Keycloak (OIDC) identity + roles, OpenFGA for per-resource permissions (README: Identity).
 
-`verify_token` checks signature, issuer, audience and expiry of a Keycloak access token (needs the `auth` extra). 
-`authorize` is default deny: the role must grant the permission, the tenant claim must match the resource's tenant, and 
+`verify_token` checks signature, issuer, audience and expiry of a Keycloak access token (needs the `auth` extra).
+`authorize` is default deny: the role must grant the permission, the tenant claim must match the resource's tenant, and
 for resource-level checks OpenFGA must also say yes. Any OpenFGA error, timeout or non-boolean answer denies.
 """
 
@@ -24,7 +24,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
 }
 
 
-# Characters OpenFGA treats as syntax (`#` userset, `:` type separator, `*` wildcard) or whitespace must never reach a 
+# Characters OpenFGA treats as syntax (`#` userset, `:` type separator, `*` wildcard) or whitespace must never reach a
 # tuple key through a token claim or a caller-supplied resource id.
 _FGA_ID = re.compile(r"[A-Za-z0-9_.@-]{1,128}")
 _FGA_OBJECT = re.compile(r"[a-z_]{1,64}:[A-Za-z0-9_.@-]{1,128}")
@@ -41,7 +41,7 @@ def verify_token(token: str, key, issuer: str, audience: str) -> Principal:
     """Raise on any failure. `key` is a PEM public key or a jwt.PyJWK from the realm's JWKS."""
     import jwt  # PyJWT
 
-    # PyJWT skips the issuer check when issuer is None and fails on audience=None only by accident: an unset config value 
+    # PyJWT skips the issuer check when issuer is None and fails on audience=None only by accident: an unset config value
     # must never weaken verification.
     if not issuer or not audience:
         raise ValueError("issuer and audience must be configured")
@@ -137,7 +137,7 @@ def authorize(
 ) -> bool:
     """`resource`+`relation` (e.g. project:p1, can_edit) additionally require an OpenFGA grant.
 
-    With `audit` every decision, allow or deny, is recorded as a data-access event (ids and the permission name only). If 
+    With `audit` every decision, allow or deny, is recorded as a data-access event (ids and the permission name only). If
     the record cannot be written the answer is False: no audit record, no access."""
     ok, why = _decide(p, permission, resource_tenant, resource, relation, fga)
     if audit is not None:

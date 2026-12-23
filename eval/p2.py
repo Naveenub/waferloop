@@ -10,12 +10,12 @@ Gates (blueprint section 2, P2 exit):
                           mutation means; reported, not gated)
   formal_beats_baseline  agent decides more cases than one default run, with zero wrong verdicts
   false_proofs           a "proved" verdict on a case expected to fail (hard zero)
-  no_tool_errors         no stage ended as tool_error (a missing sby/Verilator is an infrastructure failure, not a verdict: 
+  no_tool_errors         no stage ended as tool_error (a missing sby/Verilator is an infrastructure failure, not a verdict:
                          it must not read as "formal undecided")
 A real run first checks (preflight) that the image carries sby, the solvers, g++, make and Verilator, that the signoff blocks
-were fetched (`make flow-<block>`), and that the suite can start enough dirty cases; it exits 2 without running anything 
+were fetched (`make flow-<block>`), and that the suite can start enough dirty cases; it exits 2 without running anything
 otherwise.
-The baselines are measured in the same run (the seed testbench; one default-settings sby run), so the comparison needs no 
+The baselines are measured in the same run (the seed testbench; one default-settings sby run), so the comparison needs no
 stored numbers. Verdicts and counts always come from the tools.
 """
 
@@ -156,7 +156,9 @@ def preflight(suite: dict[str, Any], backend: Any, arms: tuple[str, ...] = ARMS)
             problems.append(f"{block}: sources missing ({missing[0]}); run `make flow-{block}`")
     job = Path(tempfile.mkdtemp(prefix="wl-p2-pre-"))
     tools = IMAGE_TOOLS if arms != ("signoff",) else SIGNOFF_TOOLS
-    probe = "for t in " + " ".join(tools) + '; do command -v "$t" >/dev/null || echo "MISSING:$t"; done'
+    probe = (
+        "for t in " + " ".join(tools) + '; do command -v "$t" >/dev/null || echo "MISSING:$t"; done'
+    )
     out = backend.runner.run(["bash", "-c", probe], job, 120, "tools.log")
     log = (job / "tools.log").read_text(errors="replace") if (job / "tools.log").is_file() else ""
     if out.exit_code in (125, 126, 127):
@@ -330,7 +332,9 @@ def main(argv: list[str] | None = None) -> int:
             for pr in problems:
                 print(f"  - {pr}", file=sys.stderr)
             return 2
-        if a.llm and arms == ARMS:  # coverage and formal can only improve on the baseline with a model behind them
+        if (
+            a.llm and arms == ARMS
+        ):  # coverage and formal can only improve on the baseline with a model behind them
             from rtl_fix.gateway import gateway_complete
             from wl_verify.llm import LLMLemmaWriter, LLMProposer, LLMTestbenchWriter
 
@@ -355,7 +359,7 @@ def main(argv: list[str] | None = None) -> int:
         "llm": a.llm,
         "thresholds": suite["thresholds"],
         "suite_sha256": hashlib.sha256(a.suite.read_bytes()).hexdigest(),
-    }    
+    }
     report |= aggregate(sign, cov, formal, suite["thresholds"])
     if a.only:  # gates of arms that did not run are not failures; only the arm's own gates count
         report["passed"] = all(report["gates"][k] for k in ARM_GATES[a.only])

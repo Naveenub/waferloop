@@ -1,12 +1,12 @@
 """audit_event: the Postgres copy of the hash-chained audit log
 
-`data/audit_ship.py` copies records from the writers' JSONL file into this table. It is append-only by trigger (no UPDATE, 
-DELETE or TRUNCATE) and the chain is re-checked on every insert: `seq` must be the previous `seq` + 1 and `prev` the 
-previous `hash`, so a gap, a fork or a replayed record is refused by the database itself. `raw` keeps the exact JSONL line, 
+`data/audit_ship.py` copies records from the writers' JSONL file into this table. It is append-only by trigger (no UPDATE,
+DELETE or TRUNCATE) and the chain is re-checked on every insert: `seq` must be the previous `seq` + 1 and `prev` the
+previous `hash`, so a gap, a fork or a replayed record is refused by the database itself. `raw` keeps the exact JSONL line,
 so the chain can be re-verified from the table with `audit_log.verify_lines`.
 
-The only role with access is `wl_audit` (INSERT and SELECT, NOLOGIN here; infra/k3s/migrate.sh enables login and sets the 
-password out of band). Nobody else is granted anything, `wl_app` included. This is not tamper-proof against the table owner 
+The only role with access is `wl_audit` (INSERT and SELECT, NOLOGIN here; infra/k3s/migrate.sh enables login and sets the
+password out of band). Nobody else is granted anything, `wl_app` included. This is not tamper-proof against the table owner
 (who can drop a trigger): the object-lock bucket and its anchors are the copy that is. Tenant rows are not RLS-protected yet;
 reading the log per tenant is an API concern (P7), not something this role does.
 
