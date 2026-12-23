@@ -1,5 +1,5 @@
 """MCP server entrypoint for the fab plane (requires the `mcp` extra).
- 
+
 Default deny: the server starts only with a pinned caller identity (`WL_MCP_AGENT`) and authorizes
 each call against `mcp_fab.policy` and, when `WL_OPA_URL` is set, OPA (`mcp/fab/policy/fab.rego`).
 A request naming any other agent is refused.
@@ -14,7 +14,7 @@ def main() -> None:
     from mcp.server.fastmcp import FastMCP  # type: ignore[import-not-found]
 
     agent = pinned_agent()  # raises before the server opens if identity is missing or unknown
-    authorize = build_authorizer(agent)  # pinned identity, plus OPA when WL_OPA_URL is set   
+    authorize = build_authorizer(agent)  # pinned identity, plus OPA when WL_OPA_URL is set
     app = FastMCP("waferloop-fab")
     svc = FabServices()  # tables/models are loaded by the deployment, never by agents
 

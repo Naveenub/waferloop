@@ -1,6 +1,5 @@
 import pytest
 from fab_analytics import copilots
-
 from mcp_knowledge import server
 from mcp_knowledge.policy import POLICY, pinned_agent, pinned_authorizer
 from mcp_knowledge.tools import TOOL_SCHEMAS, KnowledgeServices, dispatch

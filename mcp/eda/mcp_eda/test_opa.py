@@ -4,9 +4,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from agents.policy import ALLOWED_TOOLS, Policy
 from audit_log import verify
 
+from agents.policy import ALLOWED_TOOLS, Policy
 from mcp_eda.opa import export_data, opa_authorizer, remote_from_env
 from mcp_eda.server import make_authorizer
 

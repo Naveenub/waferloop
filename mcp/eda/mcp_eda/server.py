@@ -1,9 +1,9 @@
 """MCP server entrypoint (requires the `mcp` extra). Wires dispatch to FlowBackend.
 
-Default deny: the server starts only with a pinned caller identity (`WL_MCP_AGENT`) and authorizes each call against 
-`agents.policy` (tool allow-list plus per-run call caps) and, when `WL_OPA_URL` is set, OPA (`mcp_eda.opa`; 
-`WL_OPA_REQUIRED=1` refuses to start without it). The `agent` field in a request body is never trusted: a request naming any 
-other agent is refused. Host paths in a request must lie under `WL_MCP_PATH_ROOTS` (os.pathsep separated); unset means the 
+Default deny: the server starts only with a pinned caller identity (`WL_MCP_AGENT`) and authorizes each call against
+`agents.policy` (tool allow-list plus per-run call caps) and, when `WL_OPA_URL` is set, OPA (`mcp_eda.opa`;
+`WL_OPA_REQUIRED=1` refuses to start without it). The `agent` field in a request body is never trusted: a request naming any
+other agent is refused. Host paths in a request must lie under `WL_MCP_PATH_ROOTS` (os.pathsep separated); unset means the
 server does not start.
 """
 

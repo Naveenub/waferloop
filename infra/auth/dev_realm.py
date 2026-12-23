@@ -1,7 +1,7 @@
 """DEV ONLY: patch the committed Keycloak realm so it works over in-cluster HTTP and has a test user.
 
-Run by the `dev-realm` init container of infra/k3s/identity.yaml: dev_realm.py SRC DST. The committed realm stays strict 
-(sslRequired=all, no password grant, no users). The user id equals the username so the token `sub` matches the OpenFGA 
+Run by the `dev-realm` init container of infra/k3s/identity.yaml: dev_realm.py SRC DST. The committed realm stays strict
+(sslRequired=all, no password grant, no users). The user id equals the username so the token `sub` matches the OpenFGA
 dev tuples (`user:dev-engineer`, tenant `acme`).
 """
 
@@ -31,7 +31,7 @@ def patch(realm: dict) -> dict:
     web["attributes"] = {
         k: v.replace("https://REPLACE-ME", "http://localhost:8000")
         for k, v in web["attributes"].items()
-    }    
+    }
     realm["users"] = [
         {
             "id": "dev-engineer",

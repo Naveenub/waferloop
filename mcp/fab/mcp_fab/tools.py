@@ -59,7 +59,9 @@ def _check_args(tool: str, args: dict) -> None:
         if kind == "str" and (not isinstance(v, str) or len(v) > MAX_STR):
             raise bad(f"{name} must be a string of at most {MAX_STR} characters")
         if kind == "list[str]" and not (
-            isinstance(v, list) and len(v) <= 64 and all(isinstance(x, str) and len(x) <= 128 for x in v)
+            isinstance(v, list)
+            and len(v) <= 64
+            and all(isinstance(x, str) and len(x) <= 128 for x in v)
         ):
             raise bad(f"{name} must be a short list of short strings")
         if kind == "list[float]" and not (

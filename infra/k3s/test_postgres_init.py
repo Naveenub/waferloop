@@ -8,12 +8,18 @@ from pathlib import Path
 
 import yaml
 
-DATABASES = {"temporal", "temporal_visibility", "langfuse"}  # temporal.yaml, langfuse.yaml, smoke.sh
+DATABASES = {
+    "temporal",
+    "temporal_visibility",
+    "langfuse",
+}  # temporal.yaml, langfuse.yaml, smoke.sh
 
 
 def _script() -> str:
     docs = yaml.safe_load_all((Path(__file__).parent / "postgres.yaml").read_text())
-    cm = next(d for d in docs if d and d["kind"] == "ConfigMap" and d["metadata"]["name"] == "pg-init")
+    cm = next(
+        d for d in docs if d and d["kind"] == "ConfigMap" and d["metadata"]["name"] == "pg-init"
+    )
     return cm["data"]["01-databases.sh"]
 
 

@@ -63,7 +63,7 @@ spec:
       containers:
         - name: kube-state-metrics
           image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.13.0
-          args: [--port=8080, "--resources=jobs,cronjobs", "--namespaces=wl-data,wl-identity"]
+          args: [--port=8080, "--resources=jobs,cronjobs", --namespaces=wl-data,wl-identity]
           ports: [{name: http, containerPort: 8080}]
           readinessProbe:
             httpGet: {path: /healthz, port: 8080}

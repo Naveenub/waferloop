@@ -10,7 +10,6 @@ import os
 from pathlib import Path
 
 from fab_analytics.copilots import SopIndex, chunk_markdown
-
 from mcp_knowledge.policy import pinned_agent, pinned_authorizer
 from mcp_knowledge.tools import TOOL_SCHEMAS, KnowledgeServices, dispatch  # noqa: F401
 

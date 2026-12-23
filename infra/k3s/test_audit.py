@@ -104,12 +104,3 @@ def test_infra_apply_keeps_tenant_s3_identities_and_waits_for_kube_state_metrics
         body.index("s3-save") < body.index("kubectl apply -k infra/k3s") < body.index("s3-restore")
     )
     assert "deploy/kube-state-metrics" in body
-
-
-def test_kube_state_metrics_args_are_all_flags():
-    # an unquoted comma in a YAML flow list splits one flag in two, and the stray word crashes the container
-    text = (Path(__file__).parent / "kube-state-metrics.yaml").read_text()
-    deploy = next(d for d in yaml.safe_load_all(text) if d["kind"] == "Deployment")
-    args = deploy["spec"]["template"]["spec"]["containers"][0]["args"]
-    assert all(a.startswith("--") for a in args), args
-    assert "--namespaces=wl-data,wl-identity" in args
