@@ -205,13 +205,14 @@ other backends later.
 
 ```python
 class StageResult(BaseModel):
-    status: str                 # ok | fail | error
+    status: str  # ok | fail | error
     exit_code: int
-    artifacts: dict[str, str]   # kind -> s3 uri
+    artifacts: dict[str, str]  # kind -> s3 uri
     metrics: dict[str, float]
     violations: list[dict]
     log_uri: str
     tool_version: str
+
 
 class FlowBackend(Protocol):
     def lint(self, rtl: list[str], top: str, cfg: dict) -> StageResult: ...
