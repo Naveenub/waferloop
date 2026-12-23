@@ -1,11 +1,11 @@
 """End-to-end flow driver: RTL -> synthesize -> place_route, through any FlowBackend.
 
-By hand:  python -m adapters.open.flow --rtl a.v b.v --top top --clock-port clk --clock-period 10 Stops at the first 
-stage that is not "ok"; the failing StageResult is returned so a caller (an agent loop or a human) sees the structured 
+By hand:  python -m adapters.open.flow --rtl a.v b.v --top top --clock-port clk --clock-period 10 Stops at the first
+stage that is not "ok"; the failing StageResult is returned so a caller (an agent loop or a human) sees the structured
 violations. Writes a manifest next to the results.
 
-Reproducibility: the manifest pins the tool image (tag, image ID, the tool versions it reports) and the record carries 
-the output digests (netlist, GDS with its date fields masked, metrics). `--repeat N` runs the flow N times and exits 1 
+Reproducibility: the manifest pins the tool image (tag, image ID, the tool versions it reports) and the record carries
+the output digests (netlist, GDS with its date fields masked, metrics). `--repeat N` runs the flow N times and exits 1
 unless every run's manifest and outputs match.
 """
 
@@ -109,7 +109,7 @@ def describe_diff(runs: list[dict[str, Any]], keys: list[str]) -> list[str]:
 def image_info(backend: Any) -> dict[str, Any]:
     """What actually ran: the image tag and ID plus the tool versions the image reports.
 
-    The versions are read inside the same sandbox every stage uses, so they describe the tools the flow will execute, 
+    The versions are read inside the same sandbox every stage uses, so they describe the tools the flow will execute,
     not whatever the host has. Raises RuntimeError when they cannot be read.
     """
     job = backend._job("probe")
