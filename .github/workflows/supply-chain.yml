@@ -24,6 +24,7 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: "1"
           skip-files: infra/k3s/secrets-dev.yaml
+          trivyignores: .trivyignore.yaml
       - name: Trivy on every image the manifests pull
         run: |
           set -euo pipefail

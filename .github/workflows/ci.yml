@@ -71,6 +71,14 @@ jobs:
         run: |
           kubectl get pods -A -o wide
           kubectl get events -A --sort-by=.lastTimestamp | tail -n 80
+          # why a pod is not Ready: describe and logs (current and previous) for each one
+          kubectl get pods -A --no-headers | awk '$4 != "Completed" { split($3, r, "/"); if (r[1] != r[2]) print $1, $2 }' |
+          while read -r ns pod; do
+            echo "=== $ns/$pod"
+            kubectl -n "$ns" describe pod "$pod" || true
+            kubectl -n "$ns" logs "$pod" --all-containers --tail=60 || true
+            kubectl -n "$ns" logs "$pod" --all-containers --previous --tail=60 || true
+          done
       - run: make cluster-down
         if: always()
   sandbox-gvisor:
