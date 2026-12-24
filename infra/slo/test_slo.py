@@ -179,7 +179,8 @@ def test_audit_alerts_cover_every_audit_cronjob_and_their_inputs_are_deployed():
     ksm = [d for d in yaml.safe_load_all((K3S / "kube-state-metrics.yaml").read_text()) if d]
     dep = next(d for d in ksm if d["kind"] == "Deployment")
     args = dep["spec"]["template"]["spec"]["containers"][0]["args"]
-    assert "--resources=jobs,cronjobs" in args and "--namespaces=wl-data" in args
+    # exact list: an unquoted comma in the YAML flow sequence splits off a stray argument and the container exits
+    assert args == ["--port=8080", "--resources=jobs,cronjobs", "--namespaces=wl-data,wl-identity"]
     assert not any(d["kind"] in ("ClusterRole", "ClusterRoleBinding") for d in ksm)
     scrape = yaml.safe_load(_obs()[("ConfigMap", "prometheus-config")]["data"]["prometheus.yml"])
     jobs = {j["job_name"] for j in scrape["scrape_configs"]}
