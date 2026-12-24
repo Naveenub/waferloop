@@ -11,7 +11,14 @@ MD = f"intro\n{pb.BEGIN}\nNot recorded yet.\n{pb.END}\noutro\n"
 
 def report(tmp_path, name, clean_by_pdk, n=2, partial=False, llm=False):
     results = [
-        {"name": f"b{i}", "stop_reason": "tune_exhausted", "pdk": p, "flow_ok": i < c, "drc_clean": i < c, "lvs_clean": i < c}
+        {
+            "name": f"b{i}",
+            "stop_reason": "tune_exhausted",
+            "pdk": p,
+            "flow_ok": i < c,
+            "drc_clean": i < c,
+            "lvs_clean": i < c,
+        }
         for p, c in clean_by_pdk.items()
         for i in range(n)
     ]
