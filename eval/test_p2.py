@@ -102,8 +102,9 @@ def test_dry_run_exercises_every_loop(tmp_path, capsys):
 
 
 def test_tool_error_is_a_failed_gate_not_an_undecided_verdict():
-    bad = formal(("proved", "tool_error", "tool_error"), ("counterexample", "inconclusive", "counterexample"))
-    r = aggregate(sign((10, 9), (10, 9)), cov((50, 80)), bad, THR)
+    bad = formal(
+        ("proved", "tool_error", "tool_error"), ("counterexample", "inconclusive", "counterexample")
+    )    r = aggregate(sign((10, 9), (10, 9)), cov((50, 80)), bad, THR)
     assert r["metrics"]["tool_errors"] == 2 and not r["gates"]["no_tool_errors"] and not r["passed"]
     assert aggregate(sign((10, 9), (10, 9)), cov((50, 80)), GOOD_F, THR)["gates"]["no_tool_errors"]
 
@@ -131,7 +132,11 @@ def test_preflight_reports_missing_sby_sources_and_unstartable_image(tmp_path, m
     monkeypatch.setattr(p2, "BLOCK_SRC", str(tmp_path / "{block}/src"))  # nothing fetched yet
     probs = preflight(suite, _Backend("MISSING:sby\nMISSING:verilator\n"))
     text = "\n".join(probs)
-    assert "make flow-uart_tx" in text and "image lacks sby" in text and "image lacks verilator" in text
+    assert (
+        "make flow-uart_tx" in text
+        and "image lacks sby" in text
+        and "image lacks verilator" in text
+    )
     assert any("cannot be started" in x for x in preflight(suite, _Backend("", 127)))
 
 
@@ -187,10 +192,10 @@ def test_mutation_means_need_both_scores_and_bounded_is_counted_not_decided():
     assert m["mutation_seed_mean"] == 0.25 and m["mutation_agent_mean"] == 0.75
     assert m["formal_agent_bounded"] == 1 and m["formal_agent_decided"] == 1
     assert m["formal_wrong_verdicts"] == 0 and m["false_proofs"] == 0
-    assert aggregate(sign((10, 9), (10, 9)), cov((50, 80)), f, THR)["metrics"][
-        "mutation_agent_mean"
-    ] is None
-
+    assert (
+        aggregate(sign((10, 9), (10, 9)), cov((50, 80)), f, THR)["metrics"]["mutation_agent_mean"]
+        is None
+    )
 
 def test_only_signoff_runs_just_the_fixer_arm(tmp_path):
     out = tmp_path / "r.json"
@@ -198,7 +203,9 @@ def test_only_signoff_runs_just_the_fixer_arm(tmp_path):
     r = json.loads(out.read_text())
     assert r["arms"] == ["signoff"] and r["cases"]["coverage"] == [] and r["cases"]["formal"] == []
     assert r["passed"] is True and r["metrics"]["fixer_closure_rate"] >= 0.5
-    assert all("confirmed" in c for c in r["cases"]["signoff"])  # partial closures count unconfirmed
+    assert all(
+        "confirmed" in c for c in r["cases"]["signoff"]
+    )  # partial closures count unconfirmed
 
 
 def test_signoff_only_preflight_does_not_demand_sby_or_verilator(tmp_path, monkeypatch):
