@@ -1,0 +1,25 @@
+# Scoped Trivy exceptions (supply-chain.yml). Each is per file, so a new manifest is still gated.
+misconfigurations:
+  - id: KSV-0014
+    statement: "Upstream images write to their root filesystem. Open hardening item: set readOnlyRootFilesystem per workload after testing it on a cluster."
+    paths:
+      - infra/dr/s3-replication.yaml
+      - infra/k3s/identity.yaml
+      - infra/k3s/langfuse.yaml
+      - infra/k3s/litellm.yaml
+      - infra/k3s/observability.yaml
+      - infra/k3s/openbao.yaml
+      - infra/k3s/postgres.yaml
+      - infra/k3s/qdrant.yaml
+      - infra/k3s/seaweedfs.yaml
+      - infra/k3s/temporal.yaml
+      - models/serving/vllm.yaml
+  - id: KSV-0108
+    statement: "False positive: ExternalName aliases to Services inside the cluster."
+    paths:
+      - infra/k3s/pg-aliases.yaml
+  - id: KSV-0109
+    statement: "False positive: placeholders that the container command substitutes at start."
+    paths:
+      - infra/k3s/observability.yaml
+      - infra/openbao/openbao.yaml
