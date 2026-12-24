@@ -42,9 +42,11 @@ spec:
     metadata:
       labels: {app: prometheus}
     spec:
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
       enableServiceLinks: false
       containers:
-        - name: prometheus
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: prometheus
           image: prom/prometheus:v2.55.0
           args: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=3d]
           ports: [{name: http, containerPort: 9090}]
@@ -102,9 +104,11 @@ spec:
     metadata:
       labels: {app: alertmanager}
     spec:
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
       enableServiceLinks: false
       containers:
-        - name: alertmanager
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: alertmanager
           image: prom/alertmanager:v0.27.0
           args: [--config.file=/etc/alertmanager/alertmanager.yml, --storage.path=/alertmanager]
           ports: [{name: http, containerPort: 9093}]
@@ -143,7 +147,7 @@ data:
         url: postgres:5432
         user: waferloop
         jsonData: {database: waferloop, sslmode: disable, postgresVersion: 1600}
-        secureJsonData: {password: waferloop-dev}
+        secureJsonData: {password: $PG_PASSWORD}  # from pg-credentials, set on the grafana container
 ---
 apiVersion: v1
 kind: Service
@@ -163,12 +167,17 @@ spec:
     metadata:
       labels: {app: grafana}
     spec:
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
       enableServiceLinks: false
       containers:
-        - name: grafana
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: grafana
           image: grafana/grafana:11.3.0
           envFrom:
             - secretRef: {name: grafana-admin}
+          env:
+            - name: PG_PASSWORD
+              valueFrom: {secretKeyRef: {name: pg-credentials, key: POSTGRES_PASSWORD}}
           ports: [{name: http, containerPort: 3000}]
           readinessProbe:
             httpGet: {path: /api/health, port: 3000}

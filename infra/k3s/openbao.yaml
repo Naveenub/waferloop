@@ -19,9 +19,11 @@ spec:
     metadata:
       labels: {app: openbao}
     spec:
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
       enableServiceLinks: false
       containers:
-        - name: openbao
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: openbao
           image: openbao/openbao:2.1.0
           args: [server, -dev]
           env:

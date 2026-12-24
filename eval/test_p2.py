@@ -104,7 +104,8 @@ def test_dry_run_exercises_every_loop(tmp_path, capsys):
 def test_tool_error_is_a_failed_gate_not_an_undecided_verdict():
     bad = formal(
         ("proved", "tool_error", "tool_error"), ("counterexample", "inconclusive", "counterexample")
-    )    r = aggregate(sign((10, 9), (10, 9)), cov((50, 80)), bad, THR)
+    )
+    r = aggregate(sign((10, 9), (10, 9)), cov((50, 80)), bad, THR)
     assert r["metrics"]["tool_errors"] == 2 and not r["gates"]["no_tool_errors"] and not r["passed"]
     assert aggregate(sign((10, 9), (10, 9)), cov((50, 80)), GOOD_F, THR)["gates"]["no_tool_errors"]
 
@@ -196,6 +197,7 @@ def test_mutation_means_need_both_scores_and_bounded_is_counted_not_decided():
         aggregate(sign((10, 9), (10, 9)), cov((50, 80)), f, THR)["metrics"]["mutation_agent_mean"]
         is None
     )
+
 
 def test_only_signoff_runs_just_the_fixer_arm(tmp_path):
     out = tmp_path / "r.json"

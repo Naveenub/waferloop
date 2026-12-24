@@ -30,9 +30,11 @@ spec:
     metadata:
       labels: {app: postgres}
     spec:
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
       enableServiceLinks: false
       containers:
-        - name: postgres
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: postgres
           image: postgres:16.4
           env:
             - {name: POSTGRES_DB, value: waferloop}

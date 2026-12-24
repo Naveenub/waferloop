@@ -60,6 +60,7 @@ def test_two_nets_on_one_riser_column_are_caught():
     pins = [gl.Rect("pin", "a", 5, 1, 5, 1), gl.Rect("pin", "b", 5, 2, 5, 2)]
     assert gl.conflicts(gl.route(pins), [])
 
+
 def test_mos_pins_come_from_geometry():
     pins, paint = gl.cell_pins("mos", gl.parse_mag(fake_mag("mos")), 0.1)
     by_term = {t: (x, y) for t, x, y in pins if t != 2 and t != 0}

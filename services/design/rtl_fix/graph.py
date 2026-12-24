@@ -37,6 +37,7 @@ Outcome = Literal[
     "low_coverage", "weak_mutation",
 ]  # fmt: skip
 
+
 class Fixer(Protocol):
     def fix(self, sources: dict[str, str], top: str, violations: list[dict]) -> dict[str, str]:
         """Return full replacement text for each file to change (keys must be existing files)."""

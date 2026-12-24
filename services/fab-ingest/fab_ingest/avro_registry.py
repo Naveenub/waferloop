@@ -1,10 +1,10 @@
 """Avro + Apicurio for every Kafka topic (data/kafka_topics.yaml; replaces JSON-over-Kafka from P3).
 
-Schemas are generated from the pydantic models in `events.py`, so they cannot drift from the validated records. UUIDs and 
-timestamps stay ISO strings, exactly what `_emit` publishes today. Apicurio is used through its Confluent-compatible API 
-(`/apis/ccompat/v7`); messages use the Confluent wire format (magic byte 0, 4-byte schema id, Avro binary). Subjects are 
-`<topic>-value` and set to BACKWARD compatibility. All six topics have a model, including `agent.events` and `flow.events`; 
-`AvroKafkaSink` is the only Kafka sink (the JSON `KafkaSink` is gone). Optional fields (`X | None`) become `["null", X]` 
+Schemas are generated from the pydantic models in `events.py`, so they cannot drift from the validated records. UUIDs and
+timestamps stay ISO strings, exactly what `_emit` publishes today. Apicurio is used through its Confluent-compatible API
+(`/apis/ccompat/v7`); messages use the Confluent wire format (magic byte 0, 4-byte schema id, Avro binary). Subjects are
+`<topic>-value` and set to BACKWARD compatibility. All six topics have a model, including `agent.events` and `flow.events`;
+`AvroKafkaSink` is the only Kafka sink (the JSON `KafkaSink` is gone). Optional fields (`X | None`) become `["null", X]`
 unions with a null default. Needs the `avro` extra (fastavro) for encoding.
 """
 
@@ -45,7 +45,7 @@ def _avro_type(prop: dict):
         if len(rest) != 1 or len(rest) == len(prop["anyOf"]):
             raise ValueError(f"unsupported schema node {prop}")
         return ["null", _avro_type(rest[0])]
-    if "type" not in prop:        
+    if "type" not in prop:
         raise ValueError(f"unsupported schema node {prop}")
     t = prop["type"]
     if t == "object":  # dict[str, str | int | float]
@@ -148,7 +148,7 @@ class AvroKafkaSink:
 
     def _delivered(self, err, msg) -> None:
         if err is not None:
-            self._errors.append(f"{msg.topic()}: {err}")        
+            self._errors.append(f"{msg.topic()}: {err}")
 
     def publish(self, topic: str, record: dict) -> None:
         if topic not in MODELS:

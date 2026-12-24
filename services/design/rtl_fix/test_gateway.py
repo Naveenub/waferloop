@@ -24,7 +24,7 @@ class _H(BaseHTTPRequestHandler):
         ).encode()
         self.send_response(200)
         if _H.cost is not None:
-            self.send_header("x-litellm-response-cost", _H.cost)        
+            self.send_header("x-litellm-response-cost", _H.cost)
         self.send_header("Content-Length", str(len(out)))
         self.end_headers()
         self.wfile.write(out)

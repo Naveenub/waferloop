@@ -1,6 +1,6 @@
 """Real SECS/GEM over HSMS (TCP) using `secsgem` (extra: `secs`; LGPL-2.1, imported as a library).
 
-Licence: secsgem is only ever *imported* here, never vendored, copied or patched; see docs/legal/secsgem-lgpl.md and 
+Licence: secsgem is only ever *imported* here, never vendored, copied or patched; see docs/legal/secsgem-lgpl.md and
 `make licence-check`. Do not add `import secsgem` anywhere else.
 
 Wire layout comes from a per-tool `DataDictionary` (fab_ingest.dictionary), not from constants.
@@ -8,26 +8,26 @@ The default dictionary is the demo convention:
   S6F11 CEID 1001 ProcessStart  RPT 1001: [clock, lot_id, wafer_id, step, recipe_id, chamber]
   S6F11 CEID 1002 ProcessEnd    RPT 1002: [clock, wafer_id, chamber]
   S6F1  trace data   TRID -> param, STIME = sample time, SV = [chamber, value]
-`clock` is an ISO-8601 timestamp with offset, carried in the report because S6F11 has no time of its own. GEM's 12/16-digit 
-clock formats are read too (see `DataDictionary.parse_time`). With `request_online=True` the host sends S1F17 before report 
+`clock` is an ISO-8601 timestamp with offset, carried in the report because S6F11 has no time of its own. GEM's 12/16-digit
+clock formats are read too (see `DataDictionary.parse_time`). With `request_online=True` the host sends S1F17 before report
 setup. Events with no timestamp or an unknown CEID/RPTID/TRID are rejected (dead-lettered), not guessed.
 
 Report setup: with `setup_reports=True` the host configures each tool itself (S2F33 define report, S2F35 link event report,
-S2F37 enable event) from the dictionary and requires a zero ACK for each, so the tool, not a convention, decides what it 
-sends. Report decoding is by RPTID, in dictionary order. DATAID/VID/CEID/RPTID are sent as secsgem's smallest unsigned 
-integer type; for a tool that demands fixed-width IDs pass `u4_ids=True` (all four go out as U4). Checked on the wire 
+S2F37 enable event) from the dictionary and requires a zero ACK for each, so the tool, not a convention, decides what it
+sends. Report decoding is by RPTID, in dictionary order. DATAID/VID/CEID/RPTID are sent as secsgem's smallest unsigned
+integer type; for a tool that demands fixed-width IDs pass `u4_ids=True` (all four go out as U4). Checked on the wire
 format and against `hsms_peer.ToolPeer` (an independent E37/E5 implementation), not yet against a real tool.
 
-Reconnect: when a tool drops (power cycle, network), secsgem 0.3.0 reconnects at the HSMS layer but its GEM state machine 
-then raises and the host never redoes S1F17/S2F33/S2F35/S2F37, so a tool that forgot the host's reports stays silent 
-forever. The collector therefore replaces the dropped session with a fresh one and repeats online request and report setup 
+Reconnect: when a tool drops (power cycle, network), secsgem 0.3.0 reconnects at the HSMS layer but its GEM state machine
+then raises and the host never redoes S1F17/S2F33/S2F35/S2F37, so a tool that forgot the host's reports stays silent
+forever. The collector therefore replaces the dropped session with a fresh one and repeats online request and report setup
 (`reconnect=True`, backoff `reconnect_delay` .. `reconnect_max_delay`); `reconnects` counts them, `last_error` says why
 a try failed.
 
-Transport: plain HSMS is accepted only on loopback. For anything else pass a `TlsConfig` (mutual TLS, see fab_ingest.tls) 
+Transport: plain HSMS is accepted only on loopback. For anything else pass a `TlsConfig` (mutual TLS, see fab_ingest.tls)
 or explicitly set `allow_insecure=True`.
 
-`HsmsEquipment` is a simulator that speaks these messages over a real socket; `HsmsCollector` is the host side (active 
+`HsmsEquipment` is a simulator that speaks these messages over a real socket; `HsmsCollector` is the host side (active
 connect, one session per tool) feeding `Ingestor`.
 """
 
@@ -56,15 +56,16 @@ def _settings(host: str, port: int, active: bool, device) -> secsgem.hsms.HsmsSe
     mode = secsgem.hsms.HsmsConnectMode.ACTIVE if active else secsgem.hsms.HsmsConnectMode.PASSIVE
     return secsgem.hsms.HsmsSettings(address=host, port=port, connect_mode=mode, device_type=device)
 
+
 def _free_loopback_port() -> int:
-  with socket.socket() as s:
-    s.bind((LOOPBACK, 0))
-    return s.getsockname()[1]
+    with socket.socket() as s:
+        s.bind((LOOPBACK, 0))
+        return s.getsockname()[1]
 
 
 # ---- equipment side (simulator) -------------------------------------------------------------
 class HsmsEquipment:
-    """Simulated tool. With `strict_reports=True` it behaves like a real tool: an event is sent only if the host defined 
+    """Simulated tool. With `strict_reports=True` it behaves like a real tool: an event is sent only if the host defined
     its report (S2F33), linked it (S2F35) and enabled it (S2F37)."""
 
     def __init__(
@@ -86,8 +87,8 @@ class HsmsEquipment:
         self._ingress: TlsIngress | None = None
         inner_host, inner_port = host, port
         if tls is not None:  # secsgem listens on loopback; the TLS front door takes host:port
-          inner_host, inner_port = LOOPBACK, _free_loopback_port()
-          self._ingress = TlsIngress((host, port), inner_port, tls)
+            inner_host, inner_port = LOOPBACK, _free_loopback_port()
+            self._ingress = TlsIngress((host, port), inner_port, tls)
         self._h = secsgem.gem.GemHandler(
             _settings(inner_host, inner_port, False, secsgem.common.DeviceType.EQUIPMENT)
         )
@@ -103,9 +104,9 @@ class HsmsEquipment:
         return self._h.waitfor_communicating(timeout)
 
     def stop(self, timeout: float = 5.0) -> None:
-        """Stop the simulated tool BEFORE its host. secsgem 0.3.0's passive-side disable() hangs forever if the peer 
-        already disconnected *or never connected* (its listener thread dies without clearing a flag), so it runs in a 
-        daemon thread and is abandoned after `timeout`. Real tools are passive on their own side, so production code never 
+        """Stop the simulated tool BEFORE its host. secsgem 0.3.0's passive-side disable() hangs forever if the peer
+        already disconnected *or never connected* (its listener thread dies without clearing a flag), so it runs in a
+        daemon thread and is abandoned after `timeout`. Real tools are passive on their own side, so production code never
         calls this."""
         t = threading.Thread(target=self._h.disable, daemon=True)
         t.start()
@@ -183,7 +184,7 @@ class HsmsEquipment:
             {"RPTID": r, "V": [self._value(v, m) for v in self._reports[r]]}
             for r in self._links.get(ceid, [])
         ]
-  
+
     def send(self, m: SecsMessage) -> None:
         h, sf = self._h, self._h.stream_function
         if (m.stream, m.function) == (6, 11):
@@ -241,14 +242,14 @@ class HsmsCollector:
                 raise ValueError(
                     f"plaintext HSMS to non-loopback tool(s) {remote}: pass tls=TlsConfig(...) "
                     "or allow_insecure=True (not for production)"
-                )      
+                )
         self.ingestor = Ingestor(tenant_id, equipment_ids, sink)
         self._dicts = dictionaries or {}
         self._default = default_dictionary or DataDictionary.default()
         self._setup_reports = setup_reports
         self._u4_ids = u4_ids
         self._request_online = request_online
-        self._endpoints, self._tls = dict(endpoints), tls      
+        self._endpoints, self._tls = dict(endpoints), tls
         self._handlers: dict[str, secsgem.gem.GemHandler] = {}
         self._tunnels: dict[str, TlsEgress] = {}
         self._dial: dict[str, tuple[str, int]] = {}
@@ -261,7 +262,7 @@ class HsmsCollector:
         self.last_error: dict[str, str] = {}
         self._count = 0
         self._count_lock = threading.Lock()
-    
+
     def dictionary(self, name: str) -> DataDictionary:
         return self._dicts.get(name, self._default)
 
@@ -391,7 +392,7 @@ class HsmsCollector:
         ack = int(h.settings.streams_functions.decode(reply).get())
         if ack not in (0, 2):
             raise ConnectionError(f"{name}: S1F17 refused, ONLACK={ack}")
-  
+
     def _configure_reports(self, name: str, h) -> None:
         """S2F33 (clear, then define) -> S2F35 link -> S2F37 enable; any non-zero ACK is fatal."""
         for label, msg in self._setup_messages(name, h):

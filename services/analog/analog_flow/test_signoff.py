@@ -14,16 +14,27 @@ from analog_flow.spec import AnalogSpec
 ROOT = Path(__file__).resolve().parents[3]
 SKY = ROOT / "tools" / "analog" / "ldo_sky130.yaml"
 PDK = "8afc8346a57fe1ab7934ba5a6056ea8b43078e71"
-PINS = {"NGSPICE_APT_VERSION": "42+ds-3build1", "MAGIC_VERSION": "8.3.623", "NETGEN_VERSION": "1.5.316", 
-        "SKY130_PDK_HASH": PDK}
+PINS = {
+    "NGSPICE_APT_VERSION": "42+ds-3build1",
+    "MAGIC_VERSION": "8.3.623",
+    "NETGEN_VERSION": "1.5.316",
+    "SKY130_PDK_HASH": PDK,
+}
 GOOD = {"vout_v": 1.2, "load_reg_mv": 5, "line_reg_mv_per_v": 1, "iq_ua": 10, "peaking_db": 1,
         "pm_deg": 60}  # fmt: skip
 
 
 class FakeSandbox(DockerRunner):
-    def __init__(\
-        self, magic="8.3.623", netgen="1.5.316", drc=0, lvs_ok=True, vacuous_lvs=False, pdk=PDK,\
-        ng_path="/usr/bin/ngspice", ng="42",\
+    def __init__(
+        self,
+        magic="8.3.623",
+        netgen="1.5.316",
+        drc=0,
+        lvs_ok=True,
+        vacuous_lvs=False,
+        pdk=PDK,
+        ng_path="/usr/bin/ngspice",
+        ng="42",
     ):
         super().__init__(image="fake", uid=1000, gid=1000)
         self.magic, self.netgen, self.drc = magic, netgen, drc
@@ -49,7 +60,10 @@ class FakeSandbox(DockerRunner):
         elif a[:2] == ["ll", "magic"] and (workdir / "extract.tcl").exists():
             (workdir / "ldo_extracted.spice").write_text(".subckt ldo\n.ends\n")
         elif a[:2] == ["ll", "netgen"]:
-            wrong = "XM6 ibias ibias vss vss sky130_fd_pr__nfet_01v8 w=4 " in (workdir / "ref.spice").read_text()  # doubled XM6/first MOS width
+            wrong = (
+                "XM6 ibias ibias vss vss sky130_fd_pr__nfet_01v8 w=4 "
+                in (workdir / "ref.spice").read_text()
+            )  # doubled XM6/first MOS width
             same = (self.lvs_ok and not wrong) or self.vacuous
             (workdir / "lvs.rpt").write_text(
                 "Circuits match uniquely.\n" if same else "Circuits do not match.\n"

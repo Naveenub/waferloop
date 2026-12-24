@@ -55,7 +55,9 @@ ac dec 20 1 1e7
 .end
 """
     (tmp_path / "d.cir").write_text(deck)
-    out = subprocess.run(["ngspice", "-b", "d.cir"], cwd=tmp_path, capture_output=True, text=True).stdout
+    out = subprocess.run(
+        ["ngspice", "-b", "d.cir"], cwd=tmp_path, capture_output=True, text=True
+    ).stdout
     return float(re.search(r"^PM (\S+)", out, re.M).group(1))
 
 

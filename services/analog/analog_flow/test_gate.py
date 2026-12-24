@@ -99,7 +99,9 @@ def test_low_or_missing_phase_margin_fails_the_gate(tmp_path):
     assert not r.passed and {f["reason"] for f in r.failures} == {"out_of_spec"}
     assert {f["metric"] for f in r.failures} == {"pm_deg"}
     r = run_gate(s, FakeRunner(skip=["pm_deg"]), tmp_path / "b")
-    assert not r.passed and {(f["metric"], f["reason"]) for f in r.failures} == {("pm_deg", "missing")}
+    assert not r.passed and {(f["metric"], f["reason"]) for f in r.failures} == {
+        ("pm_deg", "missing")
+    }
 
 
 def test_one_corner_that_did_not_run_fails_the_gate(tmp_path):

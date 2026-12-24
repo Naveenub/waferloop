@@ -137,7 +137,7 @@ def synth_wafer_map(
     if hard > 0:
         wm = np.rot90(wm, int(rng.integers(0, 4)))
         wm = np.fliplr(wm) if rng.random() < 0.5 else wm
-        wm = np.ascontiguousarray(wm)    
+        wm = np.ascontiguousarray(wm)
     return wm
 
 

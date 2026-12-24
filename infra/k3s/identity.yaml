@@ -21,9 +21,11 @@ spec:
     metadata:
       labels: {app: keycloak}
     spec:
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
       enableServiceLinks: false
       initContainers:
-        - name: create-db
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: create-db
           image: postgres:16.4
           env:
             - {name: DB, value: keycloak}
@@ -41,7 +43,8 @@ spec:
               SQL
         # DEV ONLY: the committed realm has sslRequired=all, a placeholder redirect URI and no users.
         # infra/auth/dev_realm.py relaxes TLS for in-cluster HTTP and adds a test user with tenant_id.
-        - name: dev-realm
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: dev-realm
           image: python:3.12.7-slim
           command: [python, /scripts/dev_realm.py, /realm-src/keycloak-realm.json, /import/waferloop-realm.json]
           volumeMounts:
@@ -49,7 +52,8 @@ spec:
             - {name: dev-realm-script, mountPath: /scripts}
             - {name: import, mountPath: /import}
       containers:
-        - name: keycloak
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: keycloak
           image: quay.io/keycloak/keycloak:26.0.7
           args: [start-dev, --import-realm]
           envFrom:
@@ -105,9 +109,11 @@ spec:
     metadata:
       labels: {app: openfga}
     spec:
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
       enableServiceLinks: false
       initContainers:
-        - name: create-db
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: create-db
           image: postgres:16.4
           env:
             - {name: DB, value: openfga}
@@ -123,7 +129,8 @@ spec:
               psql -v ON_ERROR_STOP=1 -h postgres -d postgres <<SQL
               select 'create database $DB' where not exists (select from pg_database where datname='$DB')\gexec
               SQL
-        - name: migrate
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: migrate
           image: openfga/openfga:v1.8.4
           args: [migrate]
           env:
@@ -131,7 +138,8 @@ spec:
           envFrom:
             - secretRef: {name: openfga-secrets}
       containers:
-        - name: openfga
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: openfga
           image: openfga/openfga:v1.8.4
           args: [run]
           env:
@@ -183,11 +191,13 @@ spec:
   backoffLimit: 6
   template:
     spec:
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
       enableServiceLinks: false
       serviceAccountName: openfga-bootstrap
       restartPolicy: OnFailure
       containers:
-        - name: bootstrap
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: bootstrap
           image: python:3.12.7-slim
           command: [python, /scripts/openfga_bootstrap.py]
           env:
@@ -219,9 +229,11 @@ spec:
     metadata:
       labels: {app: opa}
     spec:
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
       enableServiceLinks: false
       containers:
-        - name: opa
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: opa
           # 1.4.2 is the version the policy tests ran on.
           image: openpolicyagent/opa:1.4.2
           args:
@@ -266,9 +278,11 @@ spec:
     metadata:
       labels: {app: apicurio}
     spec:
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
       enableServiceLinks: false
       initContainers:
-        - name: create-db
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: create-db
           image: postgres:16.4
           env:
             - {name: DB, value: apicurio}
@@ -285,7 +299,8 @@ spec:
               select 'create database $DB' where not exists (select from pg_database where datname='$DB')\gexec
               SQL
       containers:
-        - name: apicurio
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: apicurio
           # v3 serves the Confluent-compatible API at /apis/ccompat/v7 (fab_ingest/avro_registry.py).
           image: quay.io/apicurio/apicurio-registry:3.0.6
           env:

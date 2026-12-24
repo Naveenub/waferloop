@@ -2,15 +2,15 @@
 
 `python -m analog_flow.sram --name sram_16x16 --word-size 16 --num-words 16 [--signoff]`
 
-`--signoff` also runs OpenRAM's own Magic DRC and Netgen LVS scripts on the macro (not the stock sky130A deck, which reports 
-the SRAM cells' known exceptions as ~190k violations) and writes one verdict (`sram_signoff.json`). `exit_criterion_met` 
-needs all of: sandboxed `DockerRunner`; macro compiled; DRC 0 with the evidence that the macro was loaded and extracted; LVS 
+`--signoff` also runs OpenRAM's own Magic DRC and Netgen LVS scripts on the macro (not the stock sky130A deck, which reports
+the SRAM cells' known exceptions as ~190k violations) and writes one verdict (`sram_signoff.json`). `exit_criterion_met`
+needs all of: sandboxed `DockerRunner`; macro compiled; DRC 0 with the evidence that the macro was loaded and extracted; LVS
 unique match; an LVS negative control (one device removed from the reference) rejected by a completed comparison; Magic,
-Netgen, PDK revision and OpenRAM / SRAM-cell revisions equal to `images/tools.lock.env`. The DRC 0 is OpenRAM's deck with 
-the listed bitcells as blackbox cells; the verdict names them. Exit 0 met, 1 ran but not met, 2 preflight failed (nothing 
+Netgen, PDK revision and OpenRAM / SRAM-cell revisions equal to `images/tools.lock.env`. The DRC 0 is OpenRAM's deck with
+the listed bitcells as blackbox cells; the verdict names them. Exit 0 met, 1 ran but not met, 2 preflight failed (nothing
 recorded).
 
-OpenRAM comes from the pinned git checkout in the tool image (`pip install openram` is broken). It always runs through the 
+OpenRAM comes from the pinned git checkout in the tool image (`pip install openram` is broken). It always runs through the
 sandboxed DockerRunner, never on the host.
 """
 

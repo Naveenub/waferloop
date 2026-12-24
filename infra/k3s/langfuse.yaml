@@ -17,9 +17,11 @@ spec:
     metadata:
       labels: {app: langfuse}
     spec:
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
       enableServiceLinks: false
       containers:
-        - name: langfuse
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: langfuse
           image: langfuse/langfuse:2
           env:
             - name: PGUSER

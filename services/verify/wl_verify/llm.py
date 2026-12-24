@@ -12,9 +12,8 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from wl_verify import knobs
-
 from adapters.untrusted import defang, safe_name
+from wl_verify import knobs
 from wl_verify.signoff_fix import Proposal
 
 _FENCE = re.compile(r"```(?:json|verilog|systemverilog|sv|v)?[ \t]*\n(?P<body>.*?)```", re.S)
@@ -126,7 +125,8 @@ class LLMTestbenchWriter:
         note: str,
     ) -> str | None:
         hole_lines = "\n".join(
-            defang(f"{h.get('file', '-')}:{h.get('line', 0)}: {h.get('message', '')}") for h in holes[:40]
+            defang(f"{h.get('file', '-')}:{h.get('line', 0)}: {h.get('message', '')}")
+            for h in holes[:40]
         )
         prompt = TB_PROMPT.format(
             data_rule=_DATA_RULE,

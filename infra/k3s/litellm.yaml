@@ -34,9 +34,11 @@ spec:
     metadata:
       labels: {app: litellm}
     spec:
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
       enableServiceLinks: false
       containers:
-        - name: litellm
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: litellm
           image: ghcr.io/berriai/litellm:main-v1.55.3
           args: ["--config", "/etc/litellm/config.yaml", "--port", "4000"]
           envFrom:

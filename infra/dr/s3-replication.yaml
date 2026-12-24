@@ -16,10 +16,12 @@ spec:
       activeDeadlineSeconds: 540  # a run must end before the next one is due
       template:
         spec:
+          securityContext: {seccompProfile: {type: RuntimeDefault}}
           enableServiceLinks: false
           restartPolicy: Never
           containers:
-            - name: rclone
+            - securityContext: {allowPrivilegeEscalation: false}
+              name: rclone
               image: rclone/rclone:1.67.0
               env:
                 - {name: RCLONE_CONFIG_SRC_TYPE, value: s3}

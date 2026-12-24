@@ -60,7 +60,8 @@ def build_prompt(
         for v in violations[:20]
     )
     files = "\n".join(
-        f'<source name="{safe_name(n)}">\n{defang(t)}\n</source>' for n, t in _select(sources, violations).items()
+        f'<source name="{safe_name(n)}">\n{defang(t)}\n</source>'
+        for n, t in _select(sources, violations).items()
     )
     task = TASKS[stage].format(top=top)
     return PROMPT.format(task=task, top=top, diag=diag or "(none parsed)", files=files)

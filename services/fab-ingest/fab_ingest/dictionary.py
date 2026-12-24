@@ -64,7 +64,7 @@ class DataDictionary:
             if self.tz is None:
                 raise ValueError(f"time {text!r} has no offset: set [time] utc_offset")
             ts = ts.replace(tzinfo=self.tz)
-        return ts    
+        return ts
 
     def fields(self, ceid: int) -> tuple[str, ...]:
         """Field names of the event's report, in wire order."""

@@ -12,7 +12,7 @@ workflow keeps the first decision per gate (`spec`, `release`). A `spec` rejecti
 With `release` in `BlockRequest.gates` the workflow stays open after the flow finishes, serves the result through the
 `flow_state` query, and waits up to RELEASE_WAIT for the release decision; the decisions are returned under `approvals`.
 
-Idempotency: the workflow id is the run key. Submitting the same key twice attaches to the existing run instead of 
+Idempotency: the workflow id is the run key. Submitting the same key twice attaches to the existing run instead of
 starting a second  one, and the work directory is keyed by it, so a retry rewrites its own files only.
 
   python -m design_wf.workflow worker    # server: WL_TEMPORAL_ADDR, default localhost:7233
@@ -48,7 +48,9 @@ class BlockRequest:
     block: dict  # a suite block (eval/suites/*.yaml)
     pdk: str
     run_key: str  # idempotency key; also the work-dir name
-    tenant_id: str | None = None  # with WL_APP_PG_URL: log agent_step rows and checkpoint graph state
+    tenant_id: str | None = (
+        None  # with WL_APP_PG_URL: log agent_step rows and checkpoint graph state
+    )
     gates: list[str] = field(default_factory=list)  # gates the run waits for; only "release" blocks
 
 
@@ -57,7 +59,7 @@ class ApprovalSignal:
     gate: str  # spec | release
     decision: str  # approved | rejected
     by: str
-    reason: str | None = None  
+    reason: str | None = None
 
 
 def run_key(suite_sha256: str, block: str, pdk: str) -> str:
@@ -130,7 +132,9 @@ async def run_stage(req: BlockRequest, first: bool) -> dict:
 class DesignBlockWorkflow:
     def __init__(self) -> None:
         self._decisions: dict[str, ApprovalSignal] = {}
-        self._flow: dict | None = None  # the finished flow's result, while a release decision is awaited
+        self._flow: dict | None = (
+            None  # the finished flow's result, while a release decision is awaited
+        )
 
     @workflow.signal
     def approval(self, sig: ApprovalSignal) -> None:
@@ -140,13 +144,21 @@ class DesignBlockWorkflow:
 
     @workflow.query
     def flow_state(self) -> dict:
-        return {"finished": self._flow is not None, "flow_ok": (self._flow or {}).get("flow_ok"), "result": self._flow}
+        return {
+            "finished": self._flow is not None,
+            "flow_ok": (self._flow or {}).get("flow_ok"),
+            "result": self._flow,
+        }
 
     def _result(self, base: dict, cost: float) -> dict:
         out = {**base, "cost_usd": cost}
         if self._decisions:
             out["approvals"] = {
-                g: {"decision": d.decision, "by": d.by, **({"reason": d.reason} if d.reason else {})}
+                g: {
+                    "decision": d.decision,
+                    "by": d.by,
+                    **({"reason": d.reason} if d.reason else {}),
+                }
                 for g, d in self._decisions.items()
             }
         return out
@@ -157,7 +169,9 @@ class DesignBlockWorkflow:
         while True:  # one activity per graph node; each call runs the next node
             spec = self._decisions.get("spec")
             if spec is not None and spec.decision == "rejected":  # a human stopped the run
-                return self._result({"name": req.block.get("name"), "flow_ok": False, "rejected": "spec"}, cost)
+                return self._result(
+                    {"name": req.block.get("name"), "flow_ok": False, "rejected": "spec"}, cost
+                )
             out = await workflow.execute_activity(
                 run_stage,
                 args=[req, first],
@@ -178,8 +192,10 @@ class DesignBlockWorkflow:
                 if "release" in req.gates:
                     self._flow = self._result(out["result"], cost)
                     try:
-                        await workflow.wait_condition(lambda: "release" in self._decisions, timeout=RELEASE_WAIT)
-                    except asyncio.TimeoutError:
+                        await workflow.wait_condition(
+                            lambda: "release" in self._decisions, timeout=RELEASE_WAIT
+                        )
+                    except TimeoutError:
                         pass
                 return self._result(out["result"], cost)
 

@@ -5,9 +5,9 @@ import pytest
 
 pytest.importorskip("temporalio")
 
+import design_wf.workflow as wf  # noqa: E402
 from temporalio.exceptions import ApplicationError  # noqa: E402
 
-import design_wf.workflow as wf  # noqa: E402
 from eval.harness import BlockResult  # noqa: E402
 
 
@@ -115,13 +115,16 @@ def test_flow_runs_counted_per_pdk_and_status(tmp_path, monkeypatch):
 
 
 def test_workflow_runs_one_activity_per_stage_and_restarts_when_a_checkpoint_is_lost(tmp_path):
-    calls, script = [], iter(
-        [
-            {"done": False, "lost": False, "cost_usd": 0.1, "result": None},
-            {"done": False, "lost": True, "cost_usd": 0.0, "result": None},  # worker restarted
-            {"done": False, "lost": False, "cost_usd": 0.2, "result": None},
-            {"done": True, "lost": False, "cost_usd": 0.3, "result": {"name": "alu"}},
-        ]
+    calls, script = (
+        [],
+        iter(
+            [
+                {"done": False, "lost": False, "cost_usd": 0.1, "result": None},
+                {"done": False, "lost": True, "cost_usd": 0.0, "result": None},  # worker restarted
+                {"done": False, "lost": False, "cost_usd": 0.2, "result": None},
+                {"done": True, "lost": False, "cost_usd": 0.3, "result": {"name": "alu"}},
+            ]
+        ),
     )
     out = asyncio.run(_staged(calls, script))
     assert [c for c in calls] == [True, False, True, False]  # `first` flag per activity call
@@ -142,14 +145,21 @@ async def _staged(calls, script):
         env = await WorkflowEnvironment.start_time_skipping()
     except Exception as e:
         pytest.skip(f"temporal test server unavailable: {e}")
-    async with env, Worker(
-        env.client, task_queue=wf.TASK_QUEUE, workflows=[wf.DesignBlockWorkflow], activities=[fake]
+    async with (
+        env,
+        Worker(
+            env.client,
+            task_queue=wf.TASK_QUEUE,
+            workflows=[wf.DesignBlockWorkflow],
+            activities=[fake],
+        ),
     ):
         return await wf.submit(env.client, wf.BlockRequest({"name": "alu"}, "sky130", "k3"))
 
 
 def _gated(decisions, gates, script):
     """Run the workflow with a fake stage; send `decisions` (ApprovalSignal) before asking for the result."""
+
     async def go():
         from temporalio import activity
         from temporalio.testing import WorkflowEnvironment
@@ -166,8 +176,14 @@ def _gated(decisions, gates, script):
             env = await WorkflowEnvironment.start_time_skipping()
         except Exception as e:
             pytest.skip(f"temporal test server unavailable: {e}")
-        async with env, Worker(
-            env.client, task_queue=wf.TASK_QUEUE, workflows=[wf.DesignBlockWorkflow], activities=[fake]
+        async with (
+            env,
+            Worker(
+                env.client,
+                task_queue=wf.TASK_QUEUE,
+                workflows=[wf.DesignBlockWorkflow],
+                activities=[fake],
+            ),
         ):
             h = await env.client.start_workflow(
                 wf.DesignBlockWorkflow.run,
@@ -183,25 +199,38 @@ def _gated(decisions, gates, script):
 
 
 def _stage(done, ok=True):
-    return {"done": done, "lost": False, "cost_usd": 0.1, "result": {"name": "alu", "flow_ok": ok} if done else None}
+    return {
+        "done": done,
+        "lost": False,
+        "cost_usd": 0.1,
+        "result": {"name": "alu", "flow_ok": ok} if done else None,
+    }
 
 
 def test_release_decision_ends_the_wait_and_is_returned():
     sig = wf.ApprovalSignal("release", "approved", "boss", "clean")
     again = wf.ApprovalSignal("release", "rejected", "eve", "late")  # the first decision stands
     out, _ = _gated([sig, again], ["release"], iter([_stage(True)]))
-    assert out["flow_ok"] is True and out["approvals"] == {"release": {"decision": "approved", "by": "boss", "reason": "clean"}}
+    assert out["flow_ok"] is True and out["approvals"] == {
+        "release": {"decision": "approved", "by": "boss", "reason": "clean"}
+    }
 
 
 def test_undecided_release_gate_times_out_without_a_decision():
-    out, _ = _gated([], ["release"], iter([_stage(True)]))  # time-skipping server runs out RELEASE_WAIT
+    out, _ = _gated(
+        [], ["release"], iter([_stage(True)])
+    )  # time-skipping server runs out RELEASE_WAIT
     assert out["name"] == "alu" and "approvals" not in out
 
 
 def test_spec_rejection_stops_the_run_before_its_next_stage():
     sig = wf.ApprovalSignal("spec", "rejected", "boss", "wrong block")
     out, calls = _gated([sig], [], iter([_stage(True)]))
-    assert out["rejected"] == "spec" and out["flow_ok"] is False and out["approvals"]["spec"]["by"] == "boss"
+    assert (
+        out["rejected"] == "spec"
+        and out["flow_ok"] is False
+        and out["approvals"]["spec"]["by"] == "boss"
+    )
     assert calls == 0
 
 

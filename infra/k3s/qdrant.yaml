@@ -19,9 +19,11 @@ spec:
     metadata:
       labels: {app: qdrant}
     spec:
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
       enableServiceLinks: false
       containers:
-        - name: qdrant
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: qdrant
           image: qdrant/qdrant:v1.12.4
           ports: [{name: http, containerPort: 6333}, {name: grpc, containerPort: 6334}]
           # Instance api key + JWT RBAC: per-tenant tokens carry a per-collection `access` claim

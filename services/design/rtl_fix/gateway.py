@@ -82,5 +82,5 @@ def gateway_complete(
             if meter is not None:
                 meter.record(data.get("usage"), r.headers.get(COST_HEADER))
             return data["choices"][0]["message"]["content"]
-            
+
     return complete

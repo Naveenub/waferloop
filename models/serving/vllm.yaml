@@ -28,9 +28,11 @@ spec:
     metadata:
       labels: {app: vllm}
     spec:
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
       enableServiceLinks: false
       containers:
-        - name: vllm
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: vllm
           image: vllm/vllm-openai:v0.10.2  # digest is pinned in infra/airgap/manifest.yaml; nodes import by tag
           args:
             - --model=/models/qwen3-coder-30b-a3b-instruct  # directory the air-gap installer extracts

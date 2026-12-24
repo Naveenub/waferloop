@@ -52,15 +52,32 @@ SAMPLES = [
         ts=NOW,
     ),  # fmt: skip
     AgentEvent(
-        tenant_id=T, agent_run_id=E, workflow_id="design", seq=1, ts=NOW, kind="tool_call",
-        role="assistant", tool="yosys", exit_code=0, duration_ms=120, tokens_in=10,
-        cost_usd=0.002, detail={"n": 1, "s": "x", "f": 0.5},
+        tenant_id=T,
+        agent_run_id=E,
+        workflow_id="design",
+        seq=1,
+        ts=NOW,
+        kind="tool_call",
+        role="assistant",
+        tool="yosys",
+        exit_code=0,
+        duration_ms=120,
+        tokens_in=10,
+        cost_usd=0.002,
+        detail={"n": 1, "s": "x", "f": 0.5},
     ),  # fmt: skip
     AgentEvent(tenant_id=T, agent_run_id=E, workflow_id="design", seq=2, ts=NOW, kind="status"),
     FlowEvent(tenant_id=T, flow_run_id=E, flow="rtl_to_gds", status="running", ts=NOW),
     FlowEvent(
-        tenant_id=T, flow_run_id=E, flow="rtl_to_gds", stage="route", status="failed", ts=NOW,
-        config_hash="abc", log_uri="s3://b/log", detail={"drc": 3},
+        tenant_id=T,
+        flow_run_id=E,
+        flow="rtl_to_gds",
+        stage="route",
+        status="failed",
+        ts=NOW,
+        config_hash="abc",
+        log_uri="s3://b/log",
+        detail={"drc": 3},
     ),  # fmt: skip
 ]
 

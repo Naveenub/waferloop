@@ -2,12 +2,12 @@
 
 Train on known-good wafers only. Limits are empirical quantiles of the training scores.
 
-Besides T2 and Q there is a robust exceedance score: the fraction of variables whose robust z (median / MAD of the good 
-wafers) is beyond `exceed_z`. PCA T2/Q are dominated by the few high-variance, drifting sensors; on SECOM (590 sensors, 
-chronological split) the exceedance score separates fails better than either (docs/phase-3-checklist.md). It is reported 
+Besides T2 and Q there is a robust exceedance score: the fraction of variables whose robust z (median / MAD of the good
+wafers) is beyond `exceed_z`. PCA T2/Q are dominated by the few high-variance, drifting sensors; on SECOM (590 sensors,
+chronological split) the exceedance score separates fails better than either (docs/phase-3-checklist.md). It is reported
 and gated but is not part of `alarm`.
 
-`max_components` caps the PCA before `var_explained` is applied; `capped_` is True when the cap bound (the variance target 
+`max_components` caps the PCA before `var_explained` is applied; `capped_` is True when the cap bound (the variance target
 was not reached), in which case `var_explained` had no effect.
 """
 
@@ -75,7 +75,7 @@ class FdcModel:
         """Fraction of variables beyond exceed_z robust sigmas (missing values count as in-control)."""
         x = x.reindex(columns=self.columns_).fillna(self.median_)
         return ((x - self.median_) / self.scale_).abs().gt(self.exceed_z).mean(axis=1).to_numpy()
-       
+
     def _z(self, x: pd.DataFrame, fit: bool = False) -> np.ndarray:
         x = x.reindex(columns=self.columns_).fillna(self.median_)
         if fit:
@@ -91,9 +91,7 @@ class FdcModel:
 
     def score(self, x: pd.DataFrame) -> FdcScores:
         t2, q = self._score_z(self._z(x))
-        return FdcScores(
-            t2, q, self.t2_limit_, self.q_limit_, self._exceed(x), self.exceed_limit_
-        )
+        return FdcScores(t2, q, self.t2_limit_, self.q_limit_, self._exceed(x), self.exceed_limit_)
 
     def contributions(self, x: pd.DataFrame, row: int, top: int = 5) -> list[tuple[str, float]]:
         """Ranked (variable, share) for one wafer: residual (Q) + score-space (T2) parts."""

@@ -7,8 +7,8 @@ import pandas as pd
 def _wafer_metrology(m: pd.DataFrame, metro_param: str, metro_step: str | None) -> pd.Series:
     """One value per wafer: the mean over that wafer's sites at ONE metrology step.
 
-    Rows are per site. A site re-read (re-measure, or a re-exported row) keeps only the latest reading, so it is not 
-    counted twice. A param measured at several steps is ambiguous, so the caller must name the step instead of getting an 
+    Rows are per site. A site re-read (re-measure, or a re-exported row) keeps only the latest reading, so it is not
+    counted twice. A param measured at several steps is ambiguous, so the caller must name the step instead of getting an
     average across steps.
     """
     m = m[m["param"] == metro_param].copy()
@@ -27,10 +27,10 @@ def _wafer_metrology(m: pd.DataFrame, metro_param: str, metro_step: str | None) 
 def build_wafer_table(
     topics: dict[str, list[dict]], metro_param: str = "CD_nm", metro_step: str | None = None
 ) -> pd.DataFrame:
-    """Columns: wafer_id, lot_id, ts, <metro_param>, <step>_equipment, <step>_chamber, <step>_tool (equipment/chamber), 
+    """Columns: wafer_id, lot_id, ts, <metro_param>, <step>_equipment, <step>_chamber, <step>_tool (equipment/chamber),
     plus mean of each sensor param during its step's visit.
 
-    Timestamps are normalised to UTC (a local-time export that crosses a DST change carries mixed offsets). `metro_step` 
+    Timestamps are normalised to UTC (a local-time export that crosses a DST change carries mixed offsets). `metro_step`
     selects the metrology step when the param is read at several."""
     track = pd.DataFrame(topics["mes.track"])
     for c in ("ts_in", "ts_out"):

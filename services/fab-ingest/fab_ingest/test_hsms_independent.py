@@ -1,7 +1,7 @@
 """HSMS collector against `hsms_peer.ToolPeer`: a second implementation of E37/E5 (no secsgem).
 
 This is NOT a real tool or a vendor simulator. It removes one risk (the simulator and the collector sharing one library and
-one reading of the standard) and exercises tool quirks the in-repo `HsmsEquipment` cannot show. The checklist item for a 
+one reading of the standard) and exercises tool quirks the in-repo `HsmsEquipment` cannot show. The checklist item for a
 real run stays open.
 """
 

@@ -16,9 +16,11 @@ spec:
     metadata:
       labels: {app: temporal}
     spec:
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
       enableServiceLinks: false
       containers:
-        - name: temporal
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: temporal
           image: temporalio/auto-setup:1.25.2
           env:
             - {name: DB, value: postgres12}
@@ -58,9 +60,11 @@ spec:
     metadata:
       labels: {app: temporal-ui}
     spec:
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
       enableServiceLinks: false
       containers:
-        - name: ui
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: ui
           image: temporalio/ui:2.31.2
           env:
             - {name: TEMPORAL_ADDRESS, value: "temporal:7233"}

@@ -17,9 +17,11 @@ spec:
     metadata:
       labels: {app: seaweedfs}
     spec:
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
       enableServiceLinks: false
       containers:
-        - name: weed
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: weed
           image: chrislusf/seaweedfs:3.80
           args: [server, -dir=/data, -s3, -s3.config=/etc/seaweedfs/s3.json, -volume.max=50]
           ports: [{name: s3, containerPort: 8333}]
@@ -50,10 +52,12 @@ spec:
   backoffLimit: 20
   template:
     spec:
+      securityContext: {seccompProfile: {type: RuntimeDefault}}
       enableServiceLinks: false
       restartPolicy: OnFailure
       containers:
-        - name: mb
+        - securityContext: {allowPrivilegeEscalation: false}
+          name: mb
           image: amazon/aws-cli:2.17.40
           envFrom:
             - secretRef: {name: s3-credentials}

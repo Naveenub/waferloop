@@ -278,7 +278,7 @@ def run_coverage_loop(
     base, best = final.get("baseline_cov"), final.get("best_cov")
     mutation = None
     if mutation_max > 0 and best is not None:  # best is set only by a passing run
-      mutation = _mutation(
+        mutation = _mutation(
         backend, sources, tb, final.get("best_tb", tb), top, tb_top, work_dir, authorize,
         mutation_max,
       )  # fmt: skip
