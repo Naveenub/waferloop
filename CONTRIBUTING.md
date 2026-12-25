@@ -26,9 +26,7 @@ pre-commit install      # optional: ruff, ruff-format, end-of-file, trailing whi
 ```
 
 `make install` pulls every extra, including `torch`. CI installs the CPU wheel first so that it does not download the
-CUDA build: `pip install torch --index-url https://download.pytorch.org/whl/cpu`. The `ngspice` package (apt) is needed for
-the analog tests. Docker and the pinned tool image (`make image`) are needed only for the targets that run real EDA tools;
-Docker, `k3d` and `kubectl` only for the dev cluster. The README's [Quickstart](README.md#quickstart) lists every target.
+CUDA build: `pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu`. The `ngspice` package (apt) is needed for the analog tests. Docker and the pinned tool image (`make image`) are needed only for the targets that run real EDA tools; Docker, `k3d` and `kubectl` only for the dev cluster. The README's [Quickstart](README.md#quickstart) lists every target.
 
 Everyday commands:
 
