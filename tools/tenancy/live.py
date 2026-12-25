@@ -38,7 +38,7 @@ IDENTITY_NS = "wl-identity"
 S3_URL = "http://seaweedfs-s3.wl-data:8333"
 QDRANT_URL = "http://qdrant.wl-data:6333"
 CURL_IMAGE = "curlimages/curl:8.10.1"
-AWS_IMAGE = "amazon/aws-cli:2.17.40"
+AWS_IMAGE = "amazon/aws-cli:2.44.8"
 HTTPD_IMAGE = "busybox:1.36.1"
 PROOF_VECTOR_SIZE = 4
 
