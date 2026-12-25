@@ -5,10 +5,10 @@ Manifests: `infra/openbao/` (3-node Raft, TLS, PVC per node, hardened pods, tran
 **Nothing below has run on a cluster.** The manifests pass `kustomize build` and `kubeconform`, the bootstrap tool runs against an in-memory fake, and the coverage tests below pass; the OpenBao 2.1.0 and External Secrets 0.10.7 images were not pulled, auto-unseal, Kubernetes auth, ExternalSecret sync and snapshot restore were never exercised. Treat every command here as unproven until the drill at the end has been done once and its result pasted into `docs/phase-5-checklist.md`.
 
 ## Pieces and who trusts whom
-- **Unsealer**: a separate small OpenBao (own failure domain: another cluster, host or account) holding one transit key,      `waferloop-unseal`. The production cluster stores its root key wrapped by that key; every pod unseals itself on restart.    The unsealer never sees a platform secret. *If the unsealer and its key are lost, the production cluster cannot be          unsealed*: back the unsealer up (its own snapshot, Shamir keys held by different people) and keep it in the DR plan. A      cloud KMS can replace it: swap the `seal` stanza in `openbao-config`.
-- **Production OpenBao** (`wl-identity`): holds `secret/wl/*` (kv-v2) and `transit/` (per-tenant keys). Audit device:         `stdout` (the pod log stream; retain and ship it like the app audit log).
-- **Kubernetes auth**: workloads log in with a short-lived service-account token (audience `openbao`) and get only their      role's policy. OpenBao checks tokens with TokenReview using its own pod token; its service account has only                 `system:auth-delegator`.
-- **External Secrets Operator**: the only reader of `secret/wl/platform/*` (read-only policy). Each tenant has its own        namespaced `SecretStore` bound to its own role, so a tenant's ExternalSecret can reach only that tenant's paths.
+- **Unsealer**: a separate small OpenBao (own failure domain: another cluster, host or account) holding one transit key,       `waferloop-unseal`. The production cluster stores its root key wrapped by that key; every pod unseals itself on restart.     The unsealer never sees a platform secret. *If the unsealer and its key are lost, the production cluster cannot be           unsealed*: back the unsealer up (its own snapshot, Shamir keys held by different people) and keep it in the DR plan. A       cloud KMS can replace it: swap the `seal` stanza in `openbao-config`.
+- **Production OpenBao** (`wl-identity`): holds `secret/wl/*` (kv-v2) and `transit/` (per-tenant keys). Audit device:          `stdout` (the pod log stream; retain and ship it like the app audit log).
+- **Kubernetes auth**: workloads log in with a short-lived service-account token (audience `openbao`) and get only their       role's policy. OpenBao checks tokens with TokenReview using its own pod token; its service account has only                  `system:auth-delegator`.
+- **External Secrets Operator**: the only reader of `secret/wl/platform/*` (read-only policy). Each tenant has its own         namespaced `SecretStore` bound to its own role, so a tenant's ExternalSecret can reach only that tenant's paths.
 
 ## One-time setup
 1. **Unsealer** (on the separate OpenBao, with an admin token):
@@ -19,25 +19,25 @@ Manifests: `infra/openbao/` (3-node Raft, TLS, PVC per node, hardened pods, tran
    kubectl -n wl-identity create secret generic openbao-unseal \
      --from-literal=address=https://<unsealer> --from-literal=token=<token> --from-file=ca.crt=<unsealer-ca.crt>
    ```
-2. **TLS**: Secret `openbao-tls` (`tls.crt`, `tls.key`, `ca.crt`) from cert-manager, with SANs for `openbao`,                  `openbao.wl-identity.svc` and `*.openbao-internal`. Then `kubectl apply -k infra/openbao`.
+2. **TLS**: Secret `openbao-tls` (`tls.crt`, `tls.key`, `ca.crt`) from cert-manager, with SANs for `openbao`,                   `openbao.wl-identity.svc` and `*.openbao-internal`. Then `kubectl apply -k infra/openbao`.
 3. **Init** (once, on `openbao-0`; pods 1 and 2 join through `retry_join` and unseal themselves):
    ```
    kubectl -n wl-identity exec openbao-0 -- bao operator init -recovery-shares=5 -recovery-threshold=3 -format=json > init.json
    ```
-   Give the 5 **recovery keys** to 5 different people and keep the root token offline until step 4; delete `init.json`.        Recovery keys cannot decrypt anything: they authorize generating a root token and migrating the seal.
+   Give the 5 **recovery keys** to 5 different people and keep the root token offline until step 4; delete `init.json`.         Recovery keys cannot decrypt anything: they authorize generating a root token and migrating the seal.
 4. **Configure** (idempotent; every step is read back; revokes the root token at the end):
    ```
    export BAO_ADDR=https://openbao.wl-identity.svc:8200 BAO_CACERT=ca.crt BAO_TOKEN=<root token>   # via kubectl port-forward
    make openbao-bootstrap
    ```
-   It enables kv-v2 `secret`, `transit`, the `stdout` audit device and Kubernetes auth, writes the policies                    `wl-external-secrets`, `wl-platform-admin`, `wl-snapshot`, and the roles `external-secrets` and `wl-snapshot`. It           refuses a sealed or uninitialised OpenBao and any non-https address. For later admin work generate a short-lived token      with the recovery keys (`bao operator generate-root`) and revoke it afterwards; do not keep a standing root token.
-5. **Seed the platform secrets** (below), then install External Secrets Operator (Helm chart `external-secrets` 0.10.7,        with its CRDs) and:
+   It enables kv-v2 `secret`, `transit`, the `stdout` audit device and Kubernetes auth, writes the policies                     `wl-external-secrets`, `wl-platform-admin`, `wl-snapshot`, and the roles `external-secrets` and `wl-snapshot`. It            refuses a sealed or uninitialised OpenBao and any non-https address. For later admin work generate a short-lived token       with the recovery keys (`bao operator generate-root`) and revoke it afterwards; do not keep a standing root token.
+5. **Seed the platform secrets** (below), then install External Secrets Operator (Helm chart `external-secrets` 0.10.7,         with its CRDs) and:
    ```
    kubectl -n external-secrets create configmap openbao-ca --from-file=ca.crt=ca.crt
    kubectl apply -k infra/openbao/external-secrets            # INSTEAD of infra/k3s/secrets-dev.yaml
    ```
    Do not apply `infra/k3s` unchanged on top: it would create the dev Secrets and the dev-mode OpenBao under the same names.
-   (A production kustomize overlay that drops `secrets-dev.yaml` and the dev `openbao.yaml` from `infra/k3s` is not            written.)
+   (A production kustomize overlay that drops `secrets-dev.yaml` and the dev `openbao.yaml` from `infra/k3s` is not             written.)
 
 ## Platform secrets: path and fields (every field is required; an empty path leaves the ExternalSecret in error and the pod waiting)
 | `secret/` path | fields | becomes Secret(s) |
@@ -83,5 +83,5 @@ kubectl -n wl-identity exec openbao-0 -- env BAO_TOKEN=<generated root token> ba
 - Any of the above on a cluster; OpenBao 2.1.0 / External Secrets 0.10.7 images not pulled; transit seal against a real        unsealer.
 - `make tenant-apply` still talks to the dev-mode OpenBao with the dev root token and is dev-cluster only; there is no         production path that creates a tenant's transit key and writes `secret/wl/tenants/<slug>/{s3,qdrant}` with a scoped token    (the `wl-platform-admin` policy exists for it).
 - A production kustomize overlay that replaces the dev secrets and dev OpenBao in `infra/k3s`.
-- SeaweedFS 3.80 using OpenBao as a KMS for the SSE-KMS keys is unverified (see the multi-tenant item in the P5 checklist).
+- SeaweedFS 4.07 using OpenBao as a KMS for the SSE-KMS keys is unverified (see the multi-tenant item in the P5 checklist).
 - Alert routing for ExternalSecret sync errors (`externalsecret_status_condition`) needs the operator's metrics scraped.
