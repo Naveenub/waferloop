@@ -176,15 +176,8 @@ def _gated(decisions, gates, script):
             env = await WorkflowEnvironment.start_time_skipping()
         except Exception as e:
             pytest.skip(f"temporal test server unavailable: {e}")
-        async with (
-            env,
-            Worker(
-                env.client,
-                task_queue=wf.TASK_QUEUE,
-                workflows=[wf.DesignBlockWorkflow],
-                activities=[fake],
-            ),
-        ):
+        async with env:
+            # Start and signal before any worker polls, so the decisions precede the first stage.
             h = await env.client.start_workflow(
                 wf.DesignBlockWorkflow.run,
                 wf.BlockRequest({"name": "alu"}, "sky130", "k4", gates=gates),
@@ -193,7 +186,13 @@ def _gated(decisions, gates, script):
             )
             for d in decisions:
                 await h.signal(wf.DesignBlockWorkflow.approval, d)
-            return await h.result(), len(calls)
+            async with Worker(
+                env.client,
+                task_queue=wf.TASK_QUEUE,
+                workflows=[wf.DesignBlockWorkflow],
+                activities=[fake],
+            ):
+                return await h.result(), len(calls)
 
     return asyncio.run(go())
 
@@ -232,6 +231,38 @@ def test_spec_rejection_stops_the_run_before_its_next_stage():
         and out["approvals"]["spec"]["by"] == "boss"
     )
     assert calls == 0
+
+
+def test_spec_rejection_during_the_last_stage_still_rejects_the_run():
+    out = asyncio.run(_reject_mid_stage())
+    assert out["rejected"] == "spec" and out["flow_ok"] is False
+    assert out["cost_usd"] == pytest.approx(0.1)  # the stage that ran is still charged
+
+
+async def _reject_mid_stage():
+    from temporalio import activity
+    from temporalio.testing import WorkflowEnvironment
+    from temporalio.worker import Worker
+
+    try:
+        env = await WorkflowEnvironment.start_time_skipping()
+    except Exception as e:
+        pytest.skip(f"temporal test server unavailable: {e}")
+    async with env:
+
+        @activity.defn(name="run_stage")
+        async def fake(req: wf.BlockRequest, first: bool) -> dict:
+            sig = wf.ApprovalSignal("spec", "rejected", "boss", "wrong block")
+            await env.client.get_workflow_handle("k5").signal(wf.DesignBlockWorkflow.approval, sig)
+            return _stage(True)
+
+        async with Worker(
+            env.client,
+            task_queue=wf.TASK_QUEUE,
+            workflows=[wf.DesignBlockWorkflow],
+            activities=[fake],
+        ):
+            return await wf.submit(env.client, wf.BlockRequest({"name": "alu"}, "sky130", "k5"))
 
 
 def test_unknown_gate_or_decision_signals_are_ignored():
