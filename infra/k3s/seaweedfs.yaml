@@ -22,7 +22,7 @@ spec:
       containers:
         - securityContext: {allowPrivilegeEscalation: false}
           name: weed
-          image: chrislusf/seaweedfs:3.80
+          image: chrislusf/seaweedfs:4.07
           args: [server, -dir=/data, -s3, -s3.config=/etc/seaweedfs/s3.json, -volume.max=50]
           ports: [{name: s3, containerPort: 8333}]
           readinessProbe:
