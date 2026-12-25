@@ -126,7 +126,7 @@ the license of their repositories.
 | PostgreSQL 16.4 | PostgreSQL License |
 | Qdrant 1.12.4 | Apache-2.0 |
 | Temporal (server 1.25.2, UI 2.31.2) | MIT |
-| SeaweedFS 3.80 | Apache-2.0 |
+| SeaweedFS 4.07 | Apache-2.0 |
 | Prometheus 2.55.0, Alertmanager 0.27.0 | Apache-2.0 |
 | Keycloak 26.0.7 | Apache-2.0 |
 | OpenFGA 1.8.4 | Apache-2.0 |
