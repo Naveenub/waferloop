@@ -2,14 +2,9 @@ waferloop is proprietary ([`LICENSE`](LICENSE)). It uses, runs or refers to thir
 services that stay under their own licenses. This file lists them, says how waferloop uses each one, and records the ones
 with copyleft or unusual terms, because those decide how waferloop may be built, shipped and combined.
 
-- **Source of the licenses below:** the upstream `LICENSE`/`COPYING` file or source headers, or the package metadata
-  (`pip install --report`, `package-lock.json`), read on 2026-12-16. Licenses can differ by version: check the version you
-  actually ship. A release must attach the SBOM (`make sbom IMAGE=<ref>`), which is the authoritative list.
-- **Rule for copyleft tools:** GPL, LGPL, AGPL and MPL components run as separate processes or containers, are imported
-  unmodified as installed libraries, or are served as separate files. They are never vendored, patched or linked into
-  waferloop code. See [`README.md`](README.md#license-hygiene) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
-- **Not legal advice.** Engineering compiled this list. Counsel has not reviewed it. Open items are marked **Pending** and
-  collected in [Open items](#open-items).
+- **Source of the licenses below:** the upstream `LICENSE`/`COPYING` file or source headers, or the package metadata          (`pip install --report`, `package-lock.json`), read on 2026-12-16. Licenses can differ by version: check the version you    actually ship. A release must attach the SBOM (`make sbom IMAGE=<ref>`), which is the authoritative list.
+- **Rule for copyleft tools:** GPL, LGPL, AGPL and MPL components run as separate processes or containers, are imported       unmodified as installed libraries, or are served as separate files. They are never vendored, patched or linked into         waferloop code. See [`README.md`](README.md#license-hygiene) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- **Not legal advice.** Engineering compiled this list. Counsel has not reviewed it. Open items are marked **Pending** and    collected in [Open items](#open-items).
 
 ## Components with copyleft or special terms
 
@@ -21,28 +16,20 @@ with copyleft or unusual terms, because those decide how waferloop may be built,
 - Replacing it: install a different secsgem version, or change only `fab_ingest/hsms.py`
 - Notes for counsel: `docs/legal/secsgem-lgpl.md` (sign-off **Pending**)
 
-The full licence text ships with the library (`pip download secsgem`, file `COPYING`/licence
-metadata) and must accompany any distribution that includes it.
+The full licence text ships with the library (`pip download secsgem`, file `COPYING`/licence metadata) and must accompany any distribution that includes it.
 
 ### psycopg (psycopg, psycopg-binary, psycopg-pool)
-- Purpose: PostgreSQL driver for the API, the audit shipper, the LangGraph checkpointer, the fab pilot and the DR drill
-  (extras `data`, `flow` and `audit`)
+- Purpose: PostgreSQL driver for the API, the audit shipper, the LangGraph checkpointer, the fab pilot and the DR drill       (extras `data`, `flow` and `audit`)
 - Project: https://www.psycopg.org
-- Licence: GNU Lesser General Public License v3.0 only (LGPL-3.0-only), from the package metadata of psycopg 3.3.10 (the
-  `audit-ship` image pins 3.2.3).
-  `psycopg-binary` also bundles compiled libraries (libpq under the PostgreSQL license, OpenSSL).
-- Use: a normal `pip install`, imported unmodified, never vendored. **It is installed inside a waferloop image:**
-  `images/audit-ship.Dockerfile` runs `pip install "psycopg[binary]==3.2.3"`, and that image is in
-  `infra/airgap/manifest.yaml`, so it would travel in an air-gap bundle.
-- Notes: unlike secsgem, `make licence-check` does not gate psycopg. **Pending:** counsel should confirm what LGPL-3.0
-  requires when that image or bundle is given to a customer (licence text and notices with the image, the ability to
-  replace the library, and the effect of `LICENSE` section 2(b) on reverse engineering for debugging modifications).
+- Licence: GNU Lesser General Public License v3.0 only (LGPL-3.0-only), from the package metadata of psycopg 3.3.10 (the      `audit-ship` image pins 3.2.3). `psycopg-binary` also bundles compiled libraries (libpq under the PostgreSQL license,       OpenSSL).
+- Use: a normal `pip install`, imported unmodified, never vendored. **It is installed inside a waferloop image:**             `images/audit-ship.Dockerfile` runs `pip install "psycopg[binary]==3.2.3"`, and that image is in                            `infra/airgap/manifest.yaml`, so it would travel in an air-gap bundle.
+- Notes: unlike secsgem, `make licence-check` does not gate psycopg. **Pending:** counsel should confirm what LGPL-3.0        requires when that image or bundle is given to a customer (licence text and notices with the image, the ability to          replace the library, and the effect of `LICENSE` section 2(b) on reverse engineering for debugging modifications).
 
 ### KLayout
-- Purpose: renders GDS artifacts to PNG for the P7 layout viewer (`services/viewer/klayout_render.py`, run by `apps/api/viewers.py`), and runs inside LibreLane's own signoff steps in the tool image
+- Purpose: renders GDS artifacts to PNG for the P7 layout viewer (`services/viewer/klayout_render.py`, run by                 `apps/api/viewers.py`), and runs inside LibreLane's own signoff steps in the tool image
 - Project: https://www.klayout.de
-- Licence: GNU General Public License v2.0 or later (GPL-2.0+) per the source headers; the repository's `LICENSE` file holds the GPL-3.0 text
-- Use: started as a separate process (`klayout -b -r`) with its parameters in the environment; never imported or linked into waferloop code
+- Licence: GNU General Public License v2.0 or later (GPL-2.0+) per the source headers; the repository's `LICENSE` file        holds the GPL-3.0 text
+- Use: started as a separate process (`klayout -b -r`) with its parameters in the environment; never imported or linked       into waferloop code
 - Notes: the pip `klayout` module is used only by one test, which also runs the script as a separate process
 
 ### Surfer
@@ -53,10 +40,8 @@ metadata) and must accompany any distribution that includes it.
 - Notes: have counsel confirm before distributing a bundle that includes it
 
 ### Next.js, React (apps/web)
-- Purpose: the web UI. Licence: MIT. Versions are pinned in `apps/web/package-lock.json`; the UI is built to static files and has no server runtime.
-- The lock file also lists `sharp` and its platform packages (LGPL-3.0-or-later libvips builds, plus Apache-2.0 and MIT parts)
-  as optional dependencies of Next.js, and `caniuse-lite` (CC-BY-4.0 browser data, build time only). The static export
-  (`output: "export"`) does not ship them.
+- Purpose: the web UI. Licence: MIT. Versions are pinned in `apps/web/package-lock.json`; the UI is built to static files     and has no server runtime.
+- The lock file also lists `sharp` and its platform packages (LGPL-3.0-or-later libvips builds, plus Apache-2.0 and MIT       parts) as optional dependencies of Next.js, and `caniuse-lite` (CC-BY-4.0 browser data, build time only). The static        export (`output: "export"`) does not ship them.
 
 ### EDA tools with GPL, LGPL or AGPL terms (run in the tool container, one process per step)
 | Tool | Used for | Licence |
@@ -79,8 +64,7 @@ metadata) and must accompany any distribution that includes it.
 Loki and Tempo (AGPL-3.0) are named in the target architecture but are not deployed.
 
 ### Python packages with weak-copyleft, proprietary or unusual terms
-Resolved from the `pyproject.toml` extras on 2026-12-16 (174 packages, all extras). Everything else resolved under
-permissive licenses (MIT, BSD, Apache-2.0, ISC, PSF).
+Resolved from the `pyproject.toml` extras on 2026-12-16 (174 packages, all extras). Everything else resolved under permissive licenses (MIT, BSD, Apache-2.0, ISC, PSF).
 
 | Package | Pulled in by | Licence |
 |---|---|---|
@@ -115,10 +99,7 @@ SBOM is the full list.
 | Nix | LGPL-2.1 (build-time installer; its store holds the tools above) |
 
 ### Process design kits and cell libraries
-SKY130 (`google/skywater-pdk`, installed through open_pdks and `ciel`), GF180MCU and IHP SG13G2 (`IHP-Open-PDK`) are published
-under Apache-2.0. Each PDK's own license and notices apply and must be read before redistribution; the pinned revisions
-are in `images/tools.lock.env`. The SRAM cells (`vlsida/sky130_fd_bd_sram`) and the `sky130_fd_sc_hd` latch files keep
-the license of their repositories.
+SKY130 (`google/skywater-pdk`, installed through open_pdks and `ciel`), GF180MCU and IHP SG13G2 (`IHP-Open-PDK`) are published under Apache-2.0. Each PDK's own license and notices apply and must be read before redistribution; the pinned revisions are in `images/tools.lock.env`. The SRAM cells (`vlsida/sky130_fd_bd_sram`) and the `sky130_fd_sc_hd` latch files keep the license of their repositories.
 
 ### Services in the dev cluster and the target architecture
 | Component | Licence |
@@ -135,7 +116,7 @@ the license of their repositories.
 | vLLM 0.10.2 (serving manifest) | Apache-2.0 |
 | k3s 1.30.5, CloudNativePG | Apache-2.0 |
 | rclone 1.67.0 | MIT |
-| AWS CLI 2.17.40 | Apache-2.0 |
+| AWS CLI 2.44.8 | Apache-2.0 |
 | curl 8.10.1 | curl license (MIT-style) |
 | `python:3.12.7-slim` | Python Software Foundation License for Python; Debian packages under their own licenses |
 
