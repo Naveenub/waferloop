@@ -1,6 +1,7 @@
 """HSMS against tool-like peers: tool-defined layout, host-driven report setup, mutual TLS."""
 
 import socket
+import time
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
@@ -180,6 +181,29 @@ def test_mutual_tls_roundtrip(tmp_path):
     pki = make_pki(tmp_path)
     with _line(eq_tls=pki["tool"], col_tls=pki["host"]) as (eqs, col, sink):
         _same_as_direct(eqs, col, sink)
+
+
+def test_host_recovers_when_the_tool_misses_the_first_select():
+    """secsgem race, forced: the tool gets Select.req before it has marked itself connected."""
+    port = _free_port()
+    eq = HsmsEquipment("T", port=port)
+    state = eq._h.protocol.connection_state
+    connect, delays = state.connect, [0.5]
+
+    def late_connect() -> None:
+        if delays:
+            time.sleep(delays.pop())
+        connect()
+
+    state.connect = late_connect
+    eq.start()
+    col = HsmsCollector({"T": ("127.0.0.1", port)}, TENANT_ID, {}, MemorySink())
+    try:
+        col.start(timeout=15)
+        assert not delays
+    finally:
+        eq.stop(timeout=1.0)
+        col.stop()
 
 
 def test_tls_rejects_a_tool_from_an_untrusted_ca(tmp_path):
