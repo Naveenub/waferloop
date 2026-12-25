@@ -64,8 +64,9 @@ jobs:
       - run: make cluster-up
       - run: make audit-image
       - run: make infra-apply
-      - run: make infra-smoke
+      # before the smoke: its audit checks need the wl_audit login and audit_event table that migrate.sh sets up
       - run: make db-migrate
+      - run: make infra-smoke
       - name: dump state on failure
         if: failure()
         run: |
