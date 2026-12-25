@@ -1,10 +1,10 @@
 """Temporal wrapper for one (block, pdk) design run (blueprint section 10).
 
-One workflow = one run of the design graph through `eval.runner.PipelineRunner`, one activity per graph stage (synth, 
-tune, ...), each with a timeout, a heartbeat, and bounded retries. Graph state lives in the LangGraph checkpointer 
-(Postgres with `tenant_id` + WL_APP_PG_URL, else this worker's memory), so a retry resumes at the failed stage instead 
-of rerunning the flow. The LangGraph loops keep their own attempt caps inside a stage; Temporal retries only cover 
-infrastructure failures (worker crash, sandbox or gateway outage), so a rejected design is a result, never a retry. A 
+One workflow = one run of the design graph through `eval.runner.PipelineRunner`, one activity per graph stage (synth,
+tune, ...), each with a timeout, a heartbeat, and bounded retries. Graph state lives in the LangGraph checkpointer
+(Postgres with `tenant_id` + WL_APP_PG_URL, else this worker's memory), so a retry resumes at the failed stage instead
+of rerunning the flow. The LangGraph loops keep their own attempt caps inside a stage; Temporal retries only cover
+infrastructure failures (worker crash, sandbox or gateway outage), so a rejected design is a result, never a retry. A
 later stage that finds no checkpoint (memory mode, worker restarted) restarts the workflow from stage one.
 
 Human gates: the API sends an `approval` signal after it has written the decision to the audit log (the record). The
