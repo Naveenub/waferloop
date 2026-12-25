@@ -5,7 +5,7 @@ and (production) cert-manager and the CloudNativePG operator. The dev path uses 
 
 ## Online
 1. `make supply-check` (every image has a version tag; OpenBao overlay checks pass).
-2. Dev only: `make cluster-up && make audit-image && make infra-apply`, then `make infra-smoke` and `make db-migrate`.
+2. Dev only: `make cluster-up && make audit-image && make infra-apply`, then `make db-migrate` and `make infra-smoke`.
 3. Production: replace `infra/k3s/secrets-dev.yaml` with real secrets (see [secrets.md](secrets.md)); the dev overlay must not
    reach a production cluster (`make` targets refuse any context except `k3d-waferloop-dev`).
 4. Set up the unsealer, apply `infra/openbao`, initialise, `make openbao-bootstrap`, seed `secret/wl/platform/*`, install          External Secrets and apply `infra/openbao/external-secrets` ([secrets.md](secrets.md)), then `kubectl apply -k infra/dr` for    the HA database.
