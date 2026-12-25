@@ -104,3 +104,11 @@ def test_infra_apply_keeps_tenant_s3_identities_and_waits_for_kube_state_metrics
         body.index("s3-save") < body.index("kubectl apply -k infra/k3s") < body.index("s3-restore")
     )
     assert "deploy/kube-state-metrics" in body
+
+
+def test_migrations_run_before_the_smoke():
+    """The wl_audit login and audit_event table come from migrate.sh, and the smoke needs both."""
+    root = Path(__file__).parents[2]
+    ci = (root / ".github" / "workflows" / "ci.yml").read_text()
+    assert ci.index("make db-migrate") < ci.index("make infra-smoke")
+    assert "infra-apply db-migrate infra-smoke" in (root / "Makefile").read_text()
