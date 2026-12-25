@@ -16,7 +16,7 @@ artifacts:
   - {kind: image, ref: "qdrant/qdrant:v1.12.4", file: qdrant.tar, digest: null}
   - {kind: image, ref: "temporalio/auto-setup:1.25.2", file: temporal.tar, digest: null}
   - {kind: image, ref: "temporalio/ui:2.31.2", file: temporal-ui.tar, digest: null}
-  - {kind: image, ref: "chrislusf/seaweedfs:3.80", file: seaweedfs.tar, digest: null}
+  - {kind: image, ref: "chrislusf/seaweedfs:4.07", file: seaweedfs.tar, digest: null}
   - {kind: image, ref: "ghcr.io/berriai/litellm:main-v1.55.3", file: litellm.tar, digest: null}
   - {kind: image, ref: "langfuse/langfuse:2", file: langfuse.tar, digest: null}
   - {kind: image, ref: "prom/prometheus:v2.55.0", file: prometheus.tar, digest: null}
