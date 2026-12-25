@@ -8,7 +8,8 @@ only cover infrastructure failures (worker crash, sandbox or gateway outage), so
 a retry. A later stage that finds no checkpoint (memory mode, worker restarted) restarts the workflow from stage one.
 
 Human gates: the API sends an `approval` signal after it has written the decision to the audit log (the record). The
-workflow keeps the first decision per gate (`spec`, `release`). A `spec` rejection stops the run before its next stage.
+workflow keeps the first decision per gate (`spec`, `release`). A `spec` rejection stops the run before its next stage,
+and a run rejected during its last stage is reported as rejected.
 With `release` in `BlockRequest.gates` the workflow stays open after the flow finishes, serves the result through the
 `flow_state` query, and waits up to RELEASE_WAIT for the release decision; the decisions are returned under `approvals`.
 
@@ -163,12 +164,15 @@ class DesignBlockWorkflow:
             }
         return out
 
+    def _spec_rejected(self) -> bool:
+        spec = self._decisions.get("spec")
+        return spec is not None and spec.decision == "rejected"
+  
     @workflow.run
     async def run(self, req: BlockRequest) -> dict:
         first, cost = True, 0.0
         while True:  # one activity per graph node; each call runs the next node
-            spec = self._decisions.get("spec")
-            if spec is not None and spec.decision == "rejected":  # a human stopped the run
+            if self._spec_rejected():  # a human stopped the run
                 return self._result(
                     {"name": req.block.get("name"), "flow_ok": False, "rejected": "spec"}, cost
                 )
@@ -189,6 +193,8 @@ class DesignBlockWorkflow:
                 continue
             first, cost = False, cost + out["cost_usd"]
             if out["done"]:
+                if self._spec_rejected():  # rejected while the last stage was running
+                    continue
                 if "release" in req.gates:
                     self._flow = self._result(out["result"], cost)
                     try:
