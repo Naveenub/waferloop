@@ -240,7 +240,7 @@ infra-verify-token: require-dev-context
 	@kubectl -n wl-identity port-forward svc/keycloak 18080:8080 >/dev/null 2>&1 & pf=$$!; trap 'kill $$pf' EXIT; sleep 3; \
 	KC_URL=http://localhost:18080 python infra/auth/verify_live.py
 # P5 exit evidence, in this order on the dev cluster: identity, audit and SLO components deployed, then tenant isolation.
-#   make p5-deploy     cluster, audit image, infra-apply, infra-smoke (identity + SLO probes + one record through the audit
+#   make p5-deploy     cluster, audit image, infra-apply, db-migrate, infra-smoke (identity + SLO probes + one record through the audit
 #                      chain), real Keycloak token through authz.verify_token. Log: build/p5/deploy-<date>.log
 #   make p5-prove      tenant-apply A and B, then tenant-prove A B (defaults acme, globex). Log: build/p5/isolation-<date>.log
 # Each log starts with the kubectl context, node and image list and ends with PASSED or FAILED; paste them into
@@ -252,7 +252,7 @@ p5-evidence-header: require-dev-context
 	@{ echo "# $$(date -u +%FT%TZ) context=$$(kubectl config current-context)"; kubectl get nodes -o wide; \
 	   kubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name} {range .spec.containers[*]}{.image} {end}{"\n"}{end}' | sort; } > build/p5/header.txt
 p5-deploy: cluster-up audit-image p5-evidence-header
-	@bash -o pipefail -c '{ cat build/p5/header.txt; $(MAKE) infra-apply infra-smoke infra-verify-token && echo PASSED || { echo FAILED; exit 1; }; } 2>&1 | tee build/p5/deploy-$$(date -u +%F).log; exit $${PIPESTATUS[0]}'
+	@bash -o pipefail -c '{ cat build/p5/header.txt; $(MAKE) infra-apply db-migrate infra-smoke infra-verify-token && echo PASSED || { echo FAILED; exit 1; }; } 2>&1 | tee build/p5/deploy-$$(date -u +%F).log; exit $${PIPESTATUS[0]}'
 p5-prove: p5-evidence-header
 	@bash -o pipefail -c '{ cat build/p5/header.txt; for t in $(or $(A),acme) $(or $(B),globex); do python -m tools.tenancy.live apply $$t || exit 1; done; python -m tools.tenancy.live prove $(or $(A),acme) $(or $(B),globex); } 2>&1 | tee build/p5/isolation-$$(date -u +%F).log; exit $${PIPESTATUS[0]}'
 db-migrate: require-dev-context
