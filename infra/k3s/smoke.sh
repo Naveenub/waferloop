@@ -86,7 +86,8 @@ if [ "$(kubectl -n wl-data get job s3-make-buckets -o jsonpath='{.status.succeed
   echo "ok    s3 buckets created"; else echo "FAIL  s3 bucket job not complete"; fail=1; fi
 # --- audit (P5): one record goes through the whole chain on this cluster. A writer (UID 10001, log mounted rw) appends,
 # then ship (Postgres + Object Lock bucket; its preflight is the first check that SeaweedFS honours Object Lock),
-# anchor and verify run from the CronJobs' own templates. Needs `make audit-image` (waferloop/audit-ship:0.0.1 in k3d).
+# anchor and verify run from the CronJobs' own templates. Needs `make audit-image` (waferloop/audit-ship:0.0.1 in k3d)
+# and `make db-migrate` (audit_event table and the wl_audit login).
 AUD=wl-data
 cron_run() { # cronjob -> job log on stdout; exit 0 only if the job completed
   local j="smoke-$1-$RANDOM" rc=0
