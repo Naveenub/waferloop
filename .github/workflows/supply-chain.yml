@@ -31,7 +31,17 @@ jobs:
           pip install pyyaml
           curl -fsSL "https://raw.githubusercontent.com/aquasecurity/trivy/${TRIVY_VERSION}/contrib/install.sh" | sudo sh -s -- -b /usr/local/bin "${TRIVY_VERSION}"
           python -m tools.supplychain.images infra/k3s infra/openbao infra/dr | sort -u > images.txt
-          while read -r img; do trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$img"; done < images.txt
+          # Scan every image before failing, so one run reports them all. waferloop/* is built here, never
+          # pushed under that name; the `image` job scans audit-ship after building it.
+          failed=()
+          while read -r img; do
+            case "$img" in waferloop/*) continue ;; esac
+            trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$img" </dev/null || failed+=("$img")
+          done < images.txt
+          if [ "${#failed[@]}" -gt 0 ]; then
+            printf 'failed: %s\n' "${failed[@]}"
+            exit 1
+          fi
   image:
     needs: scan
     runs-on: ubuntu-latest
