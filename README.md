@@ -482,9 +482,7 @@ Python 3.12 or newer (Node 22 or newer for the web UI only).
     make ci                      # lint, test, licence check, air-gap manifest check, smoke eval dry run, fab eval, analog
                                  # surrogate gate
 
-`make install` pulls every extra, PyTorch included. To avoid the CUDA build, install the CPU wheel first:
-`pip install torch --index-url https://download.pytorch.org/whl/cpu`. The analog tests need `ngspice` on `PATH`. Tests that
-need a tool, server or network skip themselves when it is missing: run `pytest -rs` to see what was skipped.
+`make install` pulls every extra, PyTorch included. To avoid the CUDA build, install the CPU wheel first:                   `pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu`. The analog tests need `ngspice` on `PATH`. Tests that need a tool, server or network skip themselves when it is missing: run `pytest -rs` to see what was skipped.
 
 `make eval` runs the smoke suite for real, so it needs Docker and the tool image like the targets below.
 `make licence-check REQUIRE_SIGNOFF=1` is the release-pipeline variant (fails while counsel sign-off is pending).
