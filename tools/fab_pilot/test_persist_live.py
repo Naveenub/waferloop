@@ -1,4 +1,4 @@
-"""P6 pilot persistence against a real Postgres (migrations 0001-0004, role `wl_app`).
+"""P6 pilot persistence against a real Postgres (migrations 0001-0004 and 0006, role `wl_app`).
 
 test_pilot.py covers the SQL with a fake connection. These tests run the same code on live Postgres: forced RLS, the
 non-owner role, the startup guard, the per-transaction tenant binding, rollback when the audit write fails, and the
@@ -85,6 +85,9 @@ def pg():
         admin.execute(f"alter table {t} enable row level security")
         admin.execute(m3.policy_sql(t, fk, parent))
     for stmt in m4.upgrade_sql():  # 0004: FORCE RLS, wl_app role and grants
+        admin.execute(stmt)
+    # 0006: design-plane RLS, which the startup guard (rls_guard.RLS_TABLES) also requires
+    for stmt in _migration("0006_design_plane_rls.py").upgrade_sql():
         admin.execute(stmt)
     admin.execute("alter role wl_app login")  # the deployment does this out of band
     app_url = url.replace("postgres@", "wl_app@", 1)
