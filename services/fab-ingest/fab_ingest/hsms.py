@@ -50,6 +50,7 @@ from fab_ingest.pipeline import Ingestor, Sink
 from fab_ingest.tls import LOOPBACK, TlsConfig, TlsEgress, TlsIngress, is_loopback
 
 DRACK_OK = LRACK_OK = ERACK_OK = 0
+SELECT_RETRY_AFTER = 3.0  # seconds without COMMUNICATING before the host opens a fresh session
 
 
 def _settings(host: str, port: int, active: bool, device) -> secsgem.hsms.HsmsSettings:
@@ -283,12 +284,26 @@ class HsmsCollector:
         if not self._stopping.is_set() and self._handlers.get(name) is h:
             self._lost.put((name, h))
 
+    def _wait_session(self, name: str, h, timeout: float):
+        """Wait for COMMUNICATING, replacing a session that stalls; returns the handler that got there.
+
+        secsgem 0.3.0 can process a Select.req before the passive side has marked itself connected: it answers, then
+        fails to enter SELECTED, rejects our S1F13 and only retries after T3 (45 s). A new connection clears that."""
+        end = time.monotonic() + timeout
+        while not h.waitfor_communicating(min(SELECT_RETRY_AFTER, max(end - time.monotonic(), 0))):
+            if time.monotonic() >= end or self._stopping.is_set():
+                why = self._tunnels[name].last_error if name in self._tunnels else None
+                raise ConnectionError(
+                    f"HSMS session to {name} did not reach COMMUNICATING"
+                    + (f" ({why})" if why else "")
+                )
+            self._disable(h)
+            h = self._open(name)
+            h.enable()
+        return h
+
     def _bring_up(self, name: str, h, timeout: float) -> None:
-        if not h.waitfor_communicating(timeout):
-            why = self._tunnels[name].last_error if name in self._tunnels else None
-            raise ConnectionError(
-                f"HSMS session to {name} did not reach COMMUNICATING" + (f" ({why})" if why else "")
-            )
+        h = self._wait_session(name, h, timeout)
         if self._request_online:
             self._go_online(name, h)
         if self._setup_reports:
@@ -303,7 +318,7 @@ class HsmsCollector:
             self._open(name)
         for h in self._handlers.values():
             h.enable()
-        for name, h in self._handlers.items():
+        for name, h in list(self._handlers.items()):
             self._bring_up(name, h, timeout)
         if self._reconnect and self._supervisor is None:
             self._supervisor = threading.Thread(target=self._supervise, daemon=True)
@@ -334,7 +349,7 @@ class HsmsCollector:
                     self._bring_up(name, h, 10.0)
                 except (ConnectionError, OSError) as e:
                     self.last_error[name] = str(e)[:200]
-                    old = h
+                    old = self._handlers[name]  # _bring_up may have replaced h
                     if self._stopping.wait(delay):
                         return
                     delay = min(delay * 2, self._max_delay)
