@@ -24,6 +24,7 @@ copilots (SPC, FDC, yield, excursions). Self-hostable and air-gappable. Propriet
 - [Risks](#risks)
 - [License hygiene](#license-hygiene)
 - [Quickstart](#quickstart)
+- [Start to finish](#start-to-finish)
 - [Configuration](#configuration)
 - [Layout](#layout)
 - [Documentation index](#documentation-index)
@@ -525,6 +526,210 @@ Set the variables in [Configuration](#configuration) for tenant endpoints; witho
 id, input hashes); paste it into `docs/phase-6-checklist.md`. `--persist` (both commands) needs `WL_APP_PG_URL`. Tested on
 a live throwaway Postgres (`tools/fab_pilot/test_persist_live.py`; set `WL_PG_URL` to a superuser URL or install the
 Postgres 16 server binaries).
+
+## Start to finish
+
+The order to take a fresh checkout to every phase exit criterion. Steps build on each other, so go top to bottom. The
+commands were checked against the Makefile and config files, but **most of this path has never been run end to end**, so
+expect to fix things as you go. Tick a box in `docs/phase-N-checklist.md` only for a run you recorded.
+
+| Step | What | Phase | Needs |
+|---|---|---|---|
+| [0](#step-0-get-what-you-need) | Get what you need | all | hosts, accounts, people |
+| [1](#step-1-local-setup) | Local setup | P0 | Python, ngspice, Node |
+| [2](#step-2-tool-image-and-first-flow) | Tool image and first flow | P0 | Docker |
+| [3](#step-3-model-gateway) | Model gateway | P0 | model server |
+| [4](#step-4-design-benchmarks) | Design benchmarks | P1 | steps 2, 3 |
+| [5](#step-5-verify-and-signoff) | Verify and signoff | P2 | steps 2, 3 |
+| [6](#step-6-fab-plane) | Fab plane | P3 | datasets, bge-m3 |
+| [7](#step-7-analog) | Analog | P4 | step 2 |
+| [8](#step-8-dev-cluster-and-web-ui) | Dev cluster and web UI | P0, P7 | step 2, k3d |
+| [9](#step-9-hardening-and-ga) | Hardening and GA | P5 | step 8, external tester |
+| [10](#step-10-fab-pilot) | Fab pilot | P6 | a partner |
+| [11](#step-11-finish) | Finish | all | |
+
+Start the long lead-time items on day one, since they depend on other people: the external penetration tester, legal
+review (`secsgem`, model licenses, partner data agreement) and a pilot partner.
+
+### Step 0: get what you need
+
+- A Linux host with Docker, about 4 cores and 12 GB RAM for the EDA flows, run as a **non-root** user (the sandbox
+  refuses root).
+- Python 3.12+, Node 22+, `ngspice`, `git`, `curl`, `k3d`, `kubectl`, `kubeconform`.
+- An OpenAI-compatible model server (vLLM, SGLang or Ollama) serving the model named in `models/litellm-config.yaml`.
+  The 30B default needs a GPU.
+- Network access to Docker Hub, nixos.org, GitHub releases (PDKs), Hugging Face (bge-m3) and Kaggle (WM-811K).
+
+### Step 1: local setup
+
+    python -m venv .venv && . .venv/bin/activate
+    pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu   # skips the CUDA build
+    make install
+    make ci
+
+**Done when:** `make ci` passes, and CI is green on your repository.
+
+### Step 2: tool image and first flow
+
+    make image-digest            # must print the digest pinned in images/tools.lock.env
+    make image
+    make image-verify
+    make sandbox-smoke WL_SMOKE_IMAGE=ubuntu:24.04
+    make image-signoff-smoke     # real Magic, Netgen and OpenSTA on known-good and known-bad inputs
+    make baseline                # PicoRV32 to GDS, writes docs/baseline.json and docs/baseline.md
+    make flow-repro              # same flow twice; flow_repro.json must show repro.identical: true
+    make ibex-slang-check
+    make flow-all
+
+For the sandbox sign-off, install gVisor or Kata, run `make sandbox-record RUNTIME=runsc`, have a reviewer add the
+`Sandbox sign-off:` line to `docs/runtime-escape-review.md`, then run `make sandbox-signoff-check`.
+
+**Done when:** the baseline is recorded and `flow-repro` exits 0. Record in `docs/phase-0-checklist.md`.
+
+### Step 3: model gateway
+
+The evals and agents call a LiteLLM gateway. The easiest one is in the dev cluster (`make cluster-up audit-image api-image infra-apply`,
+see step 8). Before applying, set `VLLM_BASE_URL` in `infra/k3s/secrets-dev.yaml` to your model server.
+
+    kubectl -n wl-workflow port-forward svc/litellm 4000:4000       # separate terminal
+    export WL_GATEWAY_URL=http://localhost:4000
+    export WL_GATEWAY_KEY=sk-waferloop-dev                          # dev cluster only
+
+The default `VLLM_BASE_URL` uses host port 8000, which `make api` also uses. If both run on one machine, serve the model
+on another port (for example 8001) and change the secret to match.
+
+**Done when:** `make fab-copilots-live ARGS=--require-llm` passes. Paste its `COPILOTS-LIVE` line in
+`docs/phase-3-checklist.md`.
+
+### Step 4: design benchmarks
+
+    make eval-p1                 # 20 blocks x 3 PDKs, without and with the model
+    make eval-spec
+    make eval-hdl ARGS=--golden  # score the reference RTL first
+    make eval-hdl                # first model run; set thresholds from it
+    make eval-100                # 300 runs
+
+**Done when:** every PDK has at least 70% of the 20 blocks DRC/LVS-clean with no human edits (the table in
+`docs/baseline.md`). `eval-p1` lists failures by cause: fix the config, tuner ladder or RTL fixer, never the threshold.
+
+### Step 5: verify and signoff
+
+    make eval-p2-fixer           # fixer closure only, no model needed
+    make eval-p2 ARGS=--llm      # adds the coverage and formal criteria
+
+At least 3 signoff cases must start with violations. If fewer do, retune `core_util` and `target_density_pct` in
+`signoff_cases`; do not lower `min_dirty_signoff_cases`.
+
+**Done when:** the fixer closes at least 50% of DRC/LVS violations, the coverage and formal agents beat the baseline,
+and no stage ends as `tool_error`. The result is written into `docs/phase-2-checklist.md`.
+
+### Step 6: fab plane
+
+    make fab-demo
+    make fab-demo-hsms
+    make fab-eval
+    make fab-real ARGS="--download-secom --wm811k-pkl /path/LSWMD.pkl --calibrate"
+    WL_BGEM3_MODEL=BAAI/bge-m3 make bgem3-live
+    make sop-calibrate SOP_DIR=eval/sop_calibration/sops QUESTIONS=eval/sop_calibration/questions.jsonl MODEL=BAAI/bge-m3
+
+`LSWMD.pkl` is a manual Kaggle download. Loading a pickle can run code, so convert it in a throwaway environment.
+With a real tool or vendor simulator, also run `make hsms-live` (needs `WL_HSMS_LIVE_ENDPOINT` and `WL_HSMS_LIVE_DICT`).
+Get counsel sign-off (`docs/legal/secsgem-lgpl.md`) before shipping `secsgem`.
+
+**Done when:** SECOM, WM-811K and the simulated line demo are all recorded in `docs/phase-3-checklist.md`.
+
+### Step 7: analog
+
+    make analog-gate-sky130      # 45 corners on the pinned image
+    make analog-signoff          # gate, layout, DRC, LVS in one run
+    make sram-signoff            # SRAM macro, not required for the exit
+
+**Done when:** `make analog-signoff` exits 0 and `analog_signoff.json` shows `exit_criterion_met: true`. Record in
+`docs/phase-4-checklist.md`.
+
+### Step 8: dev cluster and web UI
+
+    make cluster-up audit-image api-image
+    make infra-apply db-migrate infra-smoke infra-verify-token
+    make web-install web-build web-test
+
+To sign in and run a design from the host:
+
+1. Add `127.0.0.1 keycloak.wl-identity` to `/etc/hosts`.
+2. Port-forward, one terminal each:
+
+       kubectl -n wl-identity port-forward svc/keycloak 8080:8080
+       kubectl -n wl-identity port-forward svc/openfga 18081:8080
+       kubectl -n wl-workflow port-forward svc/temporal 7233:7233
+       kubectl -n wl-data port-forward svc/postgres 5432:5432
+
+3. In both the worker and the API terminals:
+
+       export WL_OIDC_ISSUER=http://keycloak.wl-identity:8080/realms/waferloop
+       export WL_OPENFGA_URL=http://localhost:18081
+       export WL_OPENFGA_STORE_ID=$(kubectl -n wl-identity get cm openfga-ids -o jsonpath='{.data.store_id}')
+       export WL_OPENFGA_MODEL_ID=$(kubectl -n wl-identity get cm openfga-ids -o jsonpath='{.data.model_id}')
+       export WL_APP_PG_URL=postgresql://wl_app:wl-app-dev@localhost:5432/waferloop
+       export WL_AUDIT_PATH=$PWD/build/audit.jsonl
+       export WL_AUDIT_HMAC_KEY=<one random value, the same in both>
+       export WAFERLOOP_WORK_ROOT=$PWD/work
+
+4. Run `mkdir -p build work`, then `make worker` and `make api`. Open `http://localhost:8000` and sign in as
+   `dev-engineer` / `waferloop-dev` (project `demo`).
+5. Viewers: install KLayout (or set `WL_KLAYOUT_PYTHON=1` with the `klayout` pip module), and run
+   `make surfer-fetch SURFER_URL=<zip> SURFER_SHA256=<digest>` with `WL_SURFER_DIR=$PWD/build/surfer`.
+6. Latency: `make api-p95` (set `WL_API_TOKEN` to include signed-in routes).
+
+The dev realm has only an engineer. To try release approval or excursion decisions, add a user with the `approver` role
+in Keycloak and the matching OpenFGA tuple.
+
+**Done when:** a signed-in user starts a design run from the browser and watches it finish with a real GDS. Record in
+`docs/phase-7-checklist.md`.
+
+### Step 9: hardening and GA
+
+| Item | Commands | Done when |
+|---|---|---|
+| Deploy and tenant isolation | `make p5-deploy` then `make p5-prove` | both logs in `build/p5/` end with PASSED |
+| Disaster recovery | `make dr-apply DR_CONTEXT=...`, `make dr-drill SRC_DSN=... ADMIN_DSN=...` | restore, failover and point-in-time drills pass (`docs/dr-runbook.md`) |
+| Secrets | `make openbao-bootstrap` (`docs/ga/secrets.md`) | production OpenBao is unsealed and no dev secret is left |
+| Supply chain | `make supply-check`, run `supply-chain.yml` | the workflow passes |
+| Air-gap | `airgap-pin`, `airgap-save`, `airgap-build`, `airgap-install` (`docs/airgap-install.md`) | a clean install is timed at under 1 day |
+| Pen test | `make pentest-retest`, `make pentest-ready RENDERED=...`, `make pentest-ga` | an external test is closed and `pentest-ga` passes |
+
+Before `airgap-save`, record a license review and revision for each model in `infra/airgap/manifest.yaml`.
+
+### Step 10: fab pilot
+
+Sign the data agreement, get a read-only export, and have a partner engineer vet the baseline window. Then:
+
+    make fab-pilot ARGS="analyze --data DIR --tenant-id UUID --agreement-ref DA-ID --baseline-vetted-by NAME --tz ZONE --columns map.json"
+    make fab-pilot ARGS="confirm --file excursion.json --user NAME --rank N"
+
+**Done when:** one excursion is confirmed by the partner. Paste the `PILOT-DECISION` line in
+`docs/phase-6-checklist.md`.
+
+### Step 11: finish
+
+    make ci
+    make licence-check REQUIRE_SIGNOFF=1
+    make airgap-release-check
+    make sandbox-signoff-check
+    make pentest-ga
+
+**Finished when:** all five pass, every phase exit criterion has a recorded run, and [Status](#status) is updated from
+the checklists.
+
+### Work that still needs code
+
+Running the steps above does not cover these:
+
+- Design runs started from the API or UI do not use the planner, reviewer, coverage, formal, signoff fixer or PPA sweep.
+- The web UI has no screens for excursions, SPC charts or the SOP copilot.
+- No design worker is deployed in the cluster, so runs submitted to the in-cluster API stay queued.
+- OpenFGA permissions are not written when users or projects are created.
+- Kafka, ClickHouse, Loki, Tempo, Argo and Kueue are not in the dev cluster.
+- There is no OPC UA or MQTT ingestion, OR-Tools dispatch, cocotb, Verible, DFT, or long-term design-agent memory.
 
 ## Configuration
 
