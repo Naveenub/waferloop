@@ -17,7 +17,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-# Keep in step with migrations 0001/0003/0004/0006 (a test enforces this).
+# Keep in step with migrations 0001/0003/0004/0006/0007 (a test enforces this).
 RLS_TABLES = (
     "project",
     "agent_run",
@@ -35,6 +35,10 @@ RLS_TABLES = (
     "design_version",
     "flow_run",
     "approval",
+    "agent_step",
+    "checkpoints",
+    "checkpoint_blobs",
+    "checkpoint_writes",
 )
 
 _ROLE_SQL = "select rolsuper, rolbypassrls, current_user from pg_roles where rolname = current_user"
