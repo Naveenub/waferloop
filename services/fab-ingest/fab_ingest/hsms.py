@@ -50,8 +50,8 @@ from fab_ingest.pipeline import Ingestor, Sink
 from fab_ingest.tls import LOOPBACK, TlsConfig, TlsEgress, TlsIngress, is_loopback
 
 DRACK_OK = LRACK_OK = ERACK_OK = 0
-SELECT_RETRY_AFTER = 3.0  # seconds without COMMUNICATING before the host opens a fresh session
-
+# Seconds without COMMUNICATING before the host opens a fresh session: doubles from the first value up to the second.
+SELECT_RETRY_FIRST, SELECT_RETRY_MAX = 1.0, 3.0
 
 def _settings(host: str, port: int, active: bool, device) -> secsgem.hsms.HsmsSettings:
     mode = secsgem.hsms.HsmsConnectMode.ACTIVE if active else secsgem.hsms.HsmsConnectMode.PASSIVE
@@ -288,9 +288,11 @@ class HsmsCollector:
         """Wait for COMMUNICATING, replacing a session that stalls; returns the handler that got there.
 
         secsgem 0.3.0 can process a Select.req before the passive side has marked itself connected: it answers, then
-        fails to enter SELECTED, rejects our S1F13 and only retries after T3 (45 s). A new connection clears that."""
+        fails to enter SELECTED, rejects our S1F13 and only retries after T3 (45 s). A new connection clears that.
+        It can happen several times in a row on a loaded machine, so the first retries come early."""
         end = time.monotonic() + timeout
-        while not h.waitfor_communicating(min(SELECT_RETRY_AFTER, max(end - time.monotonic(), 0))):
+        wait = SELECT_RETRY_FIRST
+        while not h.waitfor_communicating(min(wait, max(end - time.monotonic(), 0))):
             if time.monotonic() >= end or self._stopping.is_set():
                 why = self._tunnels[name].last_error if name in self._tunnels else None
                 raise ConnectionError(
@@ -300,6 +302,7 @@ class HsmsCollector:
             self._disable(h)
             h = self._open(name)
             h.enable()
+            wait = min(wait * 2, SELECT_RETRY_MAX)
         return h
 
     def _bring_up(self, name: str, h, timeout: float) -> None:
@@ -360,6 +363,9 @@ class HsmsCollector:
 
     def stop(self) -> None:
         self._stopping.set()
+        # join first, or a reconnect in flight can open a session after the loop below
+        if self._supervisor is not None:
+            self._supervisor.join(timeout=15.0)
         for h in self._handlers.values():
             self._disable(h)
         for t in self._tunnels.values():
