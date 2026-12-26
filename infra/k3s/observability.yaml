@@ -20,7 +20,8 @@ data:
       # Nothing deploys these two yet (no image, no manifest), so `up` is 0 until they land. The job name
       # is the one infra/slo/prometheus-rules.yaml uses in up{job="wl-api"}.
       - job_name: wl-api
-        static_configs: [{targets: ["wl-api.wl-workflow.svc.cluster.local:8000"]}]
+        static_configs: [{targets: ["wl-api.wl-data.svc.cluster.local:8000"]}]
+        authorization: {credentials_file: /etc/prometheus-api/WL_METRICS_TOKEN}
       - job_name: wl-design-worker
         static_configs: [{targets: ["wl-design-worker.wl-workflow.svc.cluster.local:9100"]}]
 ---
@@ -58,11 +59,14 @@ spec:
           volumeMounts:
             - {name: cfg, mountPath: /etc/prometheus}
             - {name: rules, mountPath: /etc/prometheus-rules}
+            - {name: api-metrics, mountPath: /etc/prometheus-api, readOnly: true}
       volumes:
         - name: cfg
           configMap: {name: prometheus-config}
         - name: rules
           configMap: {name: prometheus-rules}
+        - name: api-metrics
+          secret: {secretName: api-metrics}
 ---
 apiVersion: v1
 kind: ConfigMap
