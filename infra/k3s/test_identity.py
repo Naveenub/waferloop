@@ -122,11 +122,13 @@ def test_dev_realm_patch_runs_from_the_mounted_script(tmp_path):
 
 
 def test_dev_user_matches_authz_and_openfga_fixtures():
-    from importlib.machinery import SourceFileLoader
+    from importlib.util import module_from_spec, spec_from_file_location
 
     from authz import ROLE_PERMISSIONS
 
-    dev = SourceFileLoader("dev_realm", str(ROOT / "infra/auth/dev_realm.py")).load_module()
+    spec = spec_from_file_location("dev_realm", ROOT / "infra/auth/dev_realm.py")
+    dev = module_from_spec(spec)
+    spec.loader.exec_module(dev)
     realm = json.loads((ROOT / "infra/auth/keycloak-realm.json").read_text())
     (u,) = dev.patch(realm)["users"]
     fx = json.loads((ROOT / "infra/auth/openfga-dev-tuples.json").read_text())["tuples"]
