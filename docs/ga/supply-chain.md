@@ -5,7 +5,7 @@ Workflow: `.github/workflows/supply-chain.yml`. Local parts: `make supply-check`
 | Step | Blocks the merge when |
 |---|---|
 | Trivy `fs` (misconfig, secrets) | any HIGH/CRITICAL; `infra/k3s/secrets-dev.yaml` is excluded (throwaway dev values) |
-| Trivy on every manifest image | HIGH/CRITICAL with a fix available; an image without a version tag fails earlier in `tools.supplychain.images` |
+| Trivy on every manifest image | HIGH/CRITICAL with a fix available; an image without a version tag fails earlier in `tools.supplychain.images`; images with an unexpired entry in `tools/supplychain/image-waivers.txt` only warn |
 | Trivy on the built `audit-ship` image | same |
 | Syft SBOM (SPDX JSON) | always produced, uploaded as an artifact |
 | cosign sign + attest SBOM (main only, keyless OIDC) | signing, attestation or either verify fails |
