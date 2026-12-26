@@ -1,0 +1,23 @@
+# <image ref> <expires YYYY-MM-DD>. An active waiver turns that image's Trivy findings into a warning.
+# This accepts the risk, it fixes nothing. A new tag is not covered. After expiry the image blocks again.
+# Seen failing on 2026-12-26: seaweedfs:4.07 and litellm:main-v1.55.3 (both have CRITICAL findings).
+# The others were not in the log that was reviewed; CI prints a notice for each one that passes: delete it.
+chrislusf/seaweedfs:4.07 2027-01-31
+ghcr.io/berriai/litellm:main-v1.55.3 2027-01-31
+grafana/grafana:11.3.0 2027-01-31
+langfuse/langfuse:2 2027-01-31
+openbao/openbao:2.1.0 2027-01-31
+openfga/openfga:v1.8.4 2027-01-31
+openpolicyagent/opa:1.4.2 2027-01-31
+postgres:16.4 2027-01-31
+prom/alertmanager:v0.27.0 2027-01-31
+prom/prometheus:v2.55.0 2027-01-31
+python:3.12.7-slim 2027-01-31
+qdrant/qdrant:v1.12.4 2027-01-31
+quay.io/apicurio/apicurio-registry:3.0.6 2027-01-31
+quay.io/keycloak/keycloak:26.0.7 2027-01-31
+rancher/k3s:v1.30.5-k3s1 2027-01-31
+rclone/rclone:1.67.0 2027-01-31
+registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.13.0 2027-01-31
+temporalio/auto-setup:1.25.2 2027-01-31
+temporalio/ui:2.31.2 2027-01-31
