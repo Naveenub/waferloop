@@ -165,3 +165,23 @@ spec:
   target: {name: openfga-secrets, creationPolicy: Owner}
   data:
     - {secretKey: "OPENFGA_DATASTORE_URI", remoteRef: {key: wl/platform/openfga, property: datastore_uri}}
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata: {name: api-metrics, namespace: wl-data}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: openbao}
+  target: {name: api-metrics, creationPolicy: Owner}
+  data:
+    - {secretKey: "WL_METRICS_TOKEN", remoteRef: {key: wl/platform/api, property: metrics_token}}
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata: {name: api-metrics, namespace: wl-obs}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: openbao}
+  target: {name: api-metrics, creationPolicy: Owner}
+  data:
+    - {secretKey: "WL_METRICS_TOKEN", remoteRef: {key: wl/platform/api, property: metrics_token}}
