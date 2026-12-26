@@ -1,10 +1,12 @@
 """The supply-chain gate must gate: static checks on the workflow, pinned images in manifests."""
 
+from datetime import date
 from pathlib import Path
 
 import yaml
 
 from tools.supplychain.images import images, unpinned
+from tools.supplychain.waivers import FILE, active
 
 ROOT = Path(__file__).parents[2]
 WF = yaml.safe_load((ROOT / ".github/workflows/supply-chain.yml").read_text())
@@ -45,3 +47,10 @@ def test_tool_versions_are_pinned_and_top_level_permissions_are_read_only():
     assert WF["permissions"] == {"contents": "read"}
     for v in ("TRIVY_VERSION", "SYFT_VERSION", "COSIGN_VERSION"):
         assert WF["env"][v].startswith("v") and WF["env"][v] != "latest"
+
+
+def test_waivers_expire_and_name_only_images_in_the_manifests():
+    assert active("# c\na:1 2027-01-31\n", date(2027, 1, 31)) == ["a:1"]
+    assert active("a:1 2027-01-31\n", date(2027, 2, 1)) == []
+    found = images(*(str(ROOT / d) for d in ("infra/k3s", "infra/openbao", "infra/dr")))
+    assert set(active(FILE.read_text(), date.min)) <= found
