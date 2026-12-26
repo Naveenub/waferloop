@@ -31,6 +31,7 @@ def _load(name: str):
 M3 = _load("0003_fab_child_rls.py")
 M4 = _load("0004_force_rls_app_role.py")
 M6 = _load("0006_design_plane_rls.py")
+M7 = _load("0007_agent_persist_rls.py")
 
 HERE_DATA = str(HERE)
 FAB_TABLES = ("equipment", "process_step", "lot", "wafer", "track_event", "measurement")
@@ -142,6 +143,8 @@ def pg():
         assert not sql(stmt).startswith("ERR"), stmt
     for stmt in M6.upgrade_sql():  # 0006: design plane + approval
         assert not sql(stmt).startswith("ERR"), stmt
+    for stmt in M7.upgrade_sql():  # 0007: agent step log + checkpoints
+        assert not sql(stmt).startswith("ERR"), stmt
     sql("alter role wl_app login")  # the deployment does this out of band
     sql.url = url
     yield sql
@@ -249,6 +252,57 @@ def test_design_plane_and_approval_are_tenant_isolated(pg):
     assert pg("select count(*) from approval", "wl_app").startswith("ERR")  # no tenant: closed
 
 
+# ---------------------------------------------------------------- 0007: step log + checkpoints
+
+
+def test_0007_matches_the_installed_checkpoint_schema():
+    saver = pytest.importorskip("langgraph.checkpoint.postgres").PostgresSaver
+    assert len(saver.MIGRATIONS) == M7.SAVER_VERSIONS
+
+
+def test_app_role_persists_a_run_and_other_tenants_cannot_read_it(pg):
+    pytest.importorskip("psycopg")
+    pytest.importorskip("langgraph.checkpoint.postgres")
+    from typing import TypedDict
+
+    from langgraph.graph import END, START, StateGraph
+
+    from agents.graphs.persist import pg_persist
+
+    class State(TypedDict):
+        rtl: str
+
+    ta, tb = _seed(pg)
+    url = pg.url.replace("postgres@", "wl_app@", 1)
+    key, cfg = f"{ta}/blk-sky130", {"configurable": {"thread_id": f"{ta}/blk-sky130"}}
+    builder = StateGraph(State)
+    builder.add_node("rtl", lambda s: {"rtl": s["rtl"] + " endmodule"})
+    builder.add_edge(START, "rtl")
+    builder.add_edge("rtl", END)
+
+    persist, close = pg_persist(url, ta)
+    try:
+        sink, saver = persist(key)
+        graph = builder.compile(checkpointer=saver)
+        graph.invoke({"rtl": "module a;"}, cfg)
+        sink.step("rtl", {"ok": True})
+        sink.finish("done")
+        assert graph.get_state(cfg).values["rtl"] == "module a; endmodule"
+    finally:
+        close()
+
+    persist, close = pg_persist(url, tb)
+    try:
+        _, other = persist(f"{tb}/blk-sky130")
+        assert other.get_tuple(cfg) is None
+    finally:
+        close()
+    for t in ("agent_step", *M7.CHECKPOINT_TABLES):
+        assert int(pg(f"select count(*) from {t}", "wl_app", ta)) > 0, t
+        assert pg(f"select count(*) from {t}", "wl_app", tb) == "0", t
+        assert pg(f"select count(*) from {t}", "wl_app").startswith("ERR"), t
+
+
 # ---------------------------------------------------------------- 0004: owner bypass closed
 
 
@@ -259,7 +313,10 @@ def test_migration_covers_exactly_the_rls_tables_and_guard_agrees():
     import rls_guard
 
     assert set(M4.RLS_TABLES) == (set(M3.CHILDREN) | {"fab", "project", "agent_run"})
-    assert set(rls_guard.RLS_TABLES) == set(M4.RLS_TABLES) | set(M6.CHILDREN)
+    assert set(rls_guard.RLS_TABLES) == set(M4.RLS_TABLES) | set(M6.CHILDREN) | {
+        "agent_step",
+        *M7.CHECKPOINT_TABLES,
+    }
     assert "password" not in " ".join(M4.upgrade_sql()).lower()  # no credential in a migration
 
 
