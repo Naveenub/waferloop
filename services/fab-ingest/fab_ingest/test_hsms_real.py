@@ -1,6 +1,7 @@
 """HSMS against tool-like peers: tool-defined layout, host-driven report setup, mutual TLS."""
 
 import socket
+import threading
 import time
 from contextlib import contextmanager
 from dataclasses import replace
@@ -61,7 +62,7 @@ def _line(
     strict=False,
     setup=False,
     u4=False,
-    start_timeout=8,
+    start_timeout=20,  # a ceiling, not a delay: start() returns as soon as every tool is up
 ):
     ports = {n: _free_port() for n in EQUIPMENT}
     eqs = {
@@ -183,12 +184,13 @@ def test_mutual_tls_roundtrip(tmp_path):
         _same_as_direct(eqs, col, sink)
 
 
-def test_host_recovers_when_the_tool_misses_the_first_select():
+@pytest.mark.parametrize("misses", [1, 3])
+def test_host_recovers_when_the_tool_misses_select(misses):
     """secsgem race, forced: the tool gets Select.req before it has marked itself connected."""
     port = _free_port()
     eq = HsmsEquipment("T", port=port)
     state = eq._h.protocol.connection_state
-    connect, delays = state.connect, [0.5]
+    connect, delays = state.connect, [0.5] * misses
 
     def late_connect() -> None:
         if delays:
@@ -199,8 +201,33 @@ def test_host_recovers_when_the_tool_misses_the_first_select():
     eq.start()
     col = HsmsCollector({"T": ("127.0.0.1", port)}, TENANT_ID, {}, MemorySink())
     try:
-        col.start(timeout=15)
+        col.start(timeout=20)
         assert not delays
+    finally:
+        eq.stop(timeout=1.0)
+        col.stop()
+
+
+def test_stop_waits_for_a_reconnect_in_flight():
+    """A session opened after stop() would retry forever and keep the process from exiting."""
+    port = _free_port()
+    eq = HsmsEquipment("T", port=port)
+    eq.start()
+    col = HsmsCollector({"T": ("127.0.0.1", port)}, TENANT_ID, {}, MemorySink())
+    try:
+        col.start(timeout=20)
+        reopening, open_session = threading.Event(), col._open
+
+        def slow_open(name):
+            reopening.set()
+            time.sleep(0.5)
+            return open_session(name)
+
+        col._open = slow_open
+        col._lost.put(("T", col._handlers["T"]))  # as if the tool had dropped
+        assert reopening.wait(5)
+        col.stop()
+        assert not col._supervisor.is_alive()
     finally:
         eq.stop(timeout=1.0)
         col.stop()
