@@ -1,0 +1,77 @@
+# The API gateway (apps/api). Image: images/api.Dockerfile, loaded by `make api-image`.
+#
+# In wl-data, not wl-workflow, because approvals and excursion decisions are written to the `audit-log` claim (audit.yaml),
+# as UID 10001. One replica with Recreate: the claim is ReadWriteOnce and the once-per-gate check is per process.
+# With WL_APP_PG_URL set the API refuses to start until the migrations have run, so it restarts until `make db-migrate`.
+# The OpenFGA ids come from ConfigMap `openfga-ids`, copied here by `make api-wire`; without them project routes deny.
+# No design worker is deployed yet: a submitted run stays queued in Temporal.
+apiVersion: v1
+kind: Service
+metadata: {name: wl-api, namespace: wl-data}
+spec:
+  selector: {app: wl-api}
+  ports: [{name: http, port: 8000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: wl-api, namespace: wl-data}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: wl-api}
+  template:
+    metadata:
+      labels: {app: wl-api}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: waferloop/api:0.0.1
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: APP_PASSWORD
+              valueFrom: {secretKeyRef: {name: pg-credentials, key: APP_PASSWORD}}
+            - {name: WL_APP_PG_URL, value: "postgresql://wl_app:$(APP_PASSWORD)@postgres:5432/waferloop"}
+            - {name: WL_OIDC_ISSUER, value: "http://keycloak.wl-identity:8080/realms/waferloop"}
+            - {name: WL_OPENFGA_URL, value: "http://openfga.wl-identity:8080"}
+            - name: WL_OPENFGA_STORE_ID
+              valueFrom: {configMapKeyRef: {name: openfga-ids, key: store_id, optional: true}}
+            - name: WL_OPENFGA_MODEL_ID
+              valueFrom: {configMapKeyRef: {name: openfga-ids, key: model_id, optional: true}}
+            - {name: WL_TEMPORAL_ADDR, value: "temporal.wl-workflow:7233"}
+            - {name: WL_AUDIT_PATH, value: /var/lib/waferloop/audit/audit.jsonl}
+            - {name: WL_AUDIT_REQUIRED, value: "1"}
+            - name: WL_AUDIT_HMAC_KEY
+              valueFrom: {secretKeyRef: {name: audit-credentials, key: WL_AUDIT_HMAC_KEY}}
+            - name: WL_METRICS_TOKEN
+              valueFrom: {secretKeyRef: {name: api-metrics, key: WL_METRICS_TOKEN}}
+            - {name: WAFERLOOP_WORK_ROOT, value: /tmp/work}
+          ports: [{name: http, containerPort: 8000}]
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8000}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8000}
+            initialDelaySeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 768Mi}
+          volumeMounts:
+            - {name: audit-log, mountPath: /var/lib/waferloop/audit}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: audit-log
+          persistentVolumeClaim: {claimName: audit-log}
+        - name: tmp
+          emptyDir: {sizeLimit: 1Gi}
