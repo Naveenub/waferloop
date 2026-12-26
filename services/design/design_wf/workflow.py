@@ -36,6 +36,10 @@ from temporalio.common import RetryPolicy, WorkflowIDConflictPolicy
 from temporalio.exceptions import ApplicationError
 from temporalio.worker import Worker
 
+with workflow.unsafe.imports_passed_through():  # activity-only code, not sandboxed workflow code
+    from adapters.open.artifact_store import store_from_env
+    from data.flow_store import FlowStore, RecordingBackend, UnknownTenant
+
 TASK_QUEUE = "wl-design"
 GATES = ("spec", "release")
 DECISIONS = ("approved", "rejected")
@@ -53,6 +57,8 @@ class BlockRequest:
         None  # with WL_APP_PG_URL: log agent_step rows and checkpoint graph state
     )
     gates: list[str] = field(default_factory=list)  # gates the run waits for; only "release" blocks
+    tenant: str | None = None  # tenant name; with `project` and WL_APP_PG_URL: store flow results
+    project: str | None = None
 
 
 @dataclass
@@ -94,25 +100,49 @@ def _run_stage(req: BlockRequest, first: bool) -> dict:
     runner.work_root.mkdir(parents=True, exist_ok=True)
     # Tool jobs go under the backend root: align it, or the API lists no artifacts.
     runner.backend.work_root = runner.work_root.resolve()
-    close = None
+    close = store = conn = None
     runner.persist = _memory_persist
     if req.tenant_id and os.environ.get("WL_APP_PG_URL"):
         from agents.graphs.persist import pg_persist
 
         runner.persist, close = pg_persist(os.environ["WL_APP_PG_URL"], req.tenant_id)
     try:
+        if req.tenant and req.project and os.environ.get("WL_APP_PG_URL"):
+            conn, store = _result_store(req, runner.work_root.resolve())
+            store.start(req.project, req.run_key, req.block, req.pdk)
+            runner.backend = RecordingBackend(runner.backend, store)
         out = runner.step(req.block, req.pdk, first=first)
         res = out.pop("result")
         if res is not None:
+            if store:
+                store.finish(
+                    ok=res.flow_ok and not res.stop_reason, best_config_hash=res.config_hash
+                )          
             # Completed runs only: an infra error is retried and counted once it finishes.
             FLOW_RUNS.labels(res.pdk, "success" if res.flow_ok else "failure").inc()
             out["result"] = asdict(res)
         return out
+    except UnknownTenant as e:
+        raise ApplicationError(str(e), non_retryable=True) from e
     except (KeyError, ValueError) as e:  # malformed block or unknown pdk: retrying cannot help
         raise ApplicationError(f"bad request: {e}", non_retryable=True) from e
     finally:
         if close:
             close()
+        if conn:
+            conn.close()
+
+
+def _result_store(req: BlockRequest, work_root: Any) -> tuple[Any, FlowStore]:
+    import psycopg
+
+    conn = psycopg.connect(os.environ["WL_APP_PG_URL"], autocommit=True)
+    try:
+        artifacts = store_from_env(req.tenant)
+        return conn, FlowStore(conn, req.tenant, work_root=work_root, artifacts=artifacts)
+    except Exception:
+        conn.close()
+        raise
 
 
 @activity.defn
