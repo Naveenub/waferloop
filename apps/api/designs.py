@@ -232,7 +232,14 @@ async def submit_design(
     )
 
     rid = run_id_for(tenant_id, project_id, spec)
-    req = BlockRequest(spec.block.model_dump(exclude_none=True), spec.pdk, rid, gates=["release"])
+    req = BlockRequest(
+        spec.block.model_dump(exclude_none=True),
+        spec.pdk,
+        rid,
+        gates=["release"],
+        tenant=tenant_id,
+        project=project_id,
+    )
     try:
         await client.start_workflow(
             DesignBlockWorkflow.run,
