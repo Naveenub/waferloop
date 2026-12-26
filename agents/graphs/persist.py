@@ -82,12 +82,10 @@ def recorded(name: str, fn: Callable[[Any], dict], sink: Any) -> Callable[[Any],
 
 
 def pg_checkpointer(conn: Any) -> Any:
-    """LangGraph `PostgresSaver` on an autocommit psycopg connection; creates its own tables."""
+    """LangGraph `PostgresSaver` on an autocommit psycopg connection. Migration 0007 owns the tables (no `setup()`)."""
     from langgraph.checkpoint.postgres import PostgresSaver
 
-    saver = PostgresSaver(conn)
-    saver.setup()
-    return saver
+    return PostgresSaver(conn)
 
 
 def pg_persist(
@@ -102,6 +100,8 @@ def pg_persist(
     ckpt = psycopg.connect(
         url, autocommit=True, row_factory=dict_row
     )  # PostgresSaver requires both
+    # The saver issues its own statements, so bind for the whole session: this connection serves one tenant.
+    ckpt.execute("select set_config('app.tenant_id', %s, false)", (str(tid),))
 
     def persist(run_key: str) -> tuple[Any, Any]:
         return PgStepSink(steps, tid, run_key), pg_checkpointer(ckpt)
