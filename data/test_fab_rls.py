@@ -32,6 +32,7 @@ M3 = _load("0003_fab_child_rls.py")
 M4 = _load("0004_force_rls_app_role.py")
 M6 = _load("0006_design_plane_rls.py")
 M7 = _load("0007_agent_persist_rls.py")
+M8 = _load("0008_flow_result_rls.py")
 
 HERE_DATA = str(HERE)
 FAB_TABLES = ("equipment", "process_step", "lot", "wafer", "track_event", "measurement")
@@ -144,6 +145,8 @@ def pg():
     for stmt in M6.upgrade_sql():  # 0006: design plane + approval
         assert not sql(stmt).startswith("ERR"), stmt
     for stmt in M7.upgrade_sql():  # 0007: agent step log + checkpoints
+        assert not sql(stmt).startswith("ERR"), stmt
+    for stmt in M8.upgrade_sql():  # 0008: flow result tables
         assert not sql(stmt).startswith("ERR"), stmt
     sql("alter role wl_app login")  # the deployment does this out of band
     sql.url = url
@@ -316,6 +319,7 @@ def test_migration_covers_exactly_the_rls_tables_and_guard_agrees():
     assert set(rls_guard.RLS_TABLES) == set(M4.RLS_TABLES) | set(M6.CHILDREN) | {
         "agent_step",
         *M7.CHECKPOINT_TABLES,
+        *M8.CHILDREN,
     }
     assert "password" not in " ".join(M4.upgrade_sql()).lower()  # no credential in a migration
 
@@ -375,3 +379,72 @@ def test_0004_runs_as_a_non_superuser_owner():
     """CloudNativePG migrates as a CREATEROLE owner, which may not name SUPERUSER in ALTER ROLE."""
     alters = [s for s in M4.upgrade_sql() if "alter role" in s]
     assert alters and all(s.startswith("do $$ begin if exists") for s in alters)
+
+
+# ---------------------------------------------------------------- 0008: flow results
+
+
+class _FakeS3:
+    def __init__(self) -> None:
+        self.objects: dict[tuple[str, str], bytes] = {}
+
+    def upload_file(self, path: str, bucket: str, key: str) -> None:
+        self.objects[(bucket, key)] = Path(path).read_bytes()
+
+
+class _Backend:
+    def __init__(self, result) -> None:
+        self.result = result
+
+    def place_route(self, netlist: str, cfg: dict):
+        return self.result
+
+
+def test_flow_results_are_stored_uploaded_and_tenant_isolated(pg, tmp_path):
+    pytest.importorskip("psycopg")
+    from adapters.contract import StageResult
+    from adapters.manifest import config_hash
+    from adapters.open.artifact_store import S3ArtifactStore
+    from data.flow_store import FlowStore, RecordError, RecordingBackend, UnknownTenant
+
+    ta, tb = _seed(pg)
+    root = tmp_path.resolve()
+    (root / "top.gds").write_bytes(b"gds")
+    outside = tmp_path.parent / f"{ta}.log"
+    outside.write_text("not ours")
+    result = StageResult(
+        status="ok",
+        exit_code=0,
+        artifacts={"gds": (root / "top.gds").as_uri(), "log": outside.as_uri()},
+        metrics={"wns_ns": 0.5, "area_um2": 100.0, "drc_count": 0.0, "lvs_clean": 1.0},
+        violations=[{"kind": "drc", "severity": "warning", "message": "m\0", "bbox": [0, 0, 1, 1]}],
+        tool_version="librelane",
+    )
+    knobs = {"core_util": 40, "target_density_pct": 50, "clock_period_ns": 10.0}
+    s3 = _FakeS3()
+    block = {"name": "alu", "top": "alu", "source": "git:o/r", "rev": "0" * 40}
+    with _conn(pg, "wl_app") as c:
+        with pytest.raises(UnknownTenant):
+            FlowStore(c, "nobody", work_root=root)
+        store = FlowStore(c, f"a{ta}", work_root=root, artifacts=S3ArtifactStore(s3, "b"))
+        run_id = store.start("p", "run-1", block, "sky130")
+        assert store.start("p", "run-1", block, "sky130") == run_id  # idempotent
+        backend = RecordingBackend(_Backend(result), store)
+        assert backend.place_route("n", {"pdk": "sky130", **knobs}) is result
+        store.finish(ok=True, best_config_hash=config_hash(knobs))
+
+        assert list(s3.objects.values()) == [b"gds"]  # the file outside the work dir stays put
+        assert pg("select uri from artifact where kind='gds'", "wl_app", ta).startswith("s3://b/")
+        assert pg("select bytes from artifact where kind='gds'", "wl_app", ta) == "3"
+        assert pg("select count(*) from artifact where sha256 is null", "wl_app", ta) == "1"
+        assert pg("select status from flow_run", "wl_app", ta) == "done"
+        row = pg("select area_um2, drc_count, lvs_clean from ppa_metric", "wl_app", ta)
+        assert row == "100|0|t"
+        for t in M8.CHILDREN:
+            assert int(pg(f"select count(*) from {t}", "wl_app", ta)) > 0, t
+            assert pg(f"select count(*) from {t}", "wl_app", tb) == "0", t
+            assert pg(f"select count(*) from {t}", "wl_app").startswith("ERR"), t
+
+        store.flow_run_id = uuid.uuid4()  # no such run: the write fails and must surface
+        with pytest.raises(RecordError):
+            backend.place_route("n", knobs)
