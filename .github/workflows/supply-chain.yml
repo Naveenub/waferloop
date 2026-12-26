@@ -33,10 +33,17 @@ jobs:
           python -m tools.supplychain.images infra/k3s infra/openbao infra/dr | sort -u > images.txt
           # Scan every image before failing, so one run reports them all. waferloop/* is built here, never
           # pushed under that name; the `image` job scans audit-ship after building it.
+          waived=$(python -m tools.supplychain.waivers)
           failed=()
           while read -r img; do
             case "$img" in waferloop/*) continue ;; esac
-            trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$img" </dev/null || failed+=("$img")
+            if trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$img" </dev/null; then
+              if grep -qxF "$img" <<<"$waived"; then echo "::notice::passes, delete its waiver: $img"; fi
+            elif grep -qxF "$img" <<<"$waived"; then
+              echo "::warning::findings accepted by waiver: $img"
+            else
+              failed+=("$img")
+            fi
           done < images.txt
           if [ "${#failed[@]}" -gt 0 ]; then
             printf 'failed: %s\n' "${failed[@]}"
