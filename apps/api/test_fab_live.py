@@ -1,7 +1,7 @@
-"""The excursion and SPC-chart routes against a real Postgres: migrations 0001-0004 and 0006, the non-owner `wl_app` role,
-forced RLS, and the startup guard. test_fab.py runs the same routes on a fake connection; this is what the fake cannot
-show: that the tenant is bound before the first query, that RLS (not the handler) hides the other tenant's rows, that the
-row lock and the single-decision rule hold, and that a failed audit write rolls the decision back.
+"""The excursion and SPC-chart routes against a real Postgres: migrations 0001-0004, 0006 and 0007, the non-owner `wl_app`
+role, forced RLS, and the startup guard. test_fab.py runs the same routes on a fake connection; this is what the fake 
+cannot show: that the tenant is bound before the first query, that RLS (not the handler) hides the other tenant's rows, that
+the row lock and the single-decision rule hold, and that a failed audit write rolls the decision back.
 
 Uses the throwaway-cluster fixture of tools/fab_pilot/test_persist_live.py (or WL_PG_URL); skipped without Postgres server
 binaries or psycopg.
