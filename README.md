@@ -58,8 +58,8 @@ What has run against something real, as far as the checklists record:
 - real tool containers on plain `runc` in the sandbox smoke; two internal code-level penetration-test passes
 
 What has **not** run: the pinned image, the 20-block x 3-PDK suite, the spec-to-RTL benchmark with a model, the gVisor/Kata
-smoke and sign-off, anything in a cluster beyond the dev manifests, a disaster-recovery drill, the supply-chain workflow, an
-air-gap bundle build, an external penetration test, the web UI in a browser, and any real partner data.
+smoke and sign-off, anything in a cluster beyond the dev manifests, a disaster-recovery drill on a cluster, a clean supply-chain run, an
+air-gap bundle build, an external penetration test, the web UI against the cluster, and any real partner data.
 
 | Phase | State | Details |
 |---|---|---|
@@ -68,9 +68,9 @@ air-gap bundle build, an external penetration test, the web UI in a browser, and
 | P2 Verify and signoff | Code, tests and eval gates in (6 signoff, 11 coverage and 16 formal cases); stages run once on real sby/Verilator/Netgen outside the image; exit criteria not met, nothing run on the real image | `docs/phase-2-checklist.md` |
 | P3 Fab plane | Implemented against simulated data, including HSMS ingest and forced row-level security; SECOM run (T2/Q near chance, exceedance score AUC 0.63, see checklist); WM-811K run, SOP threshold calibration and a real-tool run are still open; live ClickHouse test passed | `docs/phase-3-checklist.md` |
 | P4 Analog | Block: LDO (chosen; the exit needs one block); bandgap out of scope. LDO passes the 45-corner gate on real SKY130 models, on the host and through the sandboxed `DockerRunner` (on a stand-in image, not the pinned one); the LDO has a scripted layout that is DRC/LVS-clean on dev tools, and `make analog-signoff` chains gate, layout, DRC and LVS, but it has not run on the pinned image, so exit not met | `docs/phase-4-checklist.md` |
-| P5 Hardening and GA | Building blocks in and tested against stubs (OPA on the EDA and fab MCP servers, audit log, RBAC, Avro/Apicurio, air-gap bundle, SLO rules, DR drill tool and DR manifests, tenant provisioning); production OpenBao overlay, supply-chain workflow and GA docs written but never run; two internal pen-test passes (15 findings, all fixed), no external test; nothing deployed, no drill, exit not met | `docs/phase-5-checklist.md`, `docs/threat-model.md`, `docs/sandbox-policy.md`, `docs/pentest-findings.md` |
+| P5 Hardening and GA | Building blocks in and tested against stubs (OPA on the EDA and fab MCP servers, audit log, RBAC, Avro/Apicurio, air-gap bundle, SLO rules, DR drill tool and DR manifests, tenant provisioning); production OpenBao overlay and GA docs written but never run; supply-chain scan runs in CI with time-limited image waivers; two internal pen-test passes (15 findings, all fixed), no external test; nothing deployed, local logical restore drill only, exit not met | `docs/phase-5-checklist.md`, `docs/threat-model.md`, `docs/sandbox-policy.md`, `docs/pentest-findings.md` |
 | P6 Fab pilot | Path built and tested on simulator-generated partner-shaped CSVs; no real partner, exit not met | `docs/phase-6-checklist.md` |
-| P7 API and UI | Status API, Keycloak OIDC + OpenFGA on the tenant endpoints, design and approval endpoints for the human gates, fab endpoints (excursions with the human decision, SPC charts, SOP copilot), layout and waveform viewer endpoints, and the Next.js UI (sign-in with PKCE, design runs, approvals, viewers) are in, tested with stubs; the excursion routes also run against a real Postgres. The UI has no fab panel, and nothing was run in a browser or against live Keycloak, OpenFGA or Temporal; exit not met | `docs/phase-7-checklist.md` |
+| P7 API and UI | Status API, Keycloak OIDC + OpenFGA on the tenant endpoints, design and approval endpoints for the human gates, fab endpoints (excursions with the human decision, SPC charts, SOP copilot), layout and waveform viewer endpoints, and the Next.js UI (sign-in with PKCE, design runs, approvals, viewers) are in, tested with stubs; the excursion routes also run against a real Postgres. The UI has no fab panel, sign-in and a design run passed against live Keycloak, OpenFGA and Temporal outside the cluster (no EDA result, no Docker); layout viewer run in Chromium, Surfer itself not run; API p95 target not met on layout routes; exit not met | `docs/phase-7-checklist.md` |
 
 The checklists in `docs/` are the source of truth: a box is ticked only when a run is recorded, and `apps/api` reads them to
 report progress (`GET /v1/checklists`).
@@ -79,7 +79,7 @@ report progress (`GET /v1/checklists`).
 
 This is the target architecture from the blueprint. What exists today is under [Status](#status) and [Layout](#layout).
 Built but not yet run for real: the Keycloak/OpenFGA/OPA/Apicurio stack (manifests in `infra/k3s/identity.yaml` are
-validated offline; the API calls Keycloak and OpenFGA, tested with stubs), the Next.js UI (static export, no browser run),
+validated offline; the API calls Keycloak and OpenFGA, run live only outside the cluster), the Next.js UI (static export, run in a browser only outside the cluster),
 and the production OpenBao overlay. Not built: Kafka, ClickHouse, Loki, Tempo, Argo and Kueue in the dev cluster.
 
 ```
@@ -295,8 +295,8 @@ and answer 503 without `WL_APP_PG_URL`. Interactive docs are at `/docs`.
 The UI (`apps/web`) shows the PDK table and checklist progress, signs a user in with PKCE, lists and starts design runs,
 shows and decides approvals, and views layouts (KLayout tiles) and waveforms (Surfer, unpacked by `make surfer-fetch`). It
 has no fab panel yet. The Overview works without sign-in; the rest needs a configured Keycloak. Layout renders are not
-cached and the API holds one shared database connection (see `docs/phase-7-checklist.md` for the open items). Nothing was
-run in a browser. `make api-p95` measures the API against the `api_latency` SLO.
+cached and the API holds one shared database connection (see `docs/phase-7-checklist.md` for the open items). The UI has run in Chromium on one machine,
+not on k3d. `make api-p95` measures the API against the `api_latency` SLO.
 
 ## Data model
 
@@ -440,7 +440,7 @@ runtime-escape findings 6 to 9, are listed in `SECURITY.md`. See `docs/phase-5-c
 - **Today:** `.github/workflows/ci.yml` defines six jobs: `python` (ruff, pytest, suite dry runs, fab eval), `web`
   (typecheck, static export, unit tests), `sandbox-smoke` (real containers on runc), `infra` (manifest validation),
   `k3s-cluster` (a real k3d cluster) and `sandbox-gvisor` (runsc). `.github/workflows/supply-chain.yml` adds Trivy, Syft
-  and cosign (`scan` and `image` jobs). The checklists record no run of the cluster, gVisor or supply-chain jobs yet. The
+  and cosign (`scan` and `image` jobs). The checklists record no run of the cluster or gVisor jobs yet; the supply-chain scan has run (see `tools/supplychain/image-waivers.txt`). The
   only environment is the local k3d dev cluster in `infra/k3s`.
 
 ## Risks

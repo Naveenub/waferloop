@@ -57,6 +57,17 @@ All notable changes to waferloop are recorded here. The format follows
 - FastAPI gateway with Keycloak and OpenFGA on tenant routes, design, approval and fab endpoints, security headers and a       token-protected `/metrics`; Next.js static-export UI with PDK and checklist overview, PKCE sign-in, design runs,             approvals, a KLayout-backed layout viewer and a Surfer waveform viewer (the fab endpoints have no UI panel yet);
   `make api-p95`.
 
+#### Runs and fixes after 2026-12-16
+- SECOM diagnosis (2026-12-18): the robust exceedance score is the only change that helped; T2/Q stay near chance.
+- Local logical restore drill passed on PostgreSQL 16.16 (2026-12-21). Not a cluster, failover or PITR drill.
+- Sign-in and a PicoRV32 design run against live Keycloak, OpenFGA and Temporal outside the cluster (2026-12-21); no EDA
+  result, as there was no Docker.
+- Layout viewer run in Chromium (2026-12-22); Surfer itself has not run. API p95 measured: non-layout routes meet 500 ms,
+  layout routes do not under load.
+- Fixed: `WL_KLAYOUT_PYTHON=1` no longer requires a `klayout` executable (2026-12-22).
+- CI: `sandbox-gvisor` installs gVisor from the release tarball; `trivy-action` is pinned by commit; Trivy image waivers
+  added, expiring 2027-01-31 (they accept the risk and fix nothing).
+
 ### Changed
 - `LICENSE`: expanded into a full proprietary license. Sections 1 to 5 keep their numbers and wording (section 2(b)'s          reverse-engineering exception and section 3's naming of secsgem are unchanged, because counsel review is pending on them);   added a definition of "Written Agreement", clauses on confidentiality, ownership and feedback, security research, your       data, export, termination, governing law and general terms, and a no-warranty note about generated designs and model         output.
 - `README.md`: rewritten to match the repository (CI jobs, case counts, migrations 0001 to 0006, API and UI, security state,   pen test status, layout) and reorganized with a table of contents, a command reference, a configuration table and a          documentation index. Corrected the claim that secsgem is the only copyleft Python dependency.
