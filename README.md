@@ -310,6 +310,7 @@ PostgreSQL schema v0 is `data/schema_v0.sql`. Alembic migrations (`data/migratio
 | 0004 | forced row-level security on the 12 tables so far, and the non-owner `wl_app` role |
 | 0005 | `audit_event` (shipped audit records) |
 | 0006 | row-level security on `design`, `design_version`, `flow_run` and `approval` |
+| 0007 | row-level security and `wl_app` access for `agent_step` and the LangGraph checkpoint tables |
 
 - **Design plane:** `tenant`, `project`, `design`, `design_version`, `flow_run`, `stage_run`, `artifact`, `ppa_metric`,
   `violation`
@@ -323,13 +324,8 @@ PostgreSQL schema v0 is `data/schema_v0.sql`. Alembic migrations (`data/migratio
   have an Avro schema generated from a pydantic model in `services/fab-ingest/fab_ingest/events.py` and are published with
   `AvroKafkaSink` (Confluent wire format, Apicurio, BACKWARD compatibility); there is no JSON sink. Tested against stubs;
   not run against a live Kafka or Apicurio.
-- **Isolation:** Postgres row-level security is enforced on 16 tables: `project`, `agent_run`, the ten fab-plane tables
-  (`fab` and its children) and `design`, `design_version`, `flow_run`, `approval`, via migrations 0001, 0003 and 0006.
-  Migration 0004 forces it, so even the table owner is subject to the policies, and creates the non-owner `wl_app` role.
-  `data/rls_guard.py` refuses a superuser, BYPASSRLS or unforced-owner connection. The other tables (`stage_run`,
-  `artifact`, `ppa_metric`, `violation`, `agent_step`, `tool_call`, `eval_run`) have no policies yet and are not granted to
-  `wl_app`. The guard runs in `tools/fab_pilot/persist.connect` and at `apps/api` startup when `WL_APP_PG_URL` is set (the
-  API refuses to start on a connection that bypasses RLS).
+- **Isolation:** Postgres row-level security is enforced on 20 tables: `project`, `agent_run`, the ten fab-plane tables
+  (`fab` and its children) and `design`, `design_version`, `flow_run`, `approval`, `agent_step` and the three checkpoint       tables, via migrations 0001, 0003, 0006 and 0007. Migration 0004 forces it, so even the table owner is subject to the        policies, and creates the non-owner `wl_app` role. `data/rls_guard.py` refuses a superuser, BYPASSRLS or unforced-owner      connection. The other tables (`stage_run`, `artifact`, `ppa_metric`, `violation`, `tool_call`, `eval_run`) have no           policies yet and are not granted to `wl_app`. The guard runs in `tools/fab_pilot/persist.connect` and at `apps/api`          startup when `WL_APP_PG_URL` is set (the API refuses to start on a connection that bypasses RLS).
 
 ## Tool inventory
 
@@ -408,11 +404,7 @@ verified and what is not, and the hardening checklist for anyone running waferlo
 
 **Enforced in code and tested today:** sandbox policy validation in `adapters/open/runner.py` (a command that fails it never
 runs; `WAFERLOOP_TENANCY=multi` refuses plain runc); default-deny per-agent tool allowlists and call caps
-(`agents/policy.py`,
-enforced by the EDA and fab MCP servers, one server per agent via `WL_MCP_AGENT`); OPA as a second check on both servers
-(an error or timeout denies); an MCP path guard (`WL_MCP_PATH_ROOTS`); forced Postgres RLS on 16 tables with the non-owner
-`wl_app` role and a startup guard; ClickHouse per-tenant row policies; mutual TLS around HSMS; `make licence-check` and the
-secsgem LGPL boundary.
+(`agents/policy.py`, enforced by the EDA and fab MCP servers, one server per agent via `WL_MCP_AGENT`); OPA as a second check on both servers (an error or timeout denies); an MCP path guard (`WL_MCP_PATH_ROOTS`); forced Postgres RLS on 20 tables with the non-owner `wl_app` role and a startup guard; ClickHouse per-tenant row policies; mutual TLS around HSMS; `make licence-check` and the secsgem LGPL boundary.
 
 **Built and tested against stubs, fakes or throwaway servers only, not deployed or run for real:** Keycloak realm and token
 verification, OpenFGA model and checks (`data/authz.py`, `infra/auth/`), the hash-chained audit log (`data/audit_log.py`;
