@@ -16,7 +16,13 @@ jobs:
       - run: pip install -e ".[all]"
       - run: ruff check .
       - run: ruff format --check .
+      # conftest.py dumps stacks if Python hangs on exit; the step timeout and process list cover
+      # what it cannot see, such as a leftover child process holding the output open.
       - run: pytest -q
+        timeout-minutes: 10
+      - name: list leftover processes
+        if: failure()
+        run: ps -ef --forest
       - run: python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml --dry-run
       - run: python -m eval.harness --suite eval/suites/p1_rtl_to_gds.yaml --dry-run
       - run: python -m eval.p2 --suite eval/suites/p2_verify_signoff.yaml --dry-run
