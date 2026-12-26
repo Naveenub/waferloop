@@ -18,7 +18,9 @@ jobs:
       - run: ruff format --check .
       # conftest.py dumps stacks if Python hangs on exit; the step timeout and process list cover
       # what it cannot see, such as a leftover child process holding the output open.
-      - run: pytest -q
+      # A hung test fails on its own after 120 s with every thread's stack, so the run still reaches the
+      # failure summary instead of being cut off by the step timeout.
+      - run: pytest -v --timeout=120 --durations=15
         timeout-minutes: 10
       - name: list leftover processes
         if: failure()
