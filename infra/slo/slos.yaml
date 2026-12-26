@@ -1,8 +1,8 @@
 # SLO targets from README "DevOps and SRE targets". Window: 30 days.
 # The metrics below are emitted by tools/obs/metrics.py: wl_api_request_duration_seconds by apps/api
 # (/metrics), wl_workflow_start_seconds and wl_flow_runs_total by the design worker (WL_METRICS_PORT).
-# Prometheus scrapes jobs wl-api and wl-design-worker (infra/k3s/observability.yaml), which nothing
-# deploys yet, so `up` is 0 and the availability alerts fire until they do.
+# Prometheus scrapes jobs wl-api (infra/k3s/api.yaml) and wl-design-worker (infra/k3s/observability.yaml).
+# Nothing deploys the worker yet, so its metrics are absent.
 slos:
   - {name: api_latency, objective: "p95 < 500ms", metric: wl_api_request_duration_seconds}
   - {name: workflow_start, objective: "p95 < 30s", metric: wl_workflow_start_seconds}
