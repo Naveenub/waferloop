@@ -6,7 +6,6 @@ on:
   pull_request:
 permissions: {contents: read}
 env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/audit-ship
   TRIVY_VERSION: v0.69.3
   SYFT_VERSION: v1.18.1
   COSIGN_VERSION: v2.4.1
@@ -55,6 +54,8 @@ jobs:
     permissions: {contents: read, packages: write, id-token: write}
     steps:
       - uses: actions/checkout@v4
+      # Registry names must be lowercase and expressions cannot lowercase the owner.
+      - run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/audit-ship" >> "$GITHUB_ENV"
       - run: docker build -f images/audit-ship.Dockerfile -t "$IMAGE:${GITHUB_SHA}" .
       - name: Trivy gate on the built image
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
