@@ -117,7 +117,7 @@ def _run_stage(req: BlockRequest, first: bool) -> dict:
             if store:
                 store.finish(
                     ok=res.flow_ok and not res.stop_reason, best_config_hash=res.config_hash
-                )          
+                )
             # Completed runs only: an infra error is retried and counted once it finishes.
             FLOW_RUNS.labels(res.pdk, "success" if res.flow_ok else "failure").inc()
             out["result"] = asdict(res)
