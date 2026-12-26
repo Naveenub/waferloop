@@ -5,7 +5,7 @@ FLOW_BLOCKS := ibex uart_tx fifo_sync alu32 picorv32 axis_switch axis_crosspoint
 P2_BLOCKS := uart_tx fifo_sync alu32 picorv32 axis_switch axis_crosspoint
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: image-signoff-smoke image-verify airgap-check airgap-release-check airgap-pin airgap-save airgap-build airgap-verify airgap-install sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api worker web-install web-build web-test surfer-fetch api-p95
+.PHONY: image-signoff-smoke image-verify airgap-check airgap-release-check airgap-pin airgap-save airgap-build airgap-verify airgap-install sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api worker web-install web-build web-test surfer-fetch api-p95 api-image api-wire
 install:
 	pip install -e ".[all]"
 lint:
@@ -254,17 +254,30 @@ p5-evidence-header: require-dev-context
 	@mkdir -p build/p5
 	@{ echo "# $$(date -u +%FT%TZ) context=$$(kubectl config current-context)"; kubectl get nodes -o wide; \
 	   kubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name} {range .spec.containers[*]}{.image} {end}{"\n"}{end}' | sort; } > build/p5/header.txt
-p5-deploy: cluster-up audit-image p5-evidence-header
+p5-deploy: cluster-up audit-image api-image p5-evidence-header
 	@bash -o pipefail -c '{ cat build/p5/header.txt; $(MAKE) infra-apply db-migrate infra-smoke infra-verify-token && echo PASSED || { echo FAILED; exit 1; }; } 2>&1 | tee build/p5/deploy-$$(date -u +%F).log; exit $${PIPESTATUS[0]}'
 p5-prove: p5-evidence-header
 	@bash -o pipefail -c '{ cat build/p5/header.txt; for t in $(or $(A),acme) $(or $(B),globex); do python -m tools.tenancy.live apply $$t || exit 1; done; python -m tools.tenancy.live prove $(or $(A),acme) $(or $(B),globex); } 2>&1 | tee build/p5/isolation-$$(date -u +%F).log; exit $${PIPESTATUS[0]}'
 db-migrate: require-dev-context
 	bash infra/k3s/migrate.sh
+	$(MAKE) api-wire
 # The audit-ship CronJobs (infra/k3s/audit.yaml) run this image; k3d does not pull it from anywhere.
 audit-build:
 	docker build -f images/audit-ship.Dockerfile -t waferloop/audit-ship:0.0.1 .
 audit-image: audit-build
 	k3d image import waferloop/audit-ship:0.0.1 -c waferloop-dev
+api-image:
+	docker build -t waferloop/api:0.0.1 -f images/api.Dockerfile .
+	k3d image import waferloop/api:0.0.1 -c waferloop-dev
+# openfga-ids is published in wl-identity; the API (wl-data) needs a copy. Restarting picks it up and the migrated schema.
+api-wire: require-dev-context
+	@store=$$(kubectl -n wl-identity get configmap openfga-ids -o jsonpath='{.data.store_id}') && \
+	model=$$(kubectl -n wl-identity get configmap openfga-ids -o jsonpath='{.data.model_id}') && \
+	test -n "$$store" && test -n "$$model" && \
+	kubectl -n wl-data create configmap openfga-ids --from-literal=store_id="$$store" --from-literal=model_id="$$model" \
+	  --dry-run=client -o yaml | kubectl apply -f -
+	kubectl -n wl-data rollout restart deploy/wl-api
+	kubectl -n wl-data rollout status deploy/wl-api --timeout=300s
 # apps/api imports data/authz.py, data/audit_events.py and (fab routes) services/fab-analytics by bare module name (as
 # pytest's pythonpath does). Set WL_OIDC_ISSUER (and the WL_OPENFGA_* ids, WL_AUDIT_PATH) first: without WL_OIDC_ISSUER every
 # tenant endpoint answers 503. The fab routes also need WL_APP_PG_URL (excursions, charts) and WL_SOP_EMBEDDER (SOP copilot).
