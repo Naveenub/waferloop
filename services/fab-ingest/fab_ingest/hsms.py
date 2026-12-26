@@ -53,6 +53,7 @@ DRACK_OK = LRACK_OK = ERACK_OK = 0
 # Seconds without COMMUNICATING before the host opens a fresh session: doubles from the first value up to the second.
 SELECT_RETRY_FIRST, SELECT_RETRY_MAX = 1.0, 3.0
 
+
 def _settings(host: str, port: int, active: bool, device) -> secsgem.hsms.HsmsSettings:
     mode = secsgem.hsms.HsmsConnectMode.ACTIVE if active else secsgem.hsms.HsmsConnectMode.PASSIVE
     return secsgem.hsms.HsmsSettings(address=host, port=port, connect_mode=mode, device_type=device)
