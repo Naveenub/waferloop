@@ -189,12 +189,15 @@ tenant-apply: require-dev-context
 tenant-prove: require-dev-context
 	@test -n "$(A)" -a -n "$(B)" || { echo "usage: make tenant-prove A=<slug> B=<slug>" >&2; exit 2; }
 	python -m tools.tenancy.live prove $(A) $(B)
+# KUBE_SCHEMAS=<checkout of yannh/kubernetes-json-schema> validates offline; unset downloads each schema.
+KUBE_SCHEMAS ?=
+SCHEMA_FLAGS = $(if $(KUBE_SCHEMAS),-schema-location '$(KUBE_SCHEMAS)/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json')	
 infra-validate:
-	$(KUSTOMIZE) infra/k3s | kubeconform -strict -summary -kubernetes-version 1.30.0
-	$(KUSTOMIZE) models/serving | kubeconform -strict -summary -kubernetes-version 1.30.0
+	$(KUSTOMIZE) infra/k3s | kubeconform -strict -summary -kubernetes-version 1.30.0 $(SCHEMA_FLAGS)
+	$(KUSTOMIZE) models/serving | kubeconform -strict -summary -kubernetes-version 1.30.0 $(SCHEMA_FLAGS)
 # Production DR overlay (CloudNativePG + off-site S3 copy). kubeconform has no CNPG schemas, so those CRs are skipped.
 dr-validate:
-	$(KUSTOMIZE) infra/dr | kubeconform -strict -ignore-missing-schemas -summary -kubernetes-version 1.30.0
+	$(KUSTOMIZE) infra/dr | kubeconform -strict -ignore-missing-schemas -summary -kubernetes-version 1.30.0 $(SCHEMA_FLAGS)
 # Applies the DR overlay to the cluster named in DR_CONTEXT (no default) and waits for a first completed backup.
 # Needs wl-data with SeaweedFS and `s3-credentials`, plus the `pg-ha-owner` and `s3-dr-credentials` secrets.
 CNPG_VERSION := 1.24.1
