@@ -80,6 +80,7 @@ jobs:
         run: curl -fsSL https://raw.githubusercontent.com/k3d-io/k3d/v5.7.4/install.sh | TAG=v5.7.4 bash
       - run: make cluster-up
       - run: make audit-image
+      - run: make api-image
       - run: make infra-apply
       # before the smoke: its audit checks need the wl_audit login and audit_event table that migrate.sh sets up
       - run: make db-migrate
