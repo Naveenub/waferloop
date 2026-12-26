@@ -1,0 +1,8 @@
+**/node_modules
+**/__pycache__
+apps/web/.next
+apps/web/out
+**/test_*.py
+.git
+build
+work
