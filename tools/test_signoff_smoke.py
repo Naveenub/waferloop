@@ -47,3 +47,28 @@ def test_gencell_options_stay_on_the_gencell_command():
     joined = s.GEN_TCL.replace("\\\n", " ")
     cmd = next(line for line in joined.splitlines() if line.startswith("magic::gencell"))
     assert "guard 1" in cmd and "compatible 0" in cmd
+
+
+class ExtractingRunner(DeadRunner):
+    """Magic 'writes' its layouts and netlist; netgen calls are recorded."""
+
+    def __init__(self):
+        self.netgen: list[list[str]] = []
+
+    def run(self, argv, workdir, timeout_s, log_name):
+        super().run(argv, workdir, timeout_s, log_name)
+        if log_name == "gen.log":
+            (workdir / log_name).write_text("WL_GEN_OK")
+        elif log_name == "extract.log":
+            (workdir / "TOP.spice").write_text(".subckt TOP A\nX0 A B C D nfet w=1 l=0.15\n.ends\n")
+        elif argv[0] == "netgen":
+            self.netgen.append(argv)
+        return RunOutcome(0, False)
+
+
+def test_lvs_never_compares_a_file_with_itself(tmp_path: Path):
+    runner = ExtractingRunner()
+    s.run(runner, tmp_path)
+    pairs = [(a[3].split()[0], a[4].split()[0]) for a in runner.netgen]
+    assert len(pairs) == 2 and all(a != b for a, b in pairs)
+    assert (tmp_path / "ref.spice").read_text() == (tmp_path / "TOP.spice").read_text()
