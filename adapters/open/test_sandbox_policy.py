@@ -34,6 +34,29 @@ def test_runner_refuses_root(tmp_path):
         DockerRunner(image="img", uid=0, gid=0).command(["yosys"], tmp_path, 60, "n")
 
 
+def test_root_host_gets_a_non_root_container_user(tmp_path, monkeypatch):
+    monkeypatch.setattr(os, "getuid", lambda: 0)
+    monkeypatch.setattr(os, "getgid", lambda: 0)
+    cmd = DockerRunner(image="img").command(["yosys"], tmp_path, 60, "n")
+    assert cmd[cmd.index("--user") + 1] == "10001:10001"
+
+
+def test_root_host_hands_over_the_work_dir_without_following_links(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    (work / "src").mkdir(parents=True)
+    (work / "src" / "a.v").write_text("")
+    outside = tmp_path / "outside"
+    outside.write_text("")
+    (work / "link").symlink_to(outside)
+    os.link(outside, work / "hard")
+    owned: list[str] = []
+    monkeypatch.setattr(os, "getuid", lambda: 0)
+    monkeypatch.setattr(os, "lchown", lambda p, u, g: owned.append(os.path.relpath(p, work)))
+    monkeypatch.setattr(subprocess, "run", lambda c, **k: subprocess.CompletedProcess(c, 0))
+    DockerRunner(image="img").run(["x"], work, 5, "log")
+    assert sorted(owned) == [".", "link", "src", "src/a.v"]
+
+
 @pytest.mark.parametrize(
     "mutate",
     [
