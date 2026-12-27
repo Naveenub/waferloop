@@ -91,6 +91,10 @@ COPY --chown=runner:runner adapters/open/__init__.py adapters/open/pdk.py adapte
 COPY --chown=runner:runner images/check_pdk_liberty.py /opt/wl-check/check_pdk_liberty.py
 RUN cd /opt/wl-check && python3 check_pdk_liberty.py /opt/pdk-liberty.txt
 
+# The PDK magicrc files read $PDK_ROOT and otherwise fall back to the path on the machine that built the PDK
+# (~/.ciel/ciel/...), which does not exist here. Set it before the first Magic run below.
+ENV PDK_ROOT=/opt/pdk PDK=sky130A
+
 # Magic: the version must be the pinned one from the closure (never apt's 8.3.105, which segfaults on the sky130A
 # tech), and it must actually load sky130A, generate a device, write GDS and extract. A segfault fails the build.
 COPY --chown=runner:runner images/magic-smoke.tcl /opt/magic-smoke.tcl
@@ -126,9 +130,10 @@ RUN test -n "${NETGEN_VERSION}" \
       d="$(mktemp -d)"; cd "$d"; \
       magic -dnull -noconsole -rcfile /opt/pdk/sky130A/libs.tech/magic/sky130A.magicrc /opt/magic-smoke.tcl > smoke.log 2>&1 \
         || { cat smoke.log >&2; echo "Magic smoke failed before the Netgen check" >&2; exit 1; }; \
-      netgen -batch lvs "smoke.spice TOP" "smoke.spice TOP" /opt/pdk/sky130A/libs.tech/netgen/sky130A_setup.tcl lvs.rpt > netgen.log 2>&1 \
-        || { rc=$?; cat netgen.log >&2; echo "Netgen failed on the sky130A setup (exit $rc; 134 = buffer overflow)" >&2; exit 1; }; \
-      grep -q "Circuits match" lvs.rpt || { cat lvs.rpt >&2; echo "Netgen did not match the smoke netlist to itself" >&2; exit 1; }'
+      cp smoke.spice ref.spice; \
+      netgen -batch lvs "smoke.spice TOP" "ref.spice TOP" /opt/pdk/sky130A/libs.tech/netgen/sky130A_setup.tcl lvs.rpt > netgen.log 2>&1 \
+       || { rc=$?; cat netgen.log >&2; echo "Netgen failed on the sky130A setup (exit $rc; 134 = buffer overflow)" >&2; exit 1; }; \
+      grep -q "Circuits match" lvs.rpt || { cat netgen.log lvs.rpt >&2; echo "Netgen did not match the smoke netlist to its copy" >&2; exit 1; }'
 
 # P2 verification tools: sby + solvers (formal) and g++/make (Verilator --binary). They go at the END of PATH so
 # LibreLane's own tools (Yosys 0.62 etc.) still win; nixpkgs' sby calls its own wrapped Yosys by absolute path.
@@ -169,7 +174,6 @@ RUN git clone --quiet https://github.com/VLSIDA/OpenRAM /opt/openram \
     && { git -C /opt/openram rev-parse HEAD; git -C /opt/pdk/sky130_fd_bd_sram rev-parse HEAD; } > /opt/pdk/wl-sram-rev.txt \
     && grep -q "${OPENRAM_SHA}" /opt/pdk/wl-sram-rev.txt && grep -q "${SRAM_LIB_SHA}" /opt/pdk/wl-sram-rev.txt
 
-ENV PDK_ROOT=/opt/pdk PDK=sky130A
 # `ll <cmd...>` runs a command inside the frozen LibreLane environment.
 USER root
 RUN printf '#!/bin/bash\nset -e\nsource /opt/ll-env.sh\nexec "$@"\n' > /usr/local/bin/ll && chmod 0755 /usr/local/bin/ll
