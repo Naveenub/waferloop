@@ -54,8 +54,8 @@ save BAD
 gds write /work/bad.gds
 load TOP -quiet
 box 0 0 0 0
-magic::gencell sky130::sky130_fd_pr__nfet_01v8 inst0 w 1.0 l 0.15 nf 1 diffcov 100 polycov 100
-guard 1 compatible 0
+magic::gencell sky130::sky130_fd_pr__nfet_01v8 inst0 w 1.0 l 0.15 nf 1 diffcov 100 polycov 100 \\
+    guard 1 compatible 0
 select top cell
 save TOP
 gds write /work/top.gds
