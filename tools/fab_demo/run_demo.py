@@ -18,24 +18,51 @@ FAB_ID = UUID("00000000-0000-0000-0000-00000000fab2")
 BASELINE_N = 50
 
 
-def _ingest_over_hsms(out, sink, ids) -> dict:
-    """Each simulated tool is a real HSMS endpoint on localhost; the host connects to every one."""
+HSMS_ATTEMPTS = 3
+
+
+def _start_line(sink, ids):
+    """Start the simulated tools and a host connected to all of them.
+
+    secsgem 0.3.0's passive side (only the simulator here) can read Select.req before it has marked itself connected,
+    and may then never recover. A failed start therefore replaces the tools and the host, on new ports.
+    """
     import socket
 
-    from fab_ingest.hsms import HsmsCollector, HsmsEquipment, replay
+    from fab_ingest.hsms import HsmsCollector, HsmsEquipment
     from fab_ingest.sim import EQUIPMENT
 
-    ports = {}
-    for n in EQUIPMENT:
-        with socket.socket() as sk:
-            sk.bind(("127.0.0.1", 0))
-            ports[n] = sk.getsockname()[1]
-    eqs = {n: HsmsEquipment(n, port=p) for n, p in ports.items()}
-    for e in eqs.values():
-        e.start()
-    col = HsmsCollector({n: ("127.0.0.1", p) for n, p in ports.items()}, TENANT_ID, ids, sink)
+    for attempt in range(1, HSMS_ATTEMPTS + 1):
+        ports = {}
+        for n in EQUIPMENT:
+            with socket.socket() as sk:
+                sk.bind(("127.0.0.1", 0))
+                ports[n] = sk.getsockname()[1]
+        eqs = {n: HsmsEquipment(n, port=p) for n, p in ports.items()}
+        for e in eqs.values():
+            e.start()
+        col = HsmsCollector({n: ("127.0.0.1", p) for n, p in ports.items()}, TENANT_ID, ids, sink)
+        try:
+            col.start()
+            return eqs, col
+        except ConnectionError:
+            _stop_line(eqs, col)
+            if attempt == HSMS_ATTEMPTS:
+                raise
+
+
+def _stop_line(eqs, col) -> None:
+    for e in eqs.values():  # equipment before host (secsgem 0.3.0 passive-side quirk)
+        e.stop()
+    col.stop()
+
+
+def _ingest_over_hsms(out, sink, ids) -> dict:
+    """Each simulated tool is a real HSMS endpoint on localhost; the host connects to every one."""
+    from fab_ingest.hsms import replay
+
+    eqs, col = _start_line(sink, ids)
     try:
-        col.start()
         sent = replay(out.messages, eqs)
         if not col.wait_for(sent, timeout=120):
             raise TimeoutError(f"host received {col.received}/{sent} messages")
@@ -43,10 +70,8 @@ def _ingest_over_hsms(out, sink, ids) -> dict:
             col.ingestor.feed_measurement(m)
         return col.ingestor.result
     finally:
-        for e in eqs.values():  # equipment before host (secsgem 0.3.0 passive-side quirk)
-            e.stop()
-        col.stop()
-
+        _stop_line(eqs, col)
+        
 
 def run(confirm_as: str | None = None, seed: int = 11, hsms: bool = False) -> dict:
     ids = equipment_ids()
