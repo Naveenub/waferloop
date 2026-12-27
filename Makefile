@@ -5,7 +5,7 @@ FLOW_BLOCKS := ibex uart_tx fifo_sync alu32 picorv32 axis_switch axis_crosspoint
 P2_BLOCKS := uart_tx fifo_sync alu32 picorv32 axis_switch axis_crosspoint
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: image-signoff-smoke image-verify airgap-check airgap-release-check airgap-pin airgap-save airgap-build airgap-verify airgap-install sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api worker web-install web-build web-test surfer-fetch api-p95 api-image api-wire
+.PHONY: image-signoff-smoke image-verify airgap-check airgap-release-check airgap-pin airgap-save airgap-build airgap-verify airgap-install sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci ngspice-check install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api worker web-install web-build web-test surfer-fetch api-p95 api-image api-wire
 install:
 	pip install -e ".[all]"
 lint:
@@ -157,7 +157,10 @@ ibex-slang-check: image
 	python -m tools.flows.ibex_slang_check
 licence-check:
 	python -m tools.licence_gate $(if $(REQUIRE_SIGNOFF),--require-signoff)
-ci: lint test licence-check airgap-check
+# First, so a missing ngspice stops `ci` before the long test run, not after it.
+ngspice-check:
+	@command -v ngspice >/dev/null || { echo "ngspice not found on PATH; install it (apt-get install ngspice)" >&2; exit 2; }
+ci: ngspice-check lint test licence-check airgap-check
 	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml --dry-run
 	$(FABPATH) python -m eval.fab_eval
 	PYTHONPATH=.:services/analog python -m analog_flow.cli --spec tools/analog/ldo_surrogate.yaml
