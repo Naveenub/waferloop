@@ -7,6 +7,7 @@ refuses to invent missing metrics).
 
 To produce it on a machine with Docker (about 4 cores, 12 GB RAM, expect minutes to an hour):
 
+    apt-get install docker.io docker-cli && systemctl enable --now docker   # Debian/Kali, as root; skip if `docker info` works
     make image-digest      # BASE_IMAGE_DIGEST is already pinned in images/tools.lock.env; this must print the same sha256
     make image             # builds waferloop/tools-multipdk:p1
     make baseline          # runs sandboxed: --network=none --read-only --cap-drop=ALL
