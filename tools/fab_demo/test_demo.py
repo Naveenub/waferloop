@@ -26,3 +26,22 @@ def test_demo_over_real_hsms_matches_in_process():
         == a["excursion"]["root_cause"]["hypotheses"][0]
     )
     assert b["spc"]["first_alarm_wafer"] == a["spc"]["first_alarm_wafer"]
+
+
+def test_hsms_line_is_rebuilt_after_a_failed_start(monkeypatch):
+    import pytest
+
+    pytest.importorskip("secsgem")
+    from fab_ingest.hsms import HsmsCollector
+
+    start, calls = HsmsCollector.start, []
+
+    def fail_once(self):
+        calls.append(self)
+        if len(calls) == 1:
+            raise ConnectionError("HSMS session did not reach COMMUNICATING")
+        start(self)
+
+    monkeypatch.setattr(HsmsCollector, "start", fail_once)
+    assert run(hsms=True)["ingest"]["rejected"] == 0
+    assert len(calls) == 2
