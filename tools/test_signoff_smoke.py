@@ -40,3 +40,10 @@ def test_smoke_scripts_are_the_backends_own():
 
     assert signoff.extract_tcl is signoff_scripts.extract_tcl
     assert signoff.drc_tcl is signoff_scripts.drc_tcl
+
+
+def test_gencell_options_stay_on_the_gencell_command():
+    """A bare newline ends a Tcl command, so a wrapped option list needs a backslash."""
+    joined = s.GEN_TCL.replace("\\\n", " ")
+    cmd = next(line for line in joined.splitlines() if line.startswith("magic::gencell"))
+    assert "guard 1" in cmd and "compatible 0" in cmd
