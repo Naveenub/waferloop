@@ -181,7 +181,10 @@ def run(runner, work: Path) -> Check:
                 "mutant_netlist_built", mut is not None, "no w= found in the extracted netlist"
             ):
                 (work / "mut.spice").write_text(mut)
-                for name, other in (("self", "TOP.spice"), ("mutant", "mut.spice")):
+                # netgen refuses to compare a file with itself ("Both cells are in the same
+                # netlist") and writes no report, so the self match reads a copy
+                shutil.copyfile(spice, work / "ref.spice")
+                for name, other in (("self", "ref.spice"), ("mutant", "mut.spice")):
                     runner.run(
                         [
                             "netgen",
@@ -206,11 +209,15 @@ def run(runner, work: Path) -> Check:
                     if (work / "lvs_mutant.rpt").is_file()
                     else ""
                 )
-                chk.add("lvs_self_match_is_clean", parse_netgen_lvs(rs), rs[-400:])
+                chk.add(
+                    "lvs_self_match_is_clean",
+                    parse_netgen_lvs(rs),
+                    rs[-400:] or _tail(work / "netgen_self.log"),
+                )
                 chk.add(
                     "lvs_changed_width_is_not_clean",
                     bool(rm) and not parse_netgen_lvs(rm) and bool(parse_netgen_lvs_report(rm)),
-                    rm[-400:],
+                    rm[-400:] or _tail(work / "netgen_mutant.log"),
                 )
     # STA
     (work / "top.v").write_text(TOP_V)
