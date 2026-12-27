@@ -54,12 +54,18 @@ RUN git clone --quiet --branch "${LIBRELANE_TAG}" https://github.com/librelane/l
     && test "$(git -C /opt/librelane rev-parse HEAD)" = "${LIBRELANE_SHA}" \
     && rm -rf /opt/librelane/.git
 
-# Realize the tool closure, bake the three PDKs, and freeze the shell environment so runtime needs no Nix writes
+# Realize the tool closure in its own layer, so a failed PDK download does not redo it.
+RUN . ~/.nix-profile/etc/profile.d/nix.sh && nix-shell /opt/librelane --run true
+
+# Bake the three PDKs, one layer each (a PDK that downloaded stays cached), with retries on network errors.
+COPY --chown=runner:runner images/ciel-enable.sh /opt/ciel-enable.sh
+RUN . ~/.nix-profile/etc/profile.d/nix.sh && sh /opt/ciel-enable.sh sky130 "${SKY130_PDK_HASH}"
+RUN . ~/.nix-profile/etc/profile.d/nix.sh && sh /opt/ciel-enable.sh gf180mcu "${GF180_PDK_HASH}"
+RUN . ~/.nix-profile/etc/profile.d/nix.sh && sh /opt/ciel-enable.sh ihp-sg13g2 "${IHP_PDK_HASH}"
+
+# Check the liberty files and freeze the shell environment so runtime needs no Nix writes
 # (the container runs with --read-only and --network=none).
 RUN . ~/.nix-profile/etc/profile.d/nix.sh \
-    && nix-shell /opt/librelane --run "ciel enable --pdk-family sky130 --pdk-root /opt/pdk ${SKY130_PDK_HASH}" \
-    && nix-shell /opt/librelane --run "ciel enable --pdk-family gf180mcu --pdk-root /opt/pdk ${GF180_PDK_HASH}" \
-    && nix-shell /opt/librelane --run "ciel enable --pdk-family ihp-sg13g2 --pdk-root /opt/pdk ${IHP_PDK_HASH}" \
     && ls -d /opt/pdk/sky130A /opt/pdk/gf180mcuD /opt/pdk/ihp-sg13g2 \
     && ls /opt/pdk/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib \
           /opt/pdk/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib \
