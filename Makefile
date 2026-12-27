@@ -5,7 +5,7 @@ FLOW_BLOCKS := ibex uart_tx fifo_sync alu32 picorv32 axis_switch axis_crosspoint
 P2_BLOCKS := uart_tx fifo_sync alu32 picorv32 axis_switch axis_crosspoint
 FABPATH := PYTHONPATH=.:services/fab-ingest:services/fab-analytics
 
-.PHONY: image-signoff-smoke image-verify airgap-check airgap-release-check airgap-pin airgap-save airgap-build airgap-verify airgap-install sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci ngspice-check install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api worker web-install web-build web-test surfer-fetch api-p95 api-image api-wire
+.PHONY: require-docker image-signoff-smoke image-verify airgap-check airgap-release-check airgap-pin airgap-save airgap-build airgap-verify airgap-install sram-signoff sop-calibrate bgem3-live hsms-live licence-check sandbox-record sandbox-signoff-check analog-gate analog-gate-sky130 analog-signoff sram-sky130 fab-demo fab-demo-hsms fab-eval fab-real fab-copilots-live flow-run flow-repro flow-all eval-p2 eval-p2-fixer ci ngspice-check install lint test eval image image-digest baseline eval-p1 eval-spec ibex-slang-check sandbox-smoke cluster-up cluster-down infra-validate tenant-render infra-apply infra-status infra-smoke db-migrate api worker web-install web-build web-test surfer-fetch api-p95 api-image api-wire
 install:
 	pip install -e ".[all]"
 lint:
@@ -14,7 +14,7 @@ test:
 	pytest -q
 eval:
 	python -m eval.harness --suite eval/suites/rtl_to_gds_smoke.yaml
-image:
+image: require-docker
 	@test -n "$(BASE_IMAGE_DIGEST)" || { echo "BASE_IMAGE_DIGEST is empty in images/tools.lock.env (run make image-digest); the image would not be reproducible" >&2; exit 2; }
 	@test -n "$(NETGEN_VERSION)" || { echo "NETGEN_VERSION is empty in images/tools.lock.env (the P4 LVS would run on an unpinned Netgen)" >&2; exit 2; }
 	@test -n "$(NIXPKGS_FORMAL_REV)" || { echo "NIXPKGS_FORMAL_REV is empty in images/tools.lock.env (no sby, so formal would return tool_error)" >&2; exit 2; }
@@ -29,7 +29,10 @@ image:
 		--build-arg OPENRAM_SHA=$(OPENRAM_SHA) --build-arg SRAM_LIB_SHA=$(SRAM_LIB_SHA) \
 		--build-arg SCHD_SHA=$(SCHD_SHA) \
 		--build-arg NIXPKGS_FORMAL_REV=$(NIXPKGS_FORMAL_REV) .
-image-digest:
+require-docker:
+	@command -v docker >/dev/null || { echo "docker not found. Debian/Kali: apt-get install docker.io docker-cli && systemctl enable --now docker" >&2; exit 2; }
+	@docker info >/dev/null 2>&1 || { echo "cannot reach the Docker daemon: start it (systemctl start docker) and check this user may use it" >&2; exit 2; }
+image-digest: require-docker
 	@docker pull -q $(BASE_IMAGE) >/dev/null
 	@echo BASE_IMAGE_DIGEST=$$(docker inspect --format '{{index .RepoDigests 0}}' $(BASE_IMAGE) | sed 's/.*@//')
 sandbox-smoke:
