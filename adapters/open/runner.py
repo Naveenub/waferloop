@@ -246,6 +246,24 @@ class Runner(Protocol):
         ...
 
 
+# Container identity when the host process is root (the image's `runner` user): the policy never runs a tool as root.
+SANDBOX_UID = SANDBOX_GID = 10001
+
+
+def _give_to(workdir: Path, uid: int, gid: int) -> None:
+    """Hand the work dir to the container user; only root can, and only root needs to.
+
+    Never follows a symlink, and skips hard-linked files: their other name may be outside the work dir.
+    """
+    os.lchown(workdir, uid, gid)
+    for dirpath, dirnames, filenames in os.walk(workdir, followlinks=False):
+        for name in [*dirnames, *filenames]:
+            path = os.path.join(dirpath, name)
+            st = os.lstat(path)
+            if stat.S_ISDIR(st.st_mode) or st.st_nlink == 1:
+                os.lchown(path, uid, gid)
+
+
 class DockerRunner:
     def __init__(
         self,
@@ -260,8 +278,13 @@ class DockerRunner:
         self.cpus = cpus
         self.memory = memory
         self.docker = docker
-        self.uid = os.getuid() if uid is None else uid
-        self.gid = os.getgid() if gid is None else gid
+        # Only the default is remapped: an explicit uid=0 is still refused by the policy.
+        self.drop_root = uid is None and os.getuid() == 0
+        if self.drop_root:
+            self.uid, self.gid = SANDBOX_UID, SANDBOX_GID if gid is None else gid
+        else:
+            self.uid = os.getuid() if uid is None else uid
+            self.gid = os.getgid() if gid is None else gid
 
     def command(self, argv: Sequence[str], workdir: Path, timeout_s: int, name: str) -> list[str]:
         runtime = os.environ.get(RUNTIME_ENV)
@@ -286,6 +309,8 @@ class DockerRunner:
     def run(self, argv: Sequence[str], workdir: Path, timeout_s: int, log_name: str) -> RunOutcome:
         name = f"wl-{uuid.uuid4().hex[:12]}"
         cmd = self.command(argv, workdir, timeout_s, name)
+        if self.drop_root:
+            _give_to(workdir.resolve(), self.uid, self.gid)        
         with (workdir / log_name).open("wb") as log:
             try:
                 # In-container `timeout` is the primary limit; the outer one is a backstop.
