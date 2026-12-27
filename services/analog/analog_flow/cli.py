@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 
 from analog_flow.gate import run_gate
@@ -19,6 +20,11 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     spec = AnalogSpec.from_yaml(a.spec)
     if a.runner == "local":
+        if shutil.which("ngspice") is None:
+            print(
+                "ngspice not found on PATH; install it (apt-get install ngspice)", file=sys.stderr
+            )
+            return 2        
         runner = LocalNgspiceRunner()
     else:
         from adapters.open.runner import DockerRunner
