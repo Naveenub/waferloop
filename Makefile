@@ -291,7 +291,7 @@ api-wire: require-dev-context
 	kubectl -n wl-data create configmap openfga-ids --from-literal=store_id="$$store" --from-literal=model_id="$$model" \
 	  --dry-run=client -o yaml | kubectl apply -f -
 	kubectl -n wl-data rollout restart deploy/wl-api
-	kubectl -n wl-data rollout status deploy/wl-api --timeout=300s
+	ROLLOUT_TIMEOUT=300s bash tools/cluster/wait_ready.sh wl-data deploy/wl-api
 # apps/api imports data/authz.py, data/audit_events.py and (fab routes) services/fab-analytics by bare module name (as
 # pytest's pythonpath does). Set WL_OIDC_ISSUER (and the WL_OPENFGA_* ids, WL_AUDIT_PATH) first: without WL_OIDC_ISSUER every
 # tenant endpoint answers 503. The fab routes also need WL_APP_PG_URL (excursions, charts) and WL_SOP_EMBEDDER (SOP copilot).
