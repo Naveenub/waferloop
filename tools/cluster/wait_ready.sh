@@ -7,10 +7,25 @@ set -uo pipefail
 ns=${1:?usage: wait_ready.sh NAMESPACE KIND/NAME...}
 shift
 timeout=${ROLLOUT_TIMEOUT:-900s}
+# A Deployment that had already passed its progress deadline (wl-api crash-loops until `make db-migrate`) keeps that
+# condition after `rollout restart` until its old pod is gone (strategy Recreate), and `rollout status` then fails at once.
+# Ask again for this many seconds before believing it.
+grace=${STALE_DEADLINE_GRACE:-120}
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+
+rolled_out() {
+  local until=$((SECONDS + grace))
+  while true; do
+    kubectl -n "$ns" rollout status "$1" --timeout="$timeout" 2>&1 | tee "$log" && return 0
+    grep -q "exceeded its progress deadline" "$log" && [ "$SECONDS" -lt "$until" ] || return 1
+    sleep 5
+  done
+}
 
 for res in "$@"; do
   echo "wait_ready: $ns $res (up to $timeout)"
-  kubectl -n "$ns" rollout status "$res" --timeout="$timeout" && continue
+  rolled_out "$res" && continue
   app=${res#*/}
   echo "wait_ready: $ns $res is NOT ready. Diagnostics:" >&2
   {
