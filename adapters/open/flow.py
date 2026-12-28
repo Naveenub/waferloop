@@ -202,6 +202,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{k:6} {v['status']:6} {v['metrics']}")
             for viol in v["violations"][:5]:
                 print(f"       {viol['kind']}: {viol.get('message', '')}")
+            if v["status"] != "ok" and v.get("log_uri"):
+                print(f"       full log: {v['log_uri']}")
     out = {**runs[0], "image_tool_versions": tool_info["tool_versions"]}
     # Every run's manifest and output digests, so a mismatch can be read from the record alone.
     out["run_records"] = [{"manifest": r["manifest"], "outputs": r["outputs"]} for r in runs]
