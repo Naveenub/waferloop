@@ -177,7 +177,11 @@ require-dev-context:
 # Re-runnable: starts the cluster if it already exists instead of failing on create.
 # `cluster create` switches kubectl to the new cluster; `cluster start` does not, so a restarted cluster would trip
 # require-dev-context. Merge the kubeconfig and switch context in both cases.
-cluster-up:
+# Named here so a missing tool is reported before anything runs, not as "/bin/sh: k3d: not found".
+.PHONY: require-cluster-tools
+require-cluster-tools: require-docker
+	@for c in k3d kubectl; do command -v $$c >/dev/null || { echo "$$c not found on PATH; run tools/cluster/install_tools.sh" >&2; exit 2; }; done
+cluster-up: require-cluster-tools
 	@if k3d cluster list waferloop-dev >/dev/null 2>&1; then k3d cluster start waferloop-dev --wait; \
 	else k3d cluster create --config infra/k3s/k3d-config.yaml --wait; fi
 	k3d kubeconfig merge waferloop-dev --kubeconfig-merge-default --kubeconfig-switch-context >/dev/null
