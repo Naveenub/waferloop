@@ -654,6 +654,7 @@ Needs Docker, k3d and kubectl. To install the pinned k3d and kubectl (Linux, as 
     tools/cluster/install_tools.sh
 
     make cluster-up audit-image api-image
+    pip install -e ".[cluster]"    # host packages for the next line; not needed after make install
     make infra-apply db-migrate infra-smoke infra-verify-token
     make web-install web-build web-test
 
