@@ -649,6 +649,10 @@ Get counsel sign-off (`docs/legal/secsgem-lgpl.md`) before shipping `secsgem`.
 
 ### Step 8: dev cluster and web UI
 
+Needs Docker, k3d and kubectl. To install the pinned k3d and kubectl (Linux, as root or with `BIN=` set):
+
+    tools/cluster/install_tools.sh
+
     make cluster-up audit-image api-image
     make infra-apply db-migrate infra-smoke infra-verify-token
     make web-install web-build web-test
