@@ -231,7 +231,11 @@ dr-drill:
 	python -m tools.dr.restore_drill --source-dsn "$(SRC_DSN)" --admin-dsn "$(ADMIN_DSN)" \
 	  --rto-min $$(python -c "import json; print(json.load(open('infra/dr/targets.json'))['rto_min'])") \
 	  --report dr/$$(date -u +%FT%H%M%SZ).json
-infra-apply: require-dev-context
+# Checked before anything touches the cluster, so a half-installed venv cannot stop the deploy part-way.
+.PHONY: require-cluster-deps
+require-cluster-deps:
+	@python -c 'import alembic, cryptography, jwt, psycopg, sqlalchemy, yaml' || { echo 'missing Python packages; run: pip install -e ".[cluster]"' >&2; exit 2; }
+infra-apply: require-dev-context require-cluster-deps
 	@# the base manifest resets s3-credentials to the admin identity: keep the tenant identities across the apply
 	python -m tools.tenancy.live s3-save build/s3-identities.json
 	@# a Job's pod template cannot be changed in place; the bootstrap is idempotent, so recreate it
