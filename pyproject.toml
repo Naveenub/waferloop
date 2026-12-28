@@ -31,8 +31,10 @@ secs = ["secsgem>=0.3"]
 avro = ["fastavro>=1.9"]
 auth = ["pyjwt[crypto]>=2.8"]
 audit = ["boto3>=1.34", "psycopg[binary]>=3.2"]
+# What `make infra-apply db-migrate infra-smoke infra-verify-token` runs on the host.
+cluster = ["pyyaml>=6", "waferloop[data,auth]"]
 api = ["fastapi>=0.115", "uvicorn>=0.30", "httpx>=0.27", "prometheus-client>=0.20", "pyjwt[crypto]>=2.8"]
-all = ["waferloop[dev,mcp,data,flow,fab,cnn,vec,olap,orch,temporal,kafka,secs,avro,auth,audit,api]"]
+all = ["waferloop[dev,mcp,data,flow,fab,cnn,vec,olap,orch,temporal,kafka,secs,avro,auth,audit,api,cluster]"]
 
 [build-system]
 requires = ["setuptools>=77"]
