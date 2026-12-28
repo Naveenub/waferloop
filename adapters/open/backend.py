@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from adapters.contract import StageResult
 from adapters.open.parsers import (
+    log_tail,
     parse_librelane_log,
     parse_librelane_metrics,
     parse_magic_drc_report,
@@ -538,12 +539,13 @@ class OpenBackend(VerifyStages, SignoffStages):
                 )
 
         errors = [v for v in violations if v["severity"] == "error"]
-        if out.exit_code in _INFRA_EXITS or ("gds" not in artifacts and not violations):
+        if out.exit_code in _INFRA_EXITS or ("gds" not in artifacts and not errors):
             violations.append(
                 {
                     "kind": "tool_error",
                     "severity": "error",
-                    "message": f"librelane exited {out.exit_code} with no GDS and no diagnosis",
+                    "message": f"librelane exited {out.exit_code} with no GDS and no diagnosis; "
+                    f"log ends:\n{log_tail(log)}",
                 }
             )
             status = "error"
