@@ -103,7 +103,10 @@ def test_pnr_ok(tmp_path, rtl):
         rtl, {"design_name": "t", "clock_period_ns": 10}
     )
     assert res.status == "ok" and {"gds", "odb", "metrics"} <= set(res.artifacts)
-    assert "OpenROAD.Floorplan" in r.argv and res.metrics["wns_ns"] == 0.5
+    # json_h comes from Yosys.JsonHeader; the netlist is already synthesized
+    assert r.argv[r.argv.index("--from") + 1] == "Yosys.JsonHeader"
+    assert r.argv[r.argv.index("--skip") + 1] == "Yosys.Synthesis"
+    assert res.metrics["wns_ns"] == 0.5
 
 
 def test_pnr_drc_violation_is_fail(tmp_path, rtl):
