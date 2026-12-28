@@ -275,10 +275,10 @@ db-migrate: require-dev-context
 audit-build:
 	docker build -f images/audit-ship.Dockerfile -t waferloop/audit-ship:0.0.1 .
 audit-image: audit-build
-	k3d image import waferloop/audit-ship:0.0.1 -c waferloop-dev
+	tools/cluster/import_image.sh waferloop/audit-ship:0.0.1
 api-image:
 	docker build -t waferloop/api:0.0.1 -f images/api.Dockerfile .
-	k3d image import waferloop/api:0.0.1 -c waferloop-dev
+	tools/cluster/import_image.sh waferloop/api:0.0.1
 # openfga-ids is published in wl-identity; the API (wl-data) needs a copy. Restarting picks it up and the migrated schema.
 api-wire: require-dev-context
 	@store=$$(kubectl -n wl-identity get configmap openfga-ids -o jsonpath='{.data.store_id}') && \
