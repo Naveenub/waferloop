@@ -456,7 +456,9 @@ class OpenBackend(VerifyStages, SignoffStages):
         name = f"{c.design_name}.nl.v"
         shutil.copyfile(nl, job / "src" / name)
         # LibreLane accepts JSON configs (YAML superset). Start from the synthesized netlist:
-        # skip Yosys.Synthesis and resume at floorplan with an initial state that carries `nl`.
+        # an initial state carries `nl`, and the flow resumes at Yosys.JsonHeader with only
+        # Yosys.Synthesis skipped. JsonHeader cannot be skipped: it alone produces the `json_h`
+        # that Odb.SetPowerConnections requires, so resuming at floorplan fails there.
         config: dict[str, Any] = {
             **c.overrides,  # validated: cannot name a core key or an ERROR_ON_* switch
             "DESIGN_NAME": c.design_name,
@@ -473,7 +475,7 @@ class OpenBackend(VerifyStages, SignoffStages):
 
         argv = [
             "librelane", "--pdk", pdk.librelane_name, "--manual-pdk", "--pdk-root", "/opt/pdk",
-            "--run-tag", "pnr", "--from", "OpenROAD.Floorplan",
+            "--run-tag", "pnr", "--from", "Yosys.JsonHeader", "--skip", "Yosys.Synthesis",
             "--with-initial-state", "state_in.json", "config.json",
         ]  # fmt: skip
         out = self.runner.run(argv, job, c.timeout_s, "flow.log")
