@@ -242,11 +242,11 @@ infra-apply: require-dev-context require-cluster-deps
 	kubectl -n wl-identity delete job/openfga-bootstrap --ignore-not-found
 	kubectl apply -k infra/k3s
 	python -m tools.tenancy.live s3-restore build/s3-identities.json
-	kubectl -n wl-data rollout status statefulset/postgres statefulset/seaweedfs statefulset/qdrant --timeout=300s
-	kubectl -n wl-workflow rollout status deploy/temporal deploy/temporal-ui deploy/litellm --timeout=300s
-	kubectl -n wl-obs rollout status deploy/langfuse deploy/prometheus deploy/alertmanager deploy/grafana deploy/kube-state-metrics --timeout=300s
+	bash tools/cluster/wait_ready.sh wl-data statefulset/postgres statefulset/seaweedfs statefulset/qdrant
+	bash tools/cluster/wait_ready.sh wl-workflow deploy/temporal deploy/temporal-ui deploy/litellm
+	bash tools/cluster/wait_ready.sh wl-obs deploy/langfuse deploy/prometheus deploy/alertmanager deploy/grafana deploy/kube-state-metrics
 	kubectl -n wl-data wait --for=condition=complete job/s3-make-buckets --timeout=300s
-	kubectl -n wl-identity rollout status deploy/keycloak deploy/openfga deploy/opa deploy/apicurio --timeout=600s
+	bash tools/cluster/wait_ready.sh wl-identity deploy/keycloak deploy/openfga deploy/opa deploy/apicurio
 	kubectl -n wl-identity wait --for=condition=complete job/openfga-bootstrap --timeout=300s
 infra-status: require-dev-context
 	kubectl get pods -A -l 'app in (postgres,seaweedfs,qdrant,temporal,temporal-ui,litellm,langfuse,prometheus,alertmanager,kube-state-metrics,grafana,keycloak,openfga,opa,apicurio)'
