@@ -176,15 +176,40 @@ def parse_librelane_metrics(m: dict) -> dict[str, float]:
 
 
 _LL_ERR = re.compile(r"^\[ERROR\]\s*(?P<msg>.*)$")
+# Tool output passed through by LibreLane: `[ERROR] msg` or OpenROAD's `[ERROR GRT-0116] msg`.
+_LL_ERR = re.compile(r"^\[ERROR(?: [A-Z]+-\d+)?\]\s*(?P<msg>.*)$")
+# LibreLane's own logger (rich): `[12:00:00] ERROR    msg   file.py:12`, wrapped lines indented.
+_LL_RICH = re.compile(r"^\[\d\d:\d\d:\d\d\]\s+(?:ERROR|CRITICAL)\s+(?P<msg>.*)$")
+_LL_SOURCE = re.compile(r"\s+[\w.-]+\.py:\d+$")
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 
 def parse_librelane_log(text: str) -> list[dict]:
-    """`[ERROR]` lines from a LibreLane flow log (message text is truncated and sanitized)."""
+    """Error records from a LibreLane flow log (message text is truncated and sanitized)."""
+    messages: list[str] = []
+    wrapping = False  # inside a rich record: indented lines continue its message
+    for raw in text.splitlines():
+        line = _ANSI.sub("", raw).rstrip()
+        if m := _LL_RICH.match(line):
+            messages.append(_LL_SOURCE.sub("", m["msg"]).strip())
+            wrapping = True
+        elif wrapping and line.startswith("    "):
+            messages[-1] += " " + line.strip()
+        else:
+            wrapping = False
+            if m := _LL_ERR.match(line.strip()):
+                messages.append(m["msg"])
     return [
-        {"kind": "flow_error", "severity": "error", "message": _clean(m["msg"])}
-        for line in text.splitlines()
-        if (m := _LL_ERR.match(line.strip()))
+        {"kind": "flow_error", "severity": "error", "message": _clean(msg)}
+        for msg in messages
+        if msg != "LibreLane will now quit."
     ]
+
+
+def log_tail(text: str, lines: int = 15) -> str:
+    """Last non-blank lines of a log, for a failure no parser recognised."""
+    kept = [_clean(_ANSI.sub("", ln)) for ln in text.splitlines() if ln.strip()]
+    return "\n".join(kept[-lines:])
 
 
 _WL_MEAS = re.compile(
